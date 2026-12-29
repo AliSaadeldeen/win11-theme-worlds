@@ -1,18 +1,31 @@
 r"""
-Lightweight Background Cursor VFX + Live Click-State Cursor Engine (cursor_vfx.pyw)
------------------------------------------------------------------------------------
-Supports TWO completely separate themes:
-  --theme berserk   : Pure Berserk (crimson embers, Brand shockwave, ignited Brand click-cursor)
-  --theme winter    : Pure Winter  (drifting frost stars, snowflake burst, crystallized click-cursor)
-  --stop            : Cleanly stops any running background instance and restores cursors
+Win11 Theme Worlds - 3-Tier Lightweight VFX & Ambient Atmosphere Engine (cursor_vfx.pyw)
+----------------------------------------------------------------------------------------
+Supports all 7 worlds (berserk, winter, doom, daredevil, tva, onepiece, inscryption)
+with zero screen darkening (magenta chroma key #FF00FE, height = vh - 1, auto SW_HIDE).
 
-Zero screen-darkening architecture:
-  - Uses vivid magenta chroma key (#FF00FE) that never collides with dark-mode UI or taskbar.
-  - Overlay height is (virtual_height - 1) so Windows 11 DWM never triggers fullscreen dimming.
-  - Automatically hides the overlay window (SW_HIDE) whenever idle -> 0% DWM/GPU overhead.
+3 Tiers of Effects:
+  1. Idle Cursor Aura       : Subtle living world motes/pulses when the mouse rests still
+  2. Active Mouse & Keys    : Kinetic trails, typing micro-sparks (ON by default!), live
+                              click-down/hold cursor swap, Brand/Snowflake/Seal/Sonar/
+                              Timeline/Haki/Card click bursts, right-click & middle-click flourish
+  3. Ambient World Particles: Optional full-screen independent atmosphere per world
+                              (Winter snow, Berserk embers, Doom arcane motes, Daredevil
+                               night rain, TVA timeline ticks, One Piece dawn clouds/Haki,
+                               Inscryption candle dust & sage fireflies)
 
-Controls while running in background:
-  Ctrl + Alt + S  -> Pause / Resume VFX + click animation (for gaming / PDFs)
+CLI Flags:
+  --theme <world>      Select world theme
+  --ambient            Enable full-screen ambient world particles on startup
+  --no-cursor-vfx      Run ambient particles only (disable mouse trails & click swap)
+  --stop               Cleanly stop any running background instance
+  --self-test          Run automated smoke test and exit cleanly
+
+Global Hotkeys:
+  Ctrl + Alt + S  -> Pause / Resume ALL VFX instantly (gaming / PDFs)
+  Ctrl + Alt + A  -> Toggle Ambient Screen Particles ON / OFF
+  Ctrl + Alt + K  -> Toggle Typing Micro-Sparks ON / OFF (ON by default)
+  Ctrl + Alt + I  -> Toggle Idle Cursor Aura ON / OFF (ON by default)
   Ctrl + Alt + Q  -> Cleanly exit background engine
 """
 
@@ -47,7 +60,6 @@ SWP_NOACTIVATE = 0x0010
 
 SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
-
 DWMWA_TRANSITIONS_FORCEDISABLED = 3
 
 SM_XVIRTUALSCREEN = 76
@@ -60,31 +72,36 @@ VK_RBUTTON = 0x02
 VK_MBUTTON = 0x04
 VK_CONTROL = 0x11
 VK_MENU = 0x12
+VK_A = 0x41
+VK_I = 0x49
 VK_K = 0x4B
 VK_S = 0x53
 VK_Q = 0x51
 
-# System cursor IDs for live click-down / release cursor swap
+# Common typing VKs for lightweight keyboard micro-sparks
+TYPING_VKS = (
+    0x08, 0x0D, 0x20,
+    0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D,
+    0x4E, 0x4F, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A,
+)
+
 IMAGE_CURSOR = 2
 LR_LOADFROMFILE = 0x0010
 OCR_NORMAL = 32512
 OCR_HAND = 32649
 SPI_SETCURSORS = 0x0057
 
-# Named Win32 sync objects for clean single-instance & instant --stop
 STOP_EVENT_NAME = "Local\\CursorVFXEngine_StopEvent_v4"
 MUTEX_NAME = "Local\\CursorVFXEngine_Mutex_v4"
 EVENT_ALL_ACCESS = 0x1F0003
 WAIT_OBJECT_0 = 0x00000000
-ERROR_ALREADY_EXISTS = 183
 
-# Vivid magenta chroma key (never collides with dark UI / taskbar!)
 CHROMA_KEY = "#FF00FE"
 
-# Pure theme palettes (strictly separated!)
 THEME_CFG = {
     "berserk": {
         "label": "BERSERK VFX",
+        "ambient_label": "Rising Crimson Embers & Ash",
         "toast_fg": "#FFD6DA",
         "toast_border": "#E62234",
         "primary_ramp": ("#FF384B", "#D61F32", "#A31621", "#6E0D16", "#38070B"),
@@ -97,6 +114,7 @@ THEME_CFG = {
     },
     "winter": {
         "label": "WINTER VFX",
+        "ambient_label": "Falling Snowflakes",
         "toast_fg": "#EBF7FF",
         "toast_border": "#6ECBFF",
         "primary_ramp": ("#FFFFFF", "#E6F5FF", "#B8E4FF", "#6EB5E6", "#365F7D"),
@@ -109,6 +127,7 @@ THEME_CFG = {
     },
     "doom": {
         "label": "DOOM VFX",
+        "ambient_label": "Latverian Emerald Arcane Motes",
         "toast_fg": "#D6F5E3",
         "toast_border": "#2ECC71",
         "primary_ramp": ("#A8FFD0", "#2ECC71", "#1F8A4C", "#135730", "#0A2E1A"),
@@ -121,6 +140,7 @@ THEME_CFG = {
     },
     "daredevil": {
         "label": "DAREDEVIL VFX",
+        "ambient_label": "Hell's Kitchen Night Rain & Sonar",
         "toast_fg": "#FFD8DA",
         "toast_border": "#FF5A5F",
         "primary_ramp": ("#FF5A5F", "#E0313A", "#C81D25", "#7A1217", "#3D090C"),
@@ -133,6 +153,7 @@ THEME_CFG = {
     },
     "tva": {
         "label": "TVA VFX",
+        "ambient_label": "Sacred Timeline Amber Ticks",
         "toast_fg": "#FAF0D7",
         "toast_border": "#F4C95D",
         "primary_ramp": ("#FAF0D7", "#F4C95D", "#D48B28", "#8A5616", "#42280A"),
@@ -145,6 +166,7 @@ THEME_CFG = {
     },
     "onepiece": {
         "label": "ONE PIECE VFX",
+        "ambient_label": "Nika Clouds, Dawn Gold & Haki",
         "toast_fg": "#F4F1EA",
         "toast_border": "#F5B700",
         "primary_ramp": ("#FFFFFF", "#F4F1EA", "#FFE494", "#F5B700", "#7D5D0A"),
@@ -157,6 +179,7 @@ THEME_CFG = {
     },
     "inscryption": {
         "label": "INSCRYPTION VFX",
+        "ambient_label": "Candle Dust & Sage Fireflies",
         "toast_fg": "#D8CCB8",
         "toast_border": "#E08E45",
         "primary_ramp": ("#FFE0AD", "#E08E45", "#AD6528", "#6B3D17", "#331D0B"),
@@ -170,10 +193,13 @@ THEME_CFG = {
 }
 
 MAX_PARTICLES = 56
-MAX_RINGS = 5
+MAX_RINGS = 6
 MAX_SLASHES = 10
-ACTIVE_FRAME_MS = 16
-IDLE_POLL_MS = 28
+MAX_AMBIENT = 24
+
+ACTIVE_FRAME_MS = 16     # ~60 FPS during cursor trails / clicks
+AMBIENT_FRAME_MS = 33    # ~30 FPS for ultra-lightweight ambient-only / idle-aura motion
+IDLE_POLL_MS = 32
 PAUSED_POLL_MS = 110
 MOVE_THRESHOLD_PX = 6
 SPAWN_COOLDOWN_S = 0.016
@@ -236,7 +262,6 @@ def setup_win32():
 
 
 def signal_existing_to_stop(k):
-    """Signal any running VFX instance to exit cleanly and wait briefly for it."""
     ev = k.OpenEventW(EVENT_ALL_ACCESS, False, STOP_EVENT_NAME)
     if ev:
         k.SetEvent(ev)
@@ -258,17 +283,12 @@ def disable_dwm_transitions(hwnd):
     try:
         dwmapi = ctypes.WinDLL("dwmapi")
         val = ctypes.c_int(1)
-        dwmapi.DwmSetWindowAttribute(
-            hwnd, DWMWA_TRANSITIONS_FORCEDISABLED,
-            ctypes.byref(val), ctypes.sizeof(val),
-        )
+        dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ctypes.byref(val), ctypes.sizeof(val))
     except Exception:
         pass
 
 
 class LiveClickCursorSwapper:
-    """Safely swaps Windows Normal & Link cursors to their clicked/pressed state on mouse-down."""
-
     def __init__(self, user32, theme: str):
         self.user32 = user32
         self.theme_dir = WORLDS_DIR / theme / "cursors"
@@ -347,6 +367,24 @@ class Particle:
         self.sway_phase = random.uniform(0.0, math.tau)
 
 
+class AmbientItem:
+    __slots__ = ("cid", "x", "y", "vx", "vy", "size", "age", "life", "kind", "ramp", "phase", "sway_amp")
+
+    def __init__(self, cid, x, y, vx, vy, size, life, kind, ramp, sway_amp=14.0):
+        self.cid = cid
+        self.x = x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.size = size
+        self.age = 0.0
+        self.life = life
+        self.kind = kind
+        self.ramp = ramp
+        self.phase = random.uniform(0.0, math.tau)
+        self.sway_amp = sway_amp
+
+
 class ShockRing:
     __slots__ = ("ring_id", "rune_ids", "cx", "cy", "max_r", "age", "life", "ramp")
 
@@ -371,7 +409,16 @@ class SlashSegment:
 
 
 class CursorVFXOverlay:
-    def __init__(self, theme: str, user32, kernel32, stop_event, self_test: bool = False):
+    def __init__(
+        self,
+        theme: str,
+        user32,
+        kernel32,
+        stop_event,
+        self_test: bool = False,
+        ambient_enabled: bool = False,
+        cursor_vfx_enabled: bool = True,
+    ):
         self.theme = theme
         self.cfg = THEME_CFG[theme]
         self.user32 = user32
@@ -380,13 +427,16 @@ class CursorVFXOverlay:
         self.self_test = self_test
         self.pt = POINT()
 
-        # Live click-down / release system cursor swapper (skip in self-test)
-        self.swapper = None if self_test else LiveClickCursorSwapper(user32, theme)
+        self.cursor_vfx_enabled = cursor_vfx_enabled
+        self.ambient_enabled = ambient_enabled
+        self.idle_aura_enabled = cursor_vfx_enabled   # Subtle living idle cursor aura ON by default
+        self.kb_sparks_enabled = cursor_vfx_enabled   # Typing micro-sparks ON by default!
+
+        self.swapper = None if (self_test or not cursor_vfx_enabled) else LiveClickCursorSwapper(user32, theme)
 
         self.vx = self.user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
         self.vy = self.user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
         self.vw = self.user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
-        # Subtract 1px height so Windows 11 DWM NEVER treats overlay as fullscreen/darkens taskbar!
         self.vh = max(100, self.user32.GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1)
 
         self.root = tk.Tk()
@@ -397,14 +447,7 @@ class CursorVFXOverlay:
         self.root.attributes("-topmost", True)
         self.root.attributes("-transparentcolor", CHROMA_KEY)
 
-        self.canvas = tk.Canvas(
-            self.root,
-            width=self.vw,
-            height=self.vh,
-            bg=CHROMA_KEY,
-            highlightthickness=0,
-            bd=0,
-        )
+        self.canvas = tk.Canvas(self.root, width=self.vw, height=self.vh, bg=CHROMA_KEY, highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
 
         self.root.update_idletasks()
@@ -413,13 +456,7 @@ class CursorVFXOverlay:
         self.hwnd = parent if parent else win_id
 
         ex_style = self.user32.GetWindowLongW(self.hwnd, GWL_EXSTYLE)
-        ex_style |= (
-            WS_EX_LAYERED
-            | WS_EX_TRANSPARENT
-            | WS_EX_TOPMOST
-            | WS_EX_TOOLWINDOW
-            | WS_EX_NOACTIVATE
-        )
+        ex_style |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
         self.user32.SetWindowLongW(self.hwnd, GWL_EXSTYLE, ex_style)
         disable_dwm_transitions(self.hwnd)
         self._raise_topmost()
@@ -427,15 +464,23 @@ class CursorVFXOverlay:
         self.overlay_visible = True
         self.paused = False
         self.running = True
+
         self.particles: list[Particle] = []
+        self.ambient: list[AmbientItem] = []
         self.rings: list[ShockRing] = []
         self.slashes: list[SlashSegment] = []
         self.hold_ids: list[int] = []
         self.hold_age = 0.0
 
         self.last_mx, self.last_my = self._get_cursor_local()
+        now = time.perf_counter()
+        self.last_move_t = now
         self.last_spawn_t = 0.0
-        self.last_tick_t = time.perf_counter()
+        self.last_idle_spawn_t = now
+        self.last_ambient_spawn_t = 0.0
+        self.last_kb_spark_t = 0.0
+        self.last_tick_t = now
+        self.last_topmost_t = now
 
         self.prev_lbtn = False
         self.prev_rbtn = False
@@ -443,17 +488,28 @@ class CursorVFXOverlay:
         self.prev_toggle_hotkey = False
         self.prev_quit_hotkey = False
         self.prev_kb_hotkey = False
-        self.kb_sparks_enabled = False
-        self.last_kb_spark_t = 0.0
+        self.prev_amb_hotkey = False
+        self.prev_idle_hotkey = False
 
         self.toast_ids: list[int] = []
         self.toast_expire_t = 0.0
 
+        mode_parts = []
+        if self.cursor_vfx_enabled:
+            mode_parts.append("CURSOR+KEYS")
+        if self.ambient_enabled:
+            mode_parts.append("AMBIENT")
+        mode_str = " + ".join(mode_parts) or "ON"
         self._show_toast(
-            f"{self.cfg['label']} · ON  (Ctrl+Alt+S pause · Ctrl+Alt+K keys · Ctrl+Alt+Q quit)",
+            f"{self.cfg['label']} ({mode_str}) · Ctrl+Alt+S pause · A ambient · K keys · Q quit",
             self.cfg["toast_fg"],
-            2.4,
+            2.6,
         )
+
+        # Pre-seed a few gentle ambient particles right away if ambient is enabled
+        if self.ambient_enabled:
+            for _ in range(10):
+                self._spawn_ambient_item(preseed=True)
 
         if self.self_test:
             self._schedule_self_test()
@@ -461,10 +517,7 @@ class CursorVFXOverlay:
         self.root.after(16, self._tick)
 
     def _raise_topmost(self):
-        self.user32.SetWindowPos(
-            self.hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
+        self.user32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
     def _ensure_visible(self):
         if not self.overlay_visible:
@@ -484,21 +537,15 @@ class CursorVFXOverlay:
     def _key_down(self, vk: int) -> bool:
         return bool(self.user32.GetAsyncKeyState(vk) & 0x8000)
 
-    def _show_toast(self, text: str, fg: str, duration: float = 1.2):
+    def _show_toast(self, text: str, fg: str, duration: float = 1.4):
         self._ensure_visible()
         self._clear_toast()
         pw = self.user32.GetSystemMetrics(0)
         x = (pw - self.vx) - 24
         y = (0 - self.vy) + 24
-
-        bg_id = self.canvas.create_rectangle(
-            x - 340, y, x, y + 32,
-            fill="#101218", outline=self.cfg["toast_border"], width=1,
-        )
-        txt_id = self.canvas.create_text(
-            x - 170, y + 16,
-            text=text, fill=fg, font=("Segoe UI", 9, "bold"),
-        )
+        w = max(360, len(text) * 7 + 28)
+        bg_id = self.canvas.create_rectangle(x - w, y, x, y + 32, fill="#101218", outline=self.cfg["toast_border"], width=1)
+        txt_id = self.canvas.create_text(x - w / 2, y + 16, text=text, fill=fg, font=("Segoe UI", 9, "bold"))
         self.toast_ids = [bg_id, txt_id]
         self.toast_expire_t = time.perf_counter() + duration
 
@@ -514,6 +561,11 @@ class CursorVFXOverlay:
         self.hold_ids.clear()
         self.hold_age = 0.0
 
+    def _clear_ambient(self):
+        for a in self.ambient:
+            self.canvas.delete(a.cid)
+        self.ambient.clear()
+
     def _clear_all_vfx(self):
         for p in self.particles:
             self.canvas.delete(p.cid)
@@ -527,94 +579,155 @@ class CursorVFXOverlay:
             self.canvas.delete(s.cid)
         self.slashes.clear()
         self._clear_hold_seal()
+        self._clear_ambient()
 
     def _update_hold_seal(self, mx: int, my: int, dt: float):
         self._ensure_visible()
         self.hold_age += dt
-        if self.hold_age < 0.08:
-            r = 16.0 - (self.hold_age / 0.08) * 7.5
-        else:
-            r = 8.5 + 1.4 * math.sin(self.hold_age * 12.0)
-
+        r = (16.0 - (self.hold_age / 0.08) * 7.5) if self.hold_age < 0.08 else (8.5 + 1.4 * math.sin(self.hold_age * 12.0))
         ang = self.hold_age * 4.5
         pts = []
+        in_pts = []
         for k in range(4):
             a = ang + k * (math.pi / 2.0)
             pts.extend((mx + math.cos(a) * r, my + math.sin(a) * r))
-
-        r_in = r * 0.56
-        in_pts = []
-        for k in range(4):
-            a = -ang + k * (math.pi / 2.0) + math.pi / 4.0
-            in_pts.extend((mx + math.cos(a) * r_in, my + math.sin(a) * r_in))
-
+            ai = -ang + k * (math.pi / 2.0) + math.pi / 4.0
+            in_pts.extend((mx + math.cos(ai) * r * 0.56, my + math.sin(ai) * r * 0.56))
         if not self.hold_ids:
-            outer_id = self.canvas.create_polygon(pts, outline=self.cfg["hold_outer"], fill="", width=2)
-            inner_id = self.canvas.create_polygon(in_pts, outline=self.cfg["hold_inner"], fill="", width=1)
-            self.hold_ids = [outer_id, inner_id]
+            self.hold_ids = [
+                self.canvas.create_polygon(pts, outline=self.cfg["hold_outer"], fill="", width=2),
+                self.canvas.create_polygon(in_pts, outline=self.cfg["hold_inner"], fill="", width=1),
+            ]
         else:
             self.canvas.coords(self.hold_ids[0], *pts)
             self.canvas.coords(self.hold_ids[1], *in_pts)
+
+    def _create_shape(self, x: float, y: float, size: float, col: str, secondary: bool = False):
+        if self.theme == "winter":
+            inner = size * 0.34
+            pts = (x, y - size, x + inner, y - inner, x + size, y, x + inner, y + inner,
+                   x, y + size, x - inner, y + inner, x - size, y, x - inner, y - inner)
+            return self.canvas.create_polygon(pts, fill=col, outline=""), "snow"
+        if self.theme == "doom":
+            pts = (x, y - size * 1.15, x + size * 0.8, y, x, y + size * 1.15, x - size * 0.8, y)
+            return self.canvas.create_polygon(pts, fill=col, outline=""), "ember"
+        if self.theme == "daredevil":
+            if secondary:
+                return self.canvas.create_oval(x - size * 1.4, y - size * 1.4, x + size * 1.4, y + size * 1.4, outline=col, fill="", width=1), "sonar_ring"
+            return self.canvas.create_oval(x - size, y - size, x + size, y + size, fill=col, outline=""), "ember"
+        if self.theme == "tva":
+            w = size * (2.3 if not secondary else 1.4)
+            h = max(1.2, size * 0.45)
+            return self.canvas.create_rectangle(x - w, y - h, x + w, y + h, fill=col, outline=""), "tick"
+        if self.theme == "onepiece":
+            if secondary:
+                pts = (x, y - size * 1.25, x + size * 0.55, y, x, y + size * 1.25, x - size * 0.55, y)
+                return self.canvas.create_polygon(pts, fill=col, outline=""), "ember"
+            return self.canvas.create_oval(x - size * 1.15, y - size * 0.85, x + size * 1.15, y + size * 0.85, fill=col, outline=""), "ember"
+        if self.theme == "inscryption":
+            return self.canvas.create_oval(x - size * 0.9, y - size * 0.9, x + size * 0.9, y + size * 0.9, fill=col, outline=""), "ember"
+        # Berserk
+        if secondary:
+            pts = (x, y - size, x + size * 0.75, y, x, y + size, x - size * 0.75, y)
+            return self.canvas.create_polygon(pts, fill=col, outline=""), "ember"
+        return self.canvas.create_oval(x - size, y - size, x + size, y + size, fill=col, outline=""), "ember"
 
     def _spawn_particle(self, x: float, y: float, vx: float, vy: float, size: float, life: float, secondary: bool = False):
         self._ensure_visible()
         if len(self.particles) >= MAX_PARTICLES:
             oldest = self.particles.pop(0)
             self.canvas.delete(oldest.cid)
-
         ramp = self.cfg["secondary_ramp"] if secondary else self.cfg["primary_ramp"]
-        if self.theme == "winter":
-            # Crisp 4-point frost star crystal
-            inner = size * 0.34
-            pts = (
-                x, y - size, x + inner, y - inner,
-                x + size, y, x + inner, y + inner,
-                x, y + size, x - inner, y + inner,
-                x - size, y, x - inner, y - inner,
-            )
-            cid = self.canvas.create_polygon(pts, fill=ramp[0], outline="")
-            kind = "snow"
-        elif self.theme == "doom":
-            # Sharp emerald arcane plasma diamond / hexagonal spark
-            pts = (x, y - size * 1.15, x + size * 0.8, y, x, y + size * 1.15, x - size * 0.8, y)
-            cid = self.canvas.create_polygon(pts, fill=ramp[0], outline="")
-            kind = "ember"
-        elif self.theme == "daredevil":
-            # Crisp crimson radar sonar pulse dot / micro-ring
-            if secondary:
-                cid = self.canvas.create_oval(x - size * 1.4, y - size * 1.4, x + size * 1.4, y + size * 1.4, outline=ramp[0], fill="", width=1)
-                kind = "sonar_ring"
-            else:
-                cid = self.canvas.create_oval(x - size, y - size, x + size, y + size, fill=ramp[0], outline="")
-                kind = "ember"
-        elif self.theme == "tva":
-            # Tiny golden-amber analog timeline-glitch horizontal tick bar
-            w = size * (2.2 if not secondary else 1.4)
-            h = max(1.2, size * 0.48)
-            cid = self.canvas.create_rectangle(x - w, y - h, x + w, y + h, fill=ramp[0], outline="")
-            kind = "tick"
-        elif self.theme == "onepiece":
-            # Billowing tiny white-gold cloud puff or violet-haki lightning spark
-            if secondary:
-                pts = (x, y - size * 1.25, x + size * 0.55, y, x, y + size * 1.25, x - size * 0.55, y)
-                cid = self.canvas.create_polygon(pts, fill=ramp[0], outline="")
-            else:
-                cid = self.canvas.create_oval(x - size * 1.1, y - size * 0.85, x + size * 1.1, y + size * 0.85, fill=ramp[0], outline="")
-            kind = "ember"
-        elif self.theme == "inscryption":
-            # Faint drifting candle ember or pale cabin dust mote
-            cid = self.canvas.create_oval(x - size * 0.9, y - size * 0.9, x + size * 0.9, y + size * 0.9, fill=ramp[0], outline="")
-            kind = "ember"
-        else:
-            # Pure Berserk: glowing crimson ember / jagged spark diamond
-            if secondary:
-                pts = (x, y - size, x + size * 0.75, y, x, y + size, x - size * 0.75, y)
-                cid = self.canvas.create_polygon(pts, fill=ramp[0], outline="")
-            else:
-                cid = self.canvas.create_oval(x - size, y - size, x + size, y + size, fill=ramp[0], outline="")
-            kind = "ember"
-
+        cid, kind = self._create_shape(x, y, size, ramp[0], secondary=secondary)
         self.particles.append(Particle(cid, x, y, vx, vy, size, life, kind, ramp))
+
+    # --- TIER 1: Subtle Living Idle Cursor Aura ---
+    def _spawn_idle_aura_mote(self, mx: int, my: int):
+        ang = random.uniform(0.0, math.tau)
+        dist = random.uniform(5.0, 14.0)
+        ox = mx + math.cos(ang) * dist
+        oy = my + math.sin(ang) * dist
+        if self.theme == "winter":
+            self._spawn_particle(ox, oy, random.uniform(-8, 8), random.uniform(12, 24), random.uniform(2.6, 4.2), random.uniform(0.7, 1.1), secondary=(random.random() < 0.4))
+        elif self.theme == "daredevil":
+            # Quiet slow crimson heartbeat ping off the spire
+            self._ensure_visible()
+            if len(self.rings) < MAX_RINGS:
+                rid = self.canvas.create_oval(mx - 4, my - 4, mx + 4, my + 4, outline=self.cfg["ring_ramp"][1], width=1)
+                self.rings.append(ShockRing(rid, [], float(mx), float(my), max_r=24.0, life=0.55, ramp=self.cfg["rclick_ramp"]))
+        elif self.theme == "tva":
+            self._spawn_particle(ox, oy, random.uniform(-16, 16), random.uniform(-10, 10), random.uniform(2.0, 3.4), random.uniform(0.45, 0.75), secondary=(random.random() < 0.5))
+        elif self.theme == "onepiece":
+            self._spawn_particle(ox, oy, random.uniform(-14, 14), random.uniform(-18, -5), random.uniform(2.4, 4.0), random.uniform(0.65, 1.05), secondary=(random.random() < 0.35))
+        elif self.theme == "inscryption":
+            self._spawn_particle(ox, oy, random.uniform(-9, 9), random.uniform(-22, -8), random.uniform(1.8, 3.2), random.uniform(0.75, 1.25), secondary=(random.random() < 0.35))
+        else:
+            # Berserk & Doom: calm rising ember / arcane mote off cursor tip
+            self._spawn_particle(ox, oy, random.uniform(-10, 10), random.uniform(-26, -10), random.uniform(1.9, 3.2), random.uniform(0.65, 1.05), secondary=(random.random() < 0.35))
+
+    # --- TIER 3: Full-Screen Ambient World Particles (Mouse-Independent) ---
+    def _spawn_ambient_item(self, preseed: bool = False):
+        if len(self.ambient) >= MAX_AMBIENT:
+            return
+        self._ensure_visible()
+        ramp = self.cfg["primary_ramp"] if random.random() < 0.68 else self.cfg["secondary_ramp"]
+
+        if self.theme == "winter":
+            # Gentle falling 4-point snowflakes from top across full screen
+            x = random.uniform(0, self.vw)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(-20, -4)
+            sz = random.uniform(3.0, 6.2)
+            vx, vy = random.uniform(-12, 12), random.uniform(28, 62)
+            cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=False)
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(7.0, 13.0), kind, ramp, sway_amp=22.0))
+
+        elif self.theme == "daredevil":
+            # Diagonal night rain streaks falling cleanly across the screen
+            x = random.uniform(0, self.vw + 160)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(-60, -10)
+            length = random.uniform(16, 32)
+            col = "#4A4652" if random.random() < 0.72 else "#A82028"
+            cid = self.canvas.create_line(x, y, x - length * 0.25, y + length, fill=col, width=1)
+            self.ambient.append(AmbientItem(cid, x, y, -95.0, 380.0, length, random.uniform(1.8, 3.4), "rain", (col, col), sway_amp=0.0))
+
+        elif self.theme == "tva":
+            # Vintage golden-amber timeline dust & crisp horizontal glitch ticks
+            x = random.uniform(20, self.vw - 20)
+            y = random.uniform(20, self.vh - 20)
+            sz = random.uniform(2.5, 5.5)
+            vx = random.uniform(18, 52) * random.choice((-1, 1))
+            vy = random.uniform(-6, 6)
+            cid, kind = self._create_shape(x, y, sz, ramp[1], secondary=(random.random() < 0.5))
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(1.6, 3.8), "tick", ramp, sway_amp=3.0))
+
+        elif self.theme == "onepiece":
+            # Drifting Nika parchment cloud puffs, golden dawn glints & occasional violet Haki spark
+            x = random.uniform(0, self.vw)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 10, self.vh + 10)
+            sec = random.random() < 0.30
+            sz = random.uniform(3.2, 6.2)
+            vx, vy = random.uniform(14, 38), random.uniform(-34, -14)
+            cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=sec)
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(6.0, 12.0), kind, ramp, sway_amp=16.0))
+
+        elif self.theme == "inscryption":
+            # Slow drifting warm candle dust motes & eerie sage-green cabin fireflies
+            x = random.uniform(0, self.vw)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 15, self.vh + 10)
+            sec = random.random() < 0.35
+            sz = random.uniform(2.0, 3.8)
+            vx, vy = random.uniform(-10, 10), random.uniform(-24, -8)
+            cid, kind = self._create_shape(x, y, sz, ramp[1], secondary=sec)
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(6.0, 12.0), kind, ramp, sway_amp=18.0))
+
+        else:
+            # Berserk (crimson Eclipse embers) & Doom (Latverian emerald arcane motes) rising upward!
+            x = random.uniform(0, self.vw)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 12, self.vh + 10)
+            sz = random.uniform(2.2, 4.4)
+            vx, vy = random.uniform(-14, 14), random.uniform(-52, -22)
+            cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=(random.random() < 0.35))
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(5.5, 11.0), kind, ramp, sway_amp=18.0))
 
     def _spawn_slash(self, x1: float, y1: float, x2: float, y2: float):
         self._ensure_visible()
@@ -625,9 +738,8 @@ class CursorVFXOverlay:
         self.slashes.append(SlashSegment(cid, life=0.14))
 
     def _spawn_trail(self, old_x: int, old_y: int, mx: int, my: int, dist: float):
-        if dist >= 16:
+        if dist >= 14:
             self._spawn_slash(old_x, old_y, mx, my)
-
         count = 2 if dist > 26 else 1
         for _ in range(count):
             t = random.uniform(0.0, 1.0)
@@ -635,23 +747,9 @@ class CursorVFXOverlay:
             oy = old_y + (my - old_y) * t + random.uniform(-5.0, 5.0)
             sec = random.random() < 0.35
             if self.theme == "winter":
-                self._spawn_particle(
-                    ox, oy,
-                    vx=random.uniform(-18.0, 18.0),
-                    vy=random.uniform(18.0, 48.0),
-                    size=random.uniform(3.0, 5.4),
-                    life=random.uniform(0.45, 0.78),
-                    secondary=sec,
-                )
+                self._spawn_particle(ox, oy, random.uniform(-18, 18), random.uniform(18, 48), random.uniform(3.0, 5.4), random.uniform(0.45, 0.78), secondary=sec)
             else:
-                self._spawn_particle(
-                    ox, oy,
-                    vx=random.uniform(-22.0, 22.0),
-                    vy=random.uniform(-38.0, -10.0),
-                    size=random.uniform(2.0, 3.6),
-                    life=random.uniform(0.42, 0.70),
-                    secondary=sec,
-                )
+                self._spawn_particle(ox, oy, random.uniform(-22, 22), random.uniform(-38, -10), random.uniform(2.0, 3.8), random.uniform(0.42, 0.70), secondary=sec)
 
     def _spawn_left_click_burst(self, mx: int, my: int):
         self._ensure_visible()
@@ -668,25 +766,15 @@ class CursorVFXOverlay:
 
         rune_ids = []
         if self.theme == "berserk":
-            # Crisp glowing Brand of Sacrifice sigil flash
             s = 11.0
             rune_ids = [
                 self.canvas.create_line(mx, my - s * 1.45, mx, my + s * 1.45, fill=col0, width=2),
                 self.canvas.create_line(mx - s * 0.62, my - s * 1.25, mx, my - s * 0.58, fill=col0, width=2),
                 self.canvas.create_line(mx + s * 0.62, my - s * 1.25, mx, my - s * 0.58, fill=col0, width=2),
-                self.canvas.create_polygon(
-                    mx, my - s * 0.85, mx + s * 0.72, my - s * 0.14,
-                    mx, my + s * 0.36, mx - s * 0.72, my - s * 0.14,
-                    outline=col0, fill="", width=2,
-                ),
-                self.canvas.create_polygon(
-                    mx, my + s * 0.24, mx + s * 0.56, my + s * 0.82,
-                    mx, my + s * 1.38, mx - s * 0.56, my + s * 0.82,
-                    outline=col0, fill="", width=2,
-                ),
+                self.canvas.create_polygon(mx, my - s * 0.85, mx + s * 0.72, my - s * 0.14, mx, my + s * 0.36, mx - s * 0.72, my - s * 0.14, outline=col0, fill="", width=2),
+                self.canvas.create_polygon(mx, my + s * 0.24, mx + s * 0.56, my + s * 0.82, mx, my + s * 1.38, mx - s * 0.56, my + s * 0.82, outline=col0, fill="", width=2),
             ]
         elif self.theme == "doom":
-            # Octagonal emerald arcane seal flash
             s = 14.0
             oct_pts = []
             for k in range(8):
@@ -697,7 +785,6 @@ class CursorVFXOverlay:
                 self.canvas.create_line(mx, my - s * 0.7, mx, my + s * 0.7, fill="#A8FFD0", width=2),
             ]
         elif self.theme == "daredevil":
-            # Inner secondary radar sonar ring + crisp crosshair ping
             s = 12.0
             rune_ids = [
                 self.canvas.create_oval(mx - s, my - s, mx + s, my + s, outline=col0, width=2),
@@ -707,7 +794,6 @@ class CursorVFXOverlay:
                 self.canvas.create_line(mx, my + s * 0.5, mx, my + s * 1.4, fill="#FFFFFF", width=1.5),
             ]
         elif self.theme == "tva":
-            # Golden-amber branching Sacred Timeline flash tick
             s = 16.0
             rune_ids = [
                 self.canvas.create_line(mx - s, my, mx + s, my, fill=col0, width=2),
@@ -715,7 +801,6 @@ class CursorVFXOverlay:
                 self.canvas.create_line(mx - s * 0.3, my, mx - s * 0.9, my + s * 0.55, fill=col0, width=1.5),
             ]
         elif self.theme == "onepiece":
-            # White-gold Gear 5 rubber/Haki shockwave burst + 4-way star flash
             s = 15.0
             rune_ids = [
                 self.canvas.create_oval(mx - s * 0.65, my - s * 0.65, mx + s * 0.65, my + s * 0.65, outline="#9B5DE5", width=2),
@@ -723,52 +808,37 @@ class CursorVFXOverlay:
                 self.canvas.create_line(mx, my - s, mx, my + s, fill="#F5B700", width=2),
             ]
         elif self.theme == "inscryption":
-            # Crisp tiny carved bone-card outline snap + amber wax seal dot
             cw, ch = 10.0, 14.0
             rune_ids = [
                 self.canvas.create_rectangle(mx - cw, my - ch, mx + cw, my + ch, outline="#D8CCB8", fill="", width=2),
                 self.canvas.create_oval(mx - 4, my - 4, mx + 4, my + 4, outline="#E08E45", fill="", width=2),
             ]
         else:
-            # Crisp 6-point snowflake flash
             s = 13.0
             for k in range(3):
                 ang = k * (math.pi / 3.0)
                 dx, dy = math.cos(ang) * s, math.sin(ang) * s
                 rune_ids.append(self.canvas.create_line(mx - dx, my - dy, mx + dx, my + dy, fill=col0, width=2))
 
-        self.rings.append(ShockRing(ring_id, rune_ids, float(mx), float(my), max_r=42.0, life=0.35, ramp=self.cfg["ring_ramp"]))
+        self.rings.append(ShockRing(ring_id, rune_ids, float(mx), float(my), max_r=44.0, life=0.36, ramp=self.cfg["ring_ramp"]))
 
-        # Pure theme burst (10 particles)
         for i in range(10):
             ang = (i / 10.0) * math.tau + random.uniform(-0.2, 0.2)
             spd = random.uniform(44.0, 92.0)
-            vy_bias = -14.0 if self.theme == "berserk" else 8.0
-            sz = random.uniform(2.2, 3.8) if self.theme == "berserk" else random.uniform(3.2, 5.4)
+            vy_bias = 8.0 if self.theme == "winter" else -14.0
+            sz = random.uniform(3.2, 5.4) if self.theme == "winter" else random.uniform(2.2, 3.8)
             self._spawn_particle(
-                mx + math.cos(ang) * 5.0,
-                my + math.sin(ang) * 5.0,
-                vx=math.cos(ang) * spd,
-                vy=math.sin(ang) * spd + vy_bias,
-                size=sz,
-                life=random.uniform(0.34, 0.56),
-                secondary=(i % 3 == 0),
+                mx + math.cos(ang) * 5.0, my + math.sin(ang) * 5.0,
+                math.cos(ang) * spd, math.sin(ang) * spd + vy_bias,
+                sz, random.uniform(0.34, 0.56), secondary=(i % 3 == 0),
             )
 
     def _spawn_release_pop(self, mx: int, my: int):
         for i in range(4):
             ang = (i / 4.0) * math.tau + math.pi / 4.0 + random.uniform(-0.2, 0.2)
             spd = random.uniform(38.0, 68.0)
-            sz = random.uniform(2.0, 3.0) if self.theme == "berserk" else random.uniform(2.6, 4.0)
-            self._spawn_particle(
-                mx + math.cos(ang) * 4.0,
-                my + math.sin(ang) * 4.0,
-                vx=math.cos(ang) * spd,
-                vy=math.sin(ang) * spd,
-                size=sz,
-                life=random.uniform(0.20, 0.32),
-                secondary=True,
-            )
+            sz = random.uniform(2.6, 4.0) if self.theme == "winter" else random.uniform(2.0, 3.0)
+            self._spawn_particle(mx + math.cos(ang) * 4.0, my + math.sin(ang) * 4.0, math.cos(ang) * spd, math.sin(ang) * spd, sz, random.uniform(0.20, 0.32), secondary=True)
 
     def _spawn_right_click_burst(self, mx: int, my: int):
         self._ensure_visible()
@@ -778,52 +848,29 @@ class CursorVFXOverlay:
             self.canvas.delete(old.ring_id)
             for rid in old.rune_ids:
                 self.canvas.delete(rid)
-
         r0 = 5.0
-        ring_id = self.canvas.create_oval(
-            mx - r0, my - r0, mx + r0, my + r0,
-            outline=self.cfg["rclick_ramp"][0], width=2,
-        )
+        ring_id = self.canvas.create_oval(mx - r0, my - r0, mx + r0, my + r0, outline=self.cfg["rclick_ramp"][0], width=2)
         self.rings.append(ShockRing(ring_id, [], float(mx), float(my), max_r=34.0, life=0.30, ramp=self.cfg["rclick_ramp"]))
         for i in range(6):
             ang = (i / 6.0) * math.tau + random.uniform(-0.2, 0.2)
             spd = random.uniform(36.0, 72.0)
-            sz = random.uniform(2.0, 3.2) if self.theme == "berserk" else random.uniform(3.0, 4.8)
-            self._spawn_particle(
-                mx, my,
-                vx=math.cos(ang) * spd,
-                vy=math.sin(ang) * spd,
-                size=sz,
-                life=random.uniform(0.32, 0.50),
-                secondary=(i % 2 == 0),
-            )
+            sz = random.uniform(3.0, 4.8) if self.theme == "winter" else random.uniform(2.0, 3.2)
+            self._spawn_particle(mx, my, math.cos(ang) * spd, math.sin(ang) * spd, sz, random.uniform(0.32, 0.50), secondary=(i % 2 == 0))
 
     def _spawn_middle_click_flourish(self, mx: int, my: int):
-        """Signature dramatic double-ring world burst on middle-click."""
         self._spawn_left_click_burst(mx, my)
         r0 = 10.0
-        ring_id = self.canvas.create_oval(
-            mx - r0, my - r0, mx + r0, my + r0,
-            outline=self.cfg["rclick_ramp"][0], width=3,
-        )
-        self.rings.append(ShockRing(ring_id, [], float(mx), float(my), max_r=64.0, life=0.45, ramp=self.cfg["rclick_ramp"]))
+        ring_id = self.canvas.create_oval(mx - r0, my - r0, mx + r0, my + r0, outline=self.cfg["rclick_ramp"][0], width=3)
+        self.rings.append(ShockRing(ring_id, [], float(mx), float(my), max_r=66.0, life=0.45, ramp=self.cfg["rclick_ramp"]))
         for i in range(12):
             ang = (i / 12.0) * math.tau
             spd = random.uniform(75.0, 130.0)
-            self._spawn_particle(
-                mx, my,
-                vx=math.cos(ang) * spd,
-                vy=math.sin(ang) * spd,
-                size=random.uniform(3.0, 5.2),
-                life=random.uniform(0.42, 0.68),
-                secondary=(i % 2 == 0),
-            )
+            self._spawn_particle(mx, my, math.cos(ang) * spd, math.sin(ang) * spd, random.uniform(3.0, 5.2), random.uniform(0.42, 0.68), secondary=(i % 2 == 0))
 
     def _check_stop_and_hotkeys(self) -> bool:
-        if self.stop_event:
-            if self.kernel32.WaitForSingleObject(self.stop_event, 0) == WAIT_OBJECT_0:
-                self._clean_exit()
-                return False
+        if self.stop_event and self.kernel32.WaitForSingleObject(self.stop_event, 0) == WAIT_OBJECT_0:
+            self._clean_exit()
+            return False
 
         ctrl = self._key_down(VK_CONTROL)
         alt = self._key_down(VK_MENU)
@@ -847,13 +894,32 @@ class CursorVFXOverlay:
                 self._show_toast(f"{self.cfg['label']} · RESUMED", self.cfg["toast_fg"], 1.1)
         self.prev_toggle_hotkey = toggle_combo
 
-        # Ctrl + Alt + K -> Toggle optional typing micro-sparks near cursor
+        amb_combo = ctrl and alt and self._key_down(VK_A)
+        if amb_combo and not self.prev_amb_hotkey:
+            self.ambient_enabled = not self.ambient_enabled
+            if not self.ambient_enabled:
+                self._clear_ambient()
+                self._show_toast(f"AMBIENT PARTICLES · OFF  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.2)
+            else:
+                for _ in range(8):
+                    self._spawn_ambient_item(preseed=True)
+                self._show_toast(f"AMBIENT · {self.cfg['ambient_label']}  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.5)
+        self.prev_amb_hotkey = amb_combo
+
         kb_combo = ctrl and alt and self._key_down(VK_K)
         if kb_combo and not self.prev_kb_hotkey:
             self.kb_sparks_enabled = not self.kb_sparks_enabled
-            state_str = "ON" if self.kb_sparks_enabled else "OFF"
-            self._show_toast(f"{self.cfg['label']} · KEY SPARKS {state_str}  (Ctrl+Alt+K)", self.cfg["toast_fg"], 1.3)
+            st = "ON" if self.kb_sparks_enabled else "OFF"
+            self._show_toast(f"{self.cfg['label']} · KEY SPARKS {st}  (Ctrl+Alt+K)", self.cfg["toast_fg"], 1.2)
         self.prev_kb_hotkey = kb_combo
+
+        idle_combo = ctrl and alt and self._key_down(VK_I)
+        if idle_combo and not self.prev_idle_hotkey:
+            self.idle_aura_enabled = not self.idle_aura_enabled
+            st = "ON" if self.idle_aura_enabled else "OFF"
+            self._show_toast(f"{self.cfg['label']} · IDLE AURA {st}  (Ctrl+Alt+I)", self.cfg["toast_fg"], 1.2)
+        self.prev_idle_hotkey = idle_combo
+
         return True
 
     def _update_vfx(self, dt: float, now: float):
@@ -865,8 +931,7 @@ class CursorVFXOverlay:
                 continue
             t = p.age / p.life
             if p.kind == "snow":
-                sway = math.sin(p.sway_phase + p.age * 7.0) * 16.0
-                dx = (p.vx + sway) * dt
+                dx = (p.vx + math.sin(p.sway_phase + p.age * 7.0) * 16.0) * dt
                 dy = p.vy * dt
                 p.vx *= 0.96
             else:
@@ -885,6 +950,33 @@ class CursorVFXOverlay:
             alive_p.append(p)
         self.particles = alive_p
 
+        alive_a = []
+        for a in self.ambient:
+            a.age += dt
+            out_of_bounds = (a.y > self.vh + 45) or (a.y < -65) or (a.x < -80) or (a.x > self.vw + 180)
+            if a.age >= a.life or out_of_bounds:
+                self.canvas.delete(a.cid)
+                continue
+            sway = math.sin(a.phase + a.age * 2.2) * a.sway_amp
+            dx = (a.vx + sway) * dt
+            dy = a.vy * dt
+            a.x += dx
+            a.y += dy
+            self.canvas.move(a.cid, dx, dy)
+            if a.kind != "rain":
+                t = a.age / a.life
+                # Soft fade-in + fade-out across ramp
+                if t > 0.72:
+                    idx = min(len(a.ramp) - 1, int(((t - 0.72) / 0.28) * len(a.ramp)))
+                else:
+                    idx = 0 if len(a.ramp) < 2 else 1
+                if a.kind == "sonar_ring":
+                    self.canvas.itemconfigure(a.cid, outline=a.ramp[idx])
+                else:
+                    self.canvas.itemconfigure(a.cid, fill=a.ramp[idx])
+            alive_a.append(a)
+        self.ambient = alive_a
+
         alive_r = []
         for r in self.rings:
             r.age += dt
@@ -899,7 +991,6 @@ class CursorVFXOverlay:
             self.canvas.coords(r.ring_id, r.cx - rad, r.cy - rad, r.cx + rad, r.cy + rad)
             col = r.ramp[min(len(r.ramp) - 1, int(t * len(r.ramp)))]
             self.canvas.itemconfigure(r.ring_id, outline=col, width=max(1, round(3.0 * (1.0 - t))))
-
             if t > 0.62 and r.rune_ids:
                 for rid in r.rune_ids:
                     self.canvas.delete(rid)
@@ -922,8 +1013,7 @@ class CursorVFXOverlay:
                 self.canvas.delete(s.cid)
                 continue
             t = s.age / s.life
-            col = s_ramp[min(len(s_ramp) - 1, int(t * len(s_ramp)))]
-            self.canvas.itemconfigure(s.cid, fill=col)
+            self.canvas.itemconfigure(s.cid, fill=s_ramp[min(len(s_ramp) - 1, int(t * len(s_ramp)))])
             alive_s.append(s)
         self.slashes = alive_s
 
@@ -944,65 +1034,83 @@ class CursorVFXOverlay:
         lbtn = False
         if not self.paused:
             mx, my = self._get_cursor_local()
-            dist = math.hypot(mx - self.last_mx, my - self.last_my)
-            if dist >= MOVE_THRESHOLD_PX and (now - self.last_spawn_t) >= SPAWN_COOLDOWN_S:
-                self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
-                self.last_mx, self.last_my = mx, my
-                self.last_spawn_t = now
 
-            lbtn = self._key_down(VK_LBUTTON)
-            if lbtn and not self.prev_lbtn:
-                if self.swapper:
-                    self.swapper.set_pressed(True)
-                self.hold_age = 0.0
-                self._spawn_left_click_burst(mx, my)
-                self._update_hold_seal(mx, my, dt)
-            elif lbtn:
-                self._update_hold_seal(mx, my, dt)
-            elif not lbtn and self.prev_lbtn:
-                if self.swapper:
-                    self.swapper.set_pressed(False)
-                self._clear_hold_seal()
-                self._spawn_release_pop(mx, my)
-            self.prev_lbtn = lbtn
+            if self.cursor_vfx_enabled:
+                dist = math.hypot(mx - self.last_mx, my - self.last_my)
+                if dist >= MOVE_THRESHOLD_PX and (now - self.last_spawn_t) >= SPAWN_COOLDOWN_S:
+                    self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
+                    self.last_mx, self.last_my = mx, my
+                    self.last_spawn_t = now
+                    self.last_move_t = now
+                elif self.idle_aura_enabled and (now - self.last_move_t) >= 0.35 and (now - self.last_idle_spawn_t) >= 0.42:
+                    self._spawn_idle_aura_mote(mx, my)
+                    self.last_idle_spawn_t = now
 
-            rbtn = self._key_down(VK_RBUTTON)
-            if rbtn and not self.prev_rbtn:
-                self._spawn_right_click_burst(mx, my)
-            self.prev_rbtn = rbtn
+                lbtn = self._key_down(VK_LBUTTON)
+                if lbtn and not self.prev_lbtn:
+                    if self.swapper:
+                        self.swapper.set_pressed(True)
+                    self.hold_age = 0.0
+                    self._spawn_left_click_burst(mx, my)
+                    self._update_hold_seal(mx, my, dt)
+                elif lbtn:
+                    self._update_hold_seal(mx, my, dt)
+                elif not lbtn and self.prev_lbtn:
+                    if self.swapper:
+                        self.swapper.set_pressed(False)
+                    self._clear_hold_seal()
+                    self._spawn_release_pop(mx, my)
+                self.prev_lbtn = lbtn
 
-            mbtn = self._key_down(VK_MBUTTON)
-            if mbtn and not self.prev_mbtn:
-                self._spawn_middle_click_flourish(mx, my)
-            self.prev_mbtn = mbtn
+                rbtn = self._key_down(VK_RBUTTON)
+                if rbtn and not self.prev_rbtn:
+                    self._spawn_right_click_burst(mx, my)
+                self.prev_rbtn = rbtn
 
-            # Optional subtle keyboard micro-sparks near cursor when toggled on (Ctrl+Alt+K)
-            if self.kb_sparks_enabled and (now - self.last_kb_spark_t) > 0.065:
-                for vk in (0x20, 0x0D, 0x08, 0x41, 0x45, 0x49, 0x4F, 0x55, 0x53, 0x54, 0x4E, 0x52):
-                    if self.user32.GetAsyncKeyState(vk) & 1:
-                        self._spawn_particle(
-                            mx + random.uniform(-12, 12),
-                            my + random.uniform(-12, 12),
-                            vx=random.uniform(-24, 24),
-                            vy=random.uniform(-36, -12),
-                            size=random.uniform(2.2, 3.8),
-                            life=random.uniform(0.32, 0.52),
-                            secondary=(random.random() < 0.4),
-                        )
-                        self.last_kb_spark_t = now
-                        break
+                mbtn = self._key_down(VK_MBUTTON)
+                if mbtn and not self.prev_mbtn:
+                    self._spawn_middle_click_flourish(mx, my)
+                self.prev_mbtn = mbtn
 
-        has_visuals = bool(self.particles or self.rings or self.slashes or self.hold_ids or self.toast_ids)
+                # Typing micro-sparks near cursor (ON by default, Ctrl+Alt+K toggle)
+                if self.kb_sparks_enabled and (now - self.last_kb_spark_t) > 0.055:
+                    for vk in TYPING_VKS:
+                        if self.user32.GetAsyncKeyState(vk) & 1:
+                            self._spawn_particle(
+                                mx + random.uniform(-14, 14),
+                                my + random.uniform(-14, 14),
+                                random.uniform(-28, 28),
+                                random.uniform(-42, -12),
+                                random.uniform(2.4, 4.0),
+                                random.uniform(0.35, 0.58),
+                                secondary=(random.random() < 0.4),
+                            )
+                            self.last_kb_spark_t = now
+                            break
+
+            # Full-screen ambient world particles (independent of mouse!)
+            if self.ambient_enabled:
+                amb_interval = 0.08 if self.theme == "daredevil" else 0.24
+                if (now - self.last_ambient_spawn_t) >= amb_interval:
+                    self._spawn_ambient_item(preseed=False)
+                    self.last_ambient_spawn_t = now
+                if now - self.last_topmost_t > 3.5:
+                    self._raise_topmost()
+                    self.last_topmost_t = now
+
+        has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.hold_ids or self.toast_ids)
         if has_visuals:
             self._update_vfx(dt, now)
-            has_visuals = bool(self.particles or self.rings or self.slashes or self.hold_ids or self.toast_ids)
+            has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.hold_ids or self.toast_ids)
 
-        # Hide overlay completely from Windows DWM whenever nothing is on screen!
         if not has_visuals:
             self._ensure_hidden()
 
-        if self.particles or self.rings or self.slashes or lbtn:
+        # Adaptive frame cadence: 60 FPS for snappy mouse/click motion, 30 FPS for calm ambient/idle!
+        if self.rings or self.slashes or lbtn or (now - self.last_move_t < 0.65 and self.particles):
             delay = ACTIVE_FRAME_MS
+        elif self.ambient or self.particles:
+            delay = AMBIENT_FRAME_MS
         elif self.paused and not self.toast_ids:
             delay = PAUSED_POLL_MS
         else:
@@ -1012,11 +1120,12 @@ class CursorVFXOverlay:
 
     def _schedule_self_test(self):
         cx, cy = self.vw // 2, self.vh // 2
-        self.root.after(80, lambda: self._spawn_trail(cx - 40, cy - 20, cx, cy, 45.0))
-        self.root.after(160, lambda: self._spawn_left_click_burst(cx, cy))
-        self.root.after(200, lambda: self._update_hold_seal(cx, cy, 0.04))
-        self.root.after(300, lambda: (self._clear_hold_seal(), self._spawn_release_pop(cx + 15, cy)))
-        self.root.after(620, self._clean_exit)
+        self.root.after(60, lambda: self._spawn_ambient_item(preseed=True))
+        self.root.after(110, lambda: self._spawn_idle_aura_mote(cx, cy))
+        self.root.after(160, lambda: self._spawn_trail(cx - 40, cy - 20, cx, cy, 45.0))
+        self.root.after(220, lambda: self._spawn_left_click_burst(cx, cy))
+        self.root.after(310, lambda: self._spawn_middle_click_flourish(cx + 25, cy))
+        self.root.after(650, self._clean_exit)
 
     def _clean_exit(self):
         if not self.running:
@@ -1057,18 +1166,24 @@ def main():
     try:
         enable_dpi_awareness()
         self_test = "--self-test" in sys.argv
+        ambient = "--ambient" in sys.argv
+        cursor_vfx = "--no-cursor-vfx" not in sys.argv
         theme = parse_theme(sys.argv)
 
         mutex = None
         stop_event = None
         if not self_test:
-            # Cleanly stop any previous running VFX instance before starting the new theme
             signal_existing_to_stop(kernel32)
             mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
             stop_event = kernel32.CreateEventW(None, True, False, STOP_EVENT_NAME)
             kernel32.ResetEvent(stop_event)
 
-        app = CursorVFXOverlay(theme, user32, kernel32, stop_event, self_test=self_test)
+        app = CursorVFXOverlay(
+            theme, user32, kernel32, stop_event,
+            self_test=self_test,
+            ambient_enabled=ambient,
+            cursor_vfx_enabled=cursor_vfx,
+        )
         app.run()
     except Exception:
         (ENGINE_DIR / "vfx_error.log").write_text(traceback.format_exc(), encoding="utf-8")

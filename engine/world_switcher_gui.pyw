@@ -25,13 +25,13 @@ except Exception:
     HAS_PIL = False
 
 WORLDS = [
-    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",   "#A31621", "#141016"),
-    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",     "#3898D6", "#0D1826"),
-    ("doom",        "Doom World",        "Latveria & Arcane Chevron",      "#1F8A4C", "#101914"),
-    ("daredevil",   "Daredevil World",   "Hell's Kitchen & Radar Sense",   "#C81D25", "#170F12"),
-    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton","#D48B28", "#1C1712"),
-    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",    "#F5B700", "#1A1B2E"),
-    ("inscryption", "Inscryption World", "Cabin Noir & Carved Bone Quill", "#E08E45", "#1B140F"),
+    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",    "#A31621", "#141016", "Rising Crimson Embers & Ash"),
+    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",      "#3898D6", "#0D1826", "Falling Snowflakes"),
+    ("doom",        "Doom World",        "Latveria & Arcane Chevron",       "#1F8A4C", "#101914", "Latverian Emerald Arcane Motes"),
+    ("daredevil",   "Daredevil World",   "Hell's Kitchen & Radar Sense",    "#C81D25", "#170F12", "Hell's Kitchen Night Rain"),
+    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton", "#D48B28", "#1C1712", "Sacred Timeline Amber Ticks"),
+    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",     "#F5B700", "#1A1B2E", "Nika Clouds, Dawn Gold & Haki"),
+    ("inscryption", "Inscryption World", "Cabin Noir & Carved Bone Quill",  "#E08E45", "#1B140F", "Candle Dust & Sage Fireflies"),
 ]
 
 BG = "#0D0E12"
@@ -72,6 +72,8 @@ class WorldSwitcherApp:
         self.active_world = self._read_active_world()
         self.selected = tk.StringVar(value=self.active_world)
         self.with_vfx = tk.BooleanVar(value=False)
+        self.with_ambient = tk.BooleanVar(value=False)
+        self.ambient_lbl_var = tk.StringVar(value="")
         self.busy = False
         self.thumbs: dict[str, object] = {}
         self.card_frames: dict[str, tk.Frame] = {}
@@ -129,7 +131,7 @@ class WorldSwitcherApp:
         grid = tk.Frame(self.root, bg=BG, padx=18, pady=4)
         grid.pack()
 
-        for idx, (wid, title, subtitle, accent, tint_bg) in enumerate(WORLDS):
+        for idx, (wid, title, subtitle, accent, tint_bg, _amb_desc) in enumerate(WORLDS):
             row, col = divmod(idx, 4)
             outer = tk.Frame(grid, bg=BORDER_IDLE, padx=2, pady=2, cursor="hand2")
             outer.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
@@ -182,10 +184,10 @@ class WorldSwitcherApp:
         self.apply_btn.pack(side="left")
 
         tk.Checkbutton(
-            top_row, text="Also start Cursor VFX & Click Transform",
+            top_row, text="Cursor VFX (Idle Aura + Trails + Clicks + Keys)",
             variable=self.with_vfx, bg="#12141B", fg=TEXT_FG, selectcolor="#1E222E",
             activebackground="#12141B", activeforeground=TEXT_FG, font=("Segoe UI", 9),
-        ).pack(side="left", padx=14)
+        ).pack(side="left", padx=(14, 6))
 
         self.revert_btn = tk.Button(
             top_row, text="Revert All to Stock Windows", command=self._revert_all,
@@ -194,22 +196,42 @@ class WorldSwitcherApp:
         )
         self.revert_btn.pack(side="right")
 
+        # Dedicated Ambient World Particles row (mouse-independent screen atmosphere!)
+        amb_row = tk.Frame(ctrl, bg="#181B24", padx=10, pady=7)
+        amb_row.pack(fill="x", pady=(10, 0))
+
+        tk.Checkbutton(
+            amb_row, text="Ambient World Particles (Screen Atmosphere):",
+            variable=self.with_ambient, bg="#181B24", fg=TEXT_FG, selectcolor="#252A38",
+            activebackground="#181B24", activeforeground=TEXT_FG, font=("Segoe UI", 9, "bold"),
+        ).pack(side="left")
+
+        tk.Label(
+            amb_row, textvariable=self.ambient_lbl_var, bg="#181B24", fg="#D8D6E4",
+            font=("Segoe UI", 9, "italic"),
+        ).pack(side="left", padx=(6, 12))
+
+        amb_btn_style = dict(
+            bg="#232736", fg="#EFEFF5", activebackground="#31364A", activeforeground="#FFFFFF",
+            font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=4, cursor="hand2",
+        )
+        tk.Button(amb_row, text="Launch Selected Effects Now", command=self._launch_effects_only, **amb_btn_style).pack(side="right", padx=(6, 0))
+        tk.Button(amb_row, text="Stop All Effects", command=self._stop_vfx, **amb_btn_style).pack(side="right")
+
         # Utility row
         util = tk.Frame(ctrl, bg="#12141B")
-        util.pack(fill="x", pady=(10, 0))
+        util.pack(fill="x", pady=(9, 0))
 
         btn_style = dict(
             bg="#1B1E28", fg="#D4D2DC", activebackground="#272B38", activeforeground="#FFFFFF",
             font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=5, cursor="hand2",
         )
-        tk.Button(util, text="Start VFX Only", command=self._start_vfx_only, **btn_style).pack(side="left", padx=(0, 6))
-        tk.Button(util, text="Stop VFX", command=self._stop_vfx, **btn_style).pack(side="left", padx=(0, 14))
         tk.Button(util, text="Open Browser Theme Folder", command=self._open_browser_folder, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Open Avatar & Wallpapers", command=self._open_assets_folder, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Import Wallpapers ZIP", command=self._import_zip, **btn_style).pack(side="left")
 
-        self.status_var = tk.StringVar(value="Tip: Double-click any world card to apply. VFX hotkeys: Ctrl+Alt+S pause | Ctrl+Alt+K key sparks | Ctrl+Alt+Q quit")
-        tk.Label(ctrl, textvariable=self.status_var, bg="#12141B", fg=SUB_FG, font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=(10, 0))
+        self.status_var = tk.StringVar(value="Hotkeys while running: Ctrl+Alt+S pause | Ctrl+Alt+A ambient | Ctrl+Alt+K key sparks | Ctrl+Alt+I idle aura | Ctrl+Alt+Q quit")
+        tk.Label(ctrl, textvariable=self.status_var, bg="#12141B", fg=SUB_FG, font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=(8, 0))
 
     def _select(self, world_id: str):
         if self.busy:
@@ -220,9 +242,11 @@ class WorldSwitcherApp:
     def _highlight_selected(self):
         sel = self.selected.get()
         accent_map = {w[0]: w[3] for w in WORLDS}
+        amb_map = {w[0]: w[5] for w in WORLDS}
         for wid, frame in self.card_frames.items():
             frame.configure(bg=accent_map[wid] if wid == sel else BORDER_IDLE)
         self.apply_btn.configure(bg=accent_map.get(sel, "#A31621"))
+        self.ambient_lbl_var.set(amb_map.get(sel, ""))
 
     def _set_busy(self, busy: bool, msg: str):
         self.busy = busy
@@ -231,22 +255,33 @@ class WorldSwitcherApp:
         self.revert_btn.configure(state=state)
         self.status_var.set(msg)
 
+    def _spawn_vfx_process(self, world: str, cursor_vfx: bool, ambient: bool):
+        if not cursor_vfx and not ambient:
+            return
+        pyw = get_python_exe(windowless=True)
+        args = [pyw, str(ENGINE_DIR / "cursor_vfx.pyw"), "--theme", world]
+        if ambient:
+            args.append("--ambient")
+        if not cursor_vfx:
+            args.append("--no-cursor-vfx")
+        subprocess.Popen(args, cwd=str(ROOT_DIR))
+
     def _apply_selected(self):
         if self.busy:
             return
         world = self.selected.get()
         launch_vfx = self.with_vfx.get()
+        launch_amb = self.with_ambient.get()
         self._set_busy(True, f"Applying {world.title()} World (wallpapers, accent, icons, sounds, editors, cursors)...")
 
         def worker():
             py = get_python_exe(windowless=False)
-            pyw = get_python_exe(windowless=True)
             run_hidden([py, str(ENGINE_DIR / "cursor_vfx.pyw"), "--stop"])
             r1 = run_hidden(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "apply_world.ps1"), "-World", world])
             r2 = run_hidden([py, str(ENGINE_DIR / "world_extras.py"), world])
             r3 = run_hidden([py, str(ENGINE_DIR / "cursor_manager.py"), world])
-            if launch_vfx:
-                subprocess.Popen([pyw, str(ENGINE_DIR / "cursor_vfx.pyw"), "--theme", world], cwd=str(ROOT_DIR))
+            if launch_vfx or launch_amb:
+                self._spawn_vfx_process(world, launch_vfx, launch_amb)
 
             err = ""
             for r in (r1, r2, r3):
@@ -282,11 +317,20 @@ class WorldSwitcherApp:
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _start_vfx_only(self):
+    def _launch_effects_only(self):
         world = self.selected.get()
-        pyw = get_python_exe(windowless=True)
-        subprocess.Popen([pyw, str(ENGINE_DIR / "cursor_vfx.pyw"), "--theme", world], cwd=str(ROOT_DIR))
-        self.status_var.set(f"Started {world.title()} VFX overlay in background (Ctrl+Alt+S pause, Ctrl+Alt+Q quit).")
+        c_on = self.with_vfx.get()
+        a_on = self.with_ambient.get()
+        if not c_on and not a_on:
+            c_on = True
+            self.with_vfx.set(True)
+        self._spawn_vfx_process(world, c_on, a_on)
+        parts = []
+        if c_on:
+            parts.append("Cursor VFX + Idle Aura + Key Sparks")
+        if a_on:
+            parts.append("Ambient Particles")
+        self.status_var.set(f"Started {world.title()}: {' + '.join(parts)} (Ctrl+Alt+S pause, Ctrl+Alt+A ambient, Ctrl+Alt+Q quit).")
 
     def _stop_vfx(self):
         py = get_python_exe(windowless=False)

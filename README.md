@@ -63,10 +63,16 @@ Double-click **`World_Switcher.bat`** → click any of the 7 world cards → cli
 
 ---
 
-## Optional VFX Overlay & Hotkeys
-Tick **"Also start Cursor VFX & Click Transform"** in `World_Switcher.bat` (or click **Start VFX Only**) for zero-lag trails, live press/hold cursor swaps, middle-click signature bursts, and optional typing micro-sparks (auto-hides to 0% DWM/CPU when idle):
-- `Ctrl + Alt + S` — Pause / Resume instantly (gaming / PDFs)
-- `Ctrl + Alt + K` — Toggle optional typing micro-sparks
+## Optional VFX Overlay & Ambient World Particles
+The base themes use **0 MB RAM**. Inside `World_Switcher.bat`, you can independently toggle:
+- **Cursor VFX**: Subtle **Idle Cursor Aura** (ON by default) + kinetic trails + **Typing Micro-Sparks** (ON by default) + live click-down/hold cursor swap + right-click & middle-click signature bursts.
+- **Ambient World Particles** *(mouse-independent full-screen atmosphere)*: Falling snowflakes (**Winter**), rising crimson embers (**Berserk**), emerald arcane motes (**Doom**), Hell's Kitchen night rain (**Daredevil**), Sacred Timeline amber ticks (**TVA**), Nika dawn clouds & Haki sparks (**One Piece**), and candle dust & sage fireflies (**Inscryption**).
+
+**Hotkeys while running:**
+- `Ctrl + Alt + S` — Pause / Resume ALL VFX instantly (gaming / PDFs)
+- `Ctrl + Alt + A` — Toggle **Ambient Screen Particles** ON / OFF live
+- `Ctrl + Alt + K` — Toggle **Typing Micro-Sparks** ON / OFF (ON by default)
+- `Ctrl + Alt + I` — Toggle **Idle Cursor Aura** ON / OFF (ON by default)
 - `Ctrl + Alt + Q` — Cleanly exit the background VFX app
 
 ---
