@@ -7,6 +7,8 @@ Day/Night Auto-World Task Scheduler dialog, Browser Theme shortcut, and ZIP impo
 Auto-closes on apply so 0 MB RAM stays behind.
 """
 
+import ctypes
+from ctypes import wintypes
 import json
 import os
 from pathlib import Path
@@ -22,6 +24,72 @@ ENGINE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = ENGINE_DIR.parent
 WORLDS_DIR = ROOT_DIR / "worlds"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
+PREFS_FILE = ENGINE_DIR / "backups" / "vfx_prefs.json"
+
+DEFAULT_VFX_PREFS = {
+    "intensity": "balanced",
+    "events_auto": True,
+    "event_sound": False,
+    "shake": True,
+    "autopause": True,
+}
+
+
+def load_vfx_prefs() -> dict:
+    prefs = dict(DEFAULT_VFX_PREFS)
+    try:
+        if PREFS_FILE.exists():
+            data = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                if data.get("intensity") in ("whisper", "balanced", "storm"):
+                    prefs["intensity"] = data["intensity"]
+                for k in ("events_auto", "event_sound", "shake", "autopause"):
+                    if isinstance(data.get(k), bool):
+                        prefs[k] = data[k]
+    except Exception:
+        pass
+    return prefs
+
+
+def save_vfx_prefs(prefs: dict):
+    try:
+        PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PREFS_FILE.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _hex_to_colorref(hex_col: str) -> int:
+    h = hex_col.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return (b << 16) | (g << 8) | r
+
+
+def apply_win11_dark_titlebar(win, caption_hex: str = "#0D0E12", border_hex: str | None = None):
+    """Apply native Windows 11 dark title bar, caption color, and optional accent border."""
+    try:
+        win.update_idletasks()
+        u32 = ctypes.windll.user32
+        u32.GetParent.argtypes = [wintypes.HWND]
+        u32.GetParent.restype = wintypes.HWND
+        wid = wintypes.HWND(win.winfo_id())
+        hwnd = u32.GetParent(wid) or wid
+        dwm = ctypes.windll.dwmapi
+        dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+        dwm.DwmSetWindowAttribute.restype = ctypes.c_long
+
+        dark = ctypes.c_int(1)
+        if dwm.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark)) != 0:
+            dwm.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(dark), ctypes.sizeof(dark))
+
+        cap = ctypes.c_int(_hex_to_colorref(caption_hex))
+        dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(cap), ctypes.sizeof(cap))
+
+        if border_hex:
+            brd = ctypes.c_int(_hex_to_colorref(border_hex))
+            dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(brd), ctypes.sizeof(brd))
+    except Exception:
+        pass
 
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
@@ -76,6 +144,15 @@ class WorldSwitcherApp:
         self.selected = tk.StringVar(value=self.active_world)
         self.with_vfx = tk.BooleanVar(value=False)
         self.with_ambient = tk.BooleanVar(value=False)
+
+        # Synced Atmosphere Studio preferences (persisted in engine/backups/vfx_prefs.json)
+        prefs = load_vfx_prefs()
+        self.intensity_var = tk.StringVar(value=prefs["intensity"])
+        self.events_auto_var = tk.BooleanVar(value=prefs["events_auto"])
+        self.event_sound_var = tk.BooleanVar(value=prefs["event_sound"])
+        self.shake_var = tk.BooleanVar(value=prefs["shake"])
+        self.autopause_var = tk.BooleanVar(value=prefs["autopause"])
+
         self.ambient_lbl_var = tk.StringVar(value="")
         self.insp_title_var = tk.StringVar(value="")
         self.insp_sub_var = tk.StringVar(value="")
@@ -86,11 +163,15 @@ class WorldSwitcherApp:
         self.avatars: dict[str, object] = {}
         self.icon_strips: dict[str, object] = {}
         self.card_frames: dict[str, tk.Frame] = {}
+        self.intensity_btns: dict[str, tk.Button] = {}
+        self.studio_bar = None
+        self.studio_badge = None
 
         self._build_ui()
         self._refresh_schedule_badge()
         self._highlight_selected()
         self._center_window()
+        apply_win11_dark_titlebar(self.root, BG)
 
         if self.self_test:
             self.root.after(450, self.root.destroy)
@@ -171,6 +252,45 @@ class WorldSwitcherApp:
             if cs:
                 self.icon_strips[wid] = cs
 
+        # 8th Slot (row=1, col=3): Live Atmosphere Studio Card
+        st_outer = tk.Frame(grid, bg=BORDER_IDLE, padx=2, pady=2)
+        st_outer.grid(row=1, column=3, padx=7, pady=6, sticky="nsew")
+        st_card = tk.Frame(st_outer, bg=CARD_BG, width=212, height=166)
+        st_card.pack_propagate(False)
+        st_card.pack()
+
+        self.studio_bar = tk.Frame(st_card, bg="#A31621", height=3)
+        self.studio_bar.pack(fill="x")
+
+        st_hdr = tk.Frame(st_card, bg=CARD_BG)
+        st_hdr.pack(fill="x", padx=8, pady=(6, 4))
+        tk.Label(st_hdr, text="Atmosphere Studio", bg=CARD_BG, fg=TEXT_FG, font=("Segoe UI", 9, "bold")).pack(side="left")
+        self.studio_badge = tk.Label(st_hdr, text="VFX", bg="#262836", fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=5, pady=1)
+        self.studio_badge.pack(side="right")
+
+        # 3-Pill Intensity Selector (Whisper / Balanced / Storm)
+        pill_row = tk.Frame(st_card, bg=CARD_BG)
+        pill_row.pack(fill="x", padx=8, pady=(0, 5))
+        for lvl, label in (("whisper", "Whisper"), ("balanced", "Balanced"), ("storm", "Storm")):
+            btn = tk.Button(
+                pill_row, text=label, command=lambda lv=lvl: self._set_intensity(lv),
+                bg="#1E212C", fg="#C8C6D4", activebackground="#2E3244", activeforeground="#FFFFFF",
+                font=("Segoe UI", 7, "bold"), relief="flat", padx=4, pady=3, cursor="hand2",
+            )
+            btn.pack(side="left", expand=True, fill="x", padx=1)
+            self.intensity_btns[lvl] = btn
+
+        chk_opts = dict(
+            bg=CARD_BG, fg="#D8D6E4", selectcolor="#242836",
+            activebackground=CARD_BG, activeforeground="#FFFFFF",
+            font=("Segoe UI", 8), anchor="w", padx=2, pady=0, cursor="hand2",
+            command=self._save_studio_prefs,
+        )
+        tk.Checkbutton(st_card, text="Auto Rare World Events", variable=self.events_auto_var, **chk_opts).pack(fill="x", padx=6, pady=1)
+        tk.Checkbutton(st_card, text="Quiet Event Sound Cues", variable=self.event_sound_var, **chk_opts).pack(fill="x", padx=6, pady=1)
+        tk.Checkbutton(st_card, text="Shake-to-Awaken Surge", variable=self.shake_var, **chk_opts).pack(fill="x", padx=6, pady=1)
+        tk.Checkbutton(st_card, text="Auto-Pause Fullscreen", variable=self.autopause_var, **chk_opts).pack(fill="x", padx=6, pady=1)
+
         # Character-Select Inspector Strip
         insp = tk.Frame(self.root, bg=STRIP_BG, padx=16, pady=10)
         insp.pack(fill="x", padx=22, pady=(8, 0))
@@ -190,6 +310,7 @@ class WorldSwitcherApp:
             font=("Segoe UI", 8, "bold"), relief="flat", padx=9, pady=3, cursor="hand2",
         )
         tk.Button(insp_btns, text="Preview Sound", command=self._preview_sound, **mini_btn).pack(side="left", padx=(0, 6))
+        tk.Button(insp_btns, text="Preview Portal", command=self._preview_portal, **mini_btn).pack(side="left", padx=(0, 6))
         tk.Button(insp_btns, text="Surprise Me (Random)", command=self._surprise_me, **mini_btn).pack(side="left")
 
         self.cur_preview_lbl = tk.Label(insp, bg=STRIP_BG, bd=0)
@@ -271,13 +392,46 @@ class WorldSwitcherApp:
         self.selected.set(world_id)
         self._highlight_selected()
 
+    def _set_intensity(self, level: str):
+        self.intensity_var.set(level)
+        self._save_studio_prefs()
+        self._refresh_intensity_pills()
+        self.status_var.set(f"Ambient intensity set to {level.title()} (applies on next VFX launch, or cycle live from System Tray).")
+
+    def _save_studio_prefs(self):
+        if self.self_test:
+            return
+        save_vfx_prefs({
+            "intensity": self.intensity_var.get(),
+            "events_auto": self.events_auto_var.get(),
+            "event_sound": self.event_sound_var.get(),
+            "shake": self.shake_var.get(),
+            "autopause": self.autopause_var.get(),
+        })
+
+    def _refresh_intensity_pills(self):
+        sel = self.selected.get()
+        accent = {w[0]: w[3] for w in WORLDS}.get(sel, "#A31621")
+        cur = self.intensity_var.get()
+        for lvl, btn in self.intensity_btns.items():
+            if lvl == cur:
+                btn.configure(bg=accent, fg="#FFFFFF")
+            else:
+                btn.configure(bg="#1E212C", fg="#B8B6C4")
+
     def _highlight_selected(self):
         sel = self.selected.get()
         meta = {w[0]: w for w in WORLDS}
         for wid, frame in self.card_frames.items():
             frame.configure(bg=meta[wid][3] if wid == sel else BORDER_IDLE)
         w = meta[sel]
-        self.apply_btn.configure(bg=w[3])
+        accent = w[3]
+        self.apply_btn.configure(bg=accent)
+        if self.studio_bar:
+            self.studio_bar.configure(bg=accent)
+        if self.studio_badge:
+            self.studio_badge.configure(bg=accent)
+        self._refresh_intensity_pills()
         self.ambient_lbl_var.set(w[5])
         self.insp_title_var.set(f"{w[1]}  -  {w[2]}")
         self.insp_sub_var.set(f"Ambient + Rare Event: {w[5]}")
@@ -286,12 +440,29 @@ class WorldSwitcherApp:
         if sel in self.icon_strips:
             self.cur_preview_lbl.configure(image=self.icon_strips[sel])
 
+        # Live-update window icon & subtle Win11 window border accent!
+        ico = WORLDS_DIR / sel / "icons" / "this_pc.ico"
+        if ico.exists():
+            try:
+                self.root.iconbitmap(str(ico))
+            except Exception:
+                pass
+        apply_win11_dark_titlebar(self.root, BG, border_hex=accent)
+
     def _preview_sound(self):
         world = self.selected.get()
         wav = WORLDS_DIR / world / "sounds" / "notify.wav"
         if wav.exists():
             winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC)
             self.status_var.set(f"Playing {world.title()} World notification chime...")
+
+    def _preview_portal(self):
+        world = self.selected.get()
+        portal_script = ENGINE_DIR / "portal_transition.pyw"
+        if portal_script.exists():
+            pyw = get_python_exe(windowless=True)
+            subprocess.Popen([pyw, str(portal_script), "--theme", world], cwd=str(ROOT_DIR))
+            self.status_var.set(f"Opening {world.title()} World Portal preview...")
 
     def _surprise_me(self):
         if self.busy:
@@ -330,6 +501,7 @@ class WorldSwitcherApp:
         self._set_busy(True, f"Applying {world.title()} World (wallpapers, accent, icons, sounds, prompt, editors, cursors)...")
 
         def worker():
+            self._save_studio_prefs()
             py = get_python_exe(windowless=False)
             run_hidden([py, str(ENGINE_DIR / "cursor_vfx.pyw"), "--stop"])
             r1 = run_hidden(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "apply_world.ps1"), "-World", world])
@@ -337,6 +509,11 @@ class WorldSwitcherApp:
             r3 = run_hidden([py, str(ENGINE_DIR / "cursor_manager.py"), world])
             if launch_vfx or launch_amb:
                 self._spawn_vfx_process(world, launch_vfx, launch_amb)
+
+            portal_script = ENGINE_DIR / "portal_transition.pyw"
+            if portal_script.exists():
+                pyw = get_python_exe(windowless=True)
+                subprocess.Popen([pyw, str(portal_script), "--theme", world], cwd=str(ROOT_DIR))
 
             err = "".join((r.stderr or r.stdout or "") + "\n" for r in (r1, r2, r3) if r.returncode != 0)
 
@@ -397,6 +574,7 @@ class WorldSwitcherApp:
         dlg.resizable(False, False)
         dlg.transient(self.root)
         dlg.grab_set()
+        apply_win11_dark_titlebar(dlg, PANEL_BG)
 
         ids = [w[0] for w in WORLDS]
         day_w = tk.StringVar(value=st.get("day_world", "onepiece"))

@@ -44,9 +44,14 @@ TPM_RETURNCMD = 0x0100
 CMD_PAUSE = 1001
 CMD_CURSOR_VFX = 1008
 CMD_AMBIENT = 1002
+CMD_INTENSITY = 1009
+CMD_EVENTS_TOGGLE = 1010
+CMD_EVENT_SOUND = 1011
 CMD_EVENT = 1003
 CMD_IDLE = 1004
 CMD_KEYS = 1005
+CMD_SHAKE = 1012
+CMD_AUTOPAUSE = 1013
 CMD_SWITCHER = 1006
 CMD_QUIT = 1007
 
@@ -182,10 +187,17 @@ class NativeTrayIcon:
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         add_chk(CMD_CURSOR_VFX, "Cursor VFX: Trails + Clicks (Ctrl+Alt+C)", st.get("cursor_vfx", True))
         add_chk(CMD_AMBIENT, f"Ambient: {st.get('ambient_label', 'Screen Particles')} (Ctrl+Alt+A)", st.get("ambient", False))
+        inten = st.get("intensity", "balanced").title()
+        self.u32.AppendMenuW(hmenu, MF_STRING, CMD_INTENSITY, f"Intensity: {inten}  (Click to Cycle)")
+        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+        add_chk(CMD_EVENTS_TOGGLE, "Rare World Events - Auto (Ctrl+Alt+E)", st.get("events_auto", True))
+        add_chk(CMD_EVENT_SOUND, "Event Sound Cues (Quiet)", st.get("event_sound", False))
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_EVENT, "Trigger World Event Now!")
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         add_chk(CMD_IDLE, "Idle Cursor Aura (Ctrl+Alt+I)", st.get("idle", True))
         add_chk(CMD_KEYS, "Typing Micro-Sparks (Ctrl+Alt+K)", st.get("keys", True))
+        add_chk(CMD_SHAKE, "Shake-to-Awaken Mouse Surge", st.get("shake", True))
+        add_chk(CMD_AUTOPAUSE, "Auto-Pause in Fullscreen Games/Videos", st.get("autopause", True))
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_SWITCHER, "Open World Switcher...")
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_QUIT, "Quit VFX (Ctrl+Alt+Q)")

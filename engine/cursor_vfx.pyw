@@ -23,7 +23,9 @@ CLI Flags:
 
 Global Hotkeys:
   Ctrl + Alt + S  -> Pause / Resume ALL VFX instantly (gaming / PDFs)
+  Ctrl + Alt + C  -> Toggle Cursor VFX ON / OFF
   Ctrl + Alt + A  -> Toggle Ambient Screen Particles ON / OFF
+  Ctrl + Alt + E  -> Toggle Automatic Rare World Events ON / OFF
   Ctrl + Alt + K  -> Toggle Typing Micro-Sparks ON / OFF (ON by default)
   Ctrl + Alt + I  -> Toggle Idle Cursor Aura ON / OFF (ON by default)
   Ctrl + Alt + Q  -> Cleanly exit background engine
@@ -32,6 +34,7 @@ Global Hotkeys:
 import atexit
 import ctypes
 from ctypes import wintypes
+import json
 import math
 from pathlib import Path
 import random
@@ -40,6 +43,7 @@ import sys
 import time
 import traceback
 import tkinter as tk
+import winsound
 
 ENGINE_DIR = Path(__file__).resolve().parent
 if str(ENGINE_DIR) not in sys.path:
@@ -47,7 +51,9 @@ if str(ENGINE_DIR) not in sys.path:
 try:
     from tray_icon import (
         NativeTrayIcon,
-        CMD_PAUSE, CMD_CURSOR_VFX, CMD_AMBIENT, CMD_EVENT, CMD_IDLE, CMD_KEYS, CMD_SWITCHER, CMD_QUIT,
+        CMD_PAUSE, CMD_CURSOR_VFX, CMD_AMBIENT, CMD_INTENSITY,
+        CMD_EVENTS_TOGGLE, CMD_EVENT_SOUND, CMD_EVENT,
+        CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE, CMD_SWITCHER, CMD_QUIT,
     )
     HAS_TRAY = True
 except Exception:
@@ -55,6 +61,7 @@ except Exception:
 ROOT_DIR = ENGINE_DIR.parent
 WORLDS_DIR = ROOT_DIR / "worlds"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
+PREFS_FILE = ENGINE_DIR / "backups" / "vfx_prefs.json"
 
 # --- Win32 constants ---
 GWL_EXSTYLE = -20
@@ -85,6 +92,7 @@ VK_CONTROL = 0x11
 VK_MENU = 0x12
 VK_A = 0x41
 VK_C = 0x43
+VK_E = 0x45
 VK_I = 0x49
 VK_K = 0x4B
 VK_S = 0x53
@@ -207,7 +215,55 @@ THEME_CFG = {
 MAX_PARTICLES = 64
 MAX_RINGS = 10
 MAX_SLASHES = 10
-MAX_AMBIENT = 30
+
+INTENSITY_LEVELS = ("whisper", "balanced", "storm")
+INTENSITY_CFG = {
+    "whisper":  {"max_amb": 12, "interval_mult": 2.10, "speed_mult": 0.78},
+    "balanced": {"max_amb": 28, "interval_mult": 1.00, "speed_mult": 1.00},
+    "storm":    {"max_amb": 48, "interval_mult": 0.52, "speed_mult": 1.32},
+}
+
+DEFAULT_PREFS = {
+    "intensity": "balanced",
+    "events_auto": True,
+    "event_sound": False,
+    "shake": True,
+    "autopause": True,
+}
+
+
+def load_vfx_prefs() -> dict:
+    prefs = dict(DEFAULT_PREFS)
+    try:
+        if PREFS_FILE.exists():
+            data = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                if data.get("intensity") in INTENSITY_CFG:
+                    prefs["intensity"] = data["intensity"]
+                for k in ("events_auto", "event_sound", "shake", "autopause"):
+                    if isinstance(data.get(k), bool):
+                        prefs[k] = data[k]
+    except Exception:
+        pass
+    return prefs
+
+
+def save_vfx_prefs(prefs: dict):
+    try:
+        PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PREFS_FILE.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def is_fullscreen_busy() -> bool:
+    """Zero-CPU native Win32 check for fullscreen D3D games, videos, or presentations."""
+    try:
+        state = ctypes.c_int(0)
+        hr = ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+        return hr == 0 and state.value in (2, 3, 4)
+    except Exception:
+        return False
 
 ACTIVE_FRAME_MS = 16     # ~60 FPS during cursor trails / clicks
 AMBIENT_FRAME_MS = 33    # ~30 FPS for ultra-lightweight ambient-only / idle-aura motion
@@ -458,6 +514,14 @@ class CursorVFXOverlay:
         self.idle_aura_enabled = cursor_vfx_enabled   # Subtle living idle cursor aura ON by default
         self.kb_sparks_enabled = cursor_vfx_enabled   # Typing micro-sparks ON by default!
 
+        prefs = load_vfx_prefs()
+        self.intensity = prefs["intensity"]
+        self.events_auto_enabled = prefs["events_auto"]
+        self.event_sound_enabled = prefs["event_sound"]
+        self.shake_enabled = prefs["shake"]
+        self.autopause_enabled = prefs["autopause"]
+        self.fullscreen_paused = False
+
         self.swapper = None if (self_test or not cursor_vfx_enabled) else LiveClickCursorSwapper(user32, theme)
 
         self.vx = self.user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
@@ -510,6 +574,13 @@ class CursorVFXOverlay:
         self.last_kb_spark_t = 0.0
         self.last_tick_t = now
         self.last_topmost_t = now
+        self.last_fs_check_t = now
+
+        # Shake-to-Awaken gesture state
+        self.shake_dir = 0
+        self.shake_anchor_x = self.last_mx
+        self.shake_flips: list[float] = []
+        self.last_shake_t = 0.0
 
         # Pure-stdlib Win32 System Tray Icon (zero extra processes)
         self.tray = None
@@ -528,6 +599,7 @@ class CursorVFXOverlay:
         self.prev_mbtn = False
         self.prev_toggle_hotkey = False
         self.prev_cursor_hotkey = False
+        self.prev_events_hotkey = False
         self.prev_quit_hotkey = False
         self.prev_kb_hotkey = False
         self.prev_amb_hotkey = False
@@ -540,17 +612,18 @@ class CursorVFXOverlay:
         if self.cursor_vfx_enabled:
             mode_parts.append("CURSOR+KEYS")
         if self.ambient_enabled:
-            mode_parts.append("AMBIENT")
+            mode_parts.append(f"AMBIENT:{self.intensity.upper()}")
         mode_str = " + ".join(mode_parts) or "ON"
         self._show_toast(
-            f"{self.cfg['label']} ({mode_str}) · Ctrl+Alt+S pause · A ambient · K keys · Q quit",
+            f"{self.cfg['label']} ({mode_str}) · Tray icon active · Shake mouse to surge!",
             self.cfg["toast_fg"],
             2.6,
         )
 
         # Pre-seed a few gentle ambient particles right away if ambient is enabled
         if self.ambient_enabled:
-            for _ in range(10):
+            seed_n = max(4, INTENSITY_CFG[self.intensity]["max_amb"] // 3)
+            for _ in range(seed_n):
                 self._spawn_ambient_item(preseed=True)
 
         if self.self_test:
@@ -627,14 +700,40 @@ class CursorVFXOverlay:
         self._clear_hold_seal()
         self._clear_ambient()
 
+    def _persist_prefs(self):
+        if self.self_test:
+            return
+        save_vfx_prefs({
+            "intensity": self.intensity,
+            "events_auto": self.events_auto_enabled,
+            "event_sound": self.event_sound_enabled,
+            "shake": self.shake_enabled,
+            "autopause": self.autopause_enabled,
+        })
+
+    def _play_event_sound(self):
+        if self.self_test or not self.event_sound_enabled:
+            return
+        wav = WORLDS_DIR / self.theme / "sounds" / "notify.wav"
+        if wav.exists():
+            try:
+                winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            except Exception:
+                pass
+
     def _get_tray_state(self) -> dict:
         return {
             "paused": self.paused,
             "cursor_vfx": self.cursor_vfx_enabled,
             "ambient": self.ambient_enabled,
             "ambient_label": self.cfg["ambient_label"],
+            "intensity": self.intensity,
+            "events_auto": self.events_auto_enabled,
+            "event_sound": self.event_sound_enabled,
             "idle": self.idle_aura_enabled,
             "keys": self.kb_sparks_enabled,
+            "shake": self.shake_enabled,
+            "autopause": self.autopause_enabled,
         }
 
     def _toggle_cursor_vfx(self):
@@ -656,6 +755,27 @@ class CursorVFXOverlay:
             self.slashes.clear()
             self._show_toast(f"{self.cfg['label']} · CURSOR VFX OFF  (Ctrl+Alt+C)", self.cfg["toast_fg"], 1.3)
 
+    def _cycle_intensity(self):
+        idx = (INTENSITY_LEVELS.index(self.intensity) + 1) % len(INTENSITY_LEVELS)
+        self.intensity = INTENSITY_LEVELS[idx]
+        max_amb = INTENSITY_CFG[self.intensity]["max_amb"]
+        while len(self.ambient) > max_amb:
+            old = self.ambient.pop(0)
+            self.canvas.delete(old.cid)
+        if self.ambient_enabled and self.intensity == "storm":
+            for _ in range(6):
+                self._spawn_ambient_item(preseed=True)
+        self._persist_prefs()
+        self._show_toast(f"{self.cfg['label']} · INTENSITY: {self.intensity.upper()}", self.cfg["toast_fg"], 1.3)
+
+    def _toggle_events_auto(self):
+        self.events_auto_enabled = not self.events_auto_enabled
+        if self.events_auto_enabled:
+            self.next_event_t = time.perf_counter() + random.uniform(16.0, 30.0)
+        self._persist_prefs()
+        st = "ON" if self.events_auto_enabled else "OFF"
+        self._show_toast(f"{self.cfg['label']} · AUTO WORLD EVENTS {st}  (Ctrl+Alt+E)", self.cfg["toast_fg"], 1.3)
+
     def _handle_tray_cmd(self, cmd: int):
         if cmd == CMD_PAUSE:
             self._toggle_pause()
@@ -663,6 +783,15 @@ class CursorVFXOverlay:
             self._toggle_cursor_vfx()
         elif cmd == CMD_AMBIENT:
             self._toggle_ambient()
+        elif cmd == CMD_INTENSITY:
+            self._cycle_intensity()
+        elif cmd == CMD_EVENTS_TOGGLE:
+            self._toggle_events_auto()
+        elif cmd == CMD_EVENT_SOUND:
+            self.event_sound_enabled = not self.event_sound_enabled
+            self._persist_prefs()
+            st = "ON" if self.event_sound_enabled else "OFF"
+            self._show_toast(f"{self.cfg['label']} · EVENT SOUND CUES {st}", self.cfg["toast_fg"], 1.2)
         elif cmd == CMD_EVENT:
             if not self.paused:
                 self._trigger_world_event()
@@ -672,6 +801,16 @@ class CursorVFXOverlay:
         elif cmd == CMD_KEYS:
             self.kb_sparks_enabled = not self.kb_sparks_enabled
             self._show_toast(f"{self.cfg['label']} · KEY SPARKS {'ON' if self.kb_sparks_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_SHAKE:
+            self.shake_enabled = not self.shake_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · SHAKE-TO-AWAKEN {'ON' if self.shake_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_AUTOPAUSE:
+            self.autopause_enabled = not self.autopause_enabled
+            if not self.autopause_enabled:
+                self.fullscreen_paused = False
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · FULLSCREEN AUTO-PAUSE {'ON' if self.autopause_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
         elif cmd == CMD_SWITCHER:
             pyw = str(Path(sys.executable).with_name("pythonw.exe"))
             subprocess.Popen([pyw, str(ENGINE_DIR / "world_switcher_gui.pyw")], cwd=str(ROOT_DIR))
@@ -704,6 +843,7 @@ class CursorVFXOverlay:
     def _trigger_world_event(self):
         self._ensure_visible()
         self._raise_topmost()
+        self._play_event_sound()
         pw = self.user32.GetSystemMetrics(0)
         ph = self.user32.GetSystemMetrics(1)
         # Choose a dramatic, clearly visible position in the upper-right / mid-right third
@@ -863,6 +1003,135 @@ class CursorVFXOverlay:
             cids.append(self.canvas.create_polygon(cx - 20, card_y, cx, card_y - 14, cx + 20, card_y, cx, card_y + 14, outline="#E08E45", fill="", width=2))
             self.events.append(WorldEventEffect("leshy_eyes", cids, cx, cy - 26, life=3.4))
 
+    # --- SHAKE-TO-AWAKEN GESTURE (Rapid Side-to-Side Mouse Shake -> Power Surge!) ---
+    def _check_mouse_shake(self, mx: int, my: int, now: float):
+        dx = mx - self.shake_anchor_x
+        if abs(dx) >= 18:
+            d = 1 if dx > 0 else -1
+            self.shake_anchor_x = mx
+            if self.shake_dir != 0 and d != self.shake_dir:
+                self.shake_flips.append(now)
+                self.shake_flips = [t for t in self.shake_flips if (now - t) <= 0.48]
+                if len(self.shake_flips) >= 4 and (now - self.last_shake_t) >= 2.2:
+                    self.shake_flips.clear()
+                    self.last_shake_t = now
+                    self._trigger_shake_surge(mx, my)
+            self.shake_dir = d
+
+    def _trigger_shake_surge(self, mx: int, my: int):
+        self._ensure_visible()
+        self._raise_topmost()
+        self._play_event_sound()
+        cx, cy = float(mx), float(my)
+
+        if self.theme == "berserk":
+            # Blazing Brand of Sacrifice flare + Eclipse corona right at cursor
+            s = 32.0
+            cids = [
+                self.canvas.create_oval(cx - 56, cy - 56, cx + 56, cy + 56, outline="#FF384B", width=3),
+                self.canvas.create_line(cx, cy - s * 1.5, cx, cy + s * 1.5, fill="#FF3044", width=3),
+                self.canvas.create_line(cx - s * 0.65, cy - s * 1.25, cx, cy - s * 0.55, fill="#FF3044", width=3),
+                self.canvas.create_line(cx + s * 0.65, cy - s * 1.25, cx, cy - s * 0.55, fill="#FF3044", width=3),
+                self.canvas.create_polygon(cx, cy - s * 0.88, cx + s * 0.72, cy - s * 0.14, cx, cy + s * 0.38, cx - s * 0.72, cy - s * 0.14, outline="#FF8C94", fill="", width=2),
+                self.canvas.create_polygon(cx, cy + s * 0.24, cx + s * 0.58, cy + s * 0.84, cx, cy + s * 1.44, cx - s * 0.58, cy + s * 0.84, outline="#FF8C94", fill="", width=2),
+            ]
+            self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.95))
+            rid = self.canvas.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#FF3044", width=3)
+            self.rings.append(ShockRing(rid, [], cx, cy, max_r=95.0, life=0.55, ramp=self.cfg["ring_ramp"]))
+
+        elif self.theme == "winter":
+            # Spinning 6-arm snow crystal vortex around cursor
+            r = 44.0
+            cids = []
+            for k in range(6):
+                a = math.radians(k * 60)
+                cids.append(self.canvas.create_line(cx, cy, cx + math.cos(a) * r, cy + math.sin(a) * r, fill="#FFFFFF", width=2))
+            hpts = []
+            for k in range(6):
+                a = math.radians(k * 60)
+                hpts.extend((cx + math.cos(a) * (r * 0.55), cy + math.sin(a) * (r * 0.55)))
+            cids.append(self.canvas.create_polygon(*hpts, outline="#6ECBFF", fill="", width=2))
+            self.events.append(WorldEventEffect("shake_spin_hex", cids, cx, cy, life=0.95, extra={"r": r}))
+            rid = self.canvas.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#FFFFFF", width=3)
+            self.rings.append(ShockRing(rid, [], cx, cy, max_r=92.0, life=0.55, ramp=self.cfg["ring_ramp"]))
+
+        elif self.theme == "doom":
+            # Counter-rotating emerald-steel arcane shield
+            r1, r2 = 52.0, 34.0
+            p1, p2 = [], []
+            for k in range(8):
+                a1, a2 = math.radians(k * 45), math.radians(22.5 + k * 45)
+                p1.extend((cx + math.cos(a1) * r1, cy + math.sin(a1) * r1))
+                p2.extend((cx + math.cos(a2) * r2, cy + math.sin(a2) * r2))
+            cids = [
+                self.canvas.create_polygon(*p1, outline="#2ECC71", fill="", width=3),
+                self.canvas.create_polygon(*p2, outline="#B8C2BC", fill="", width=2),
+            ]
+            self.events.append(WorldEventEffect("shake_spin_oct", cids, cx, cy, life=1.0, extra={"r1": r1, "r2": r2}))
+
+        elif self.theme == "daredevil":
+            # Triple concentric radar sense ping waves right from the cursor
+            for delay_ms, mr in ((0, 72.0), (110, 118.0), (220, 165.0)):
+                def _ping(rad=mr, x=cx, y=cy):
+                    if not self.running or self.paused:
+                        return
+                    self._ensure_visible()
+                    rid = self.canvas.create_oval(x - 8, y - 8, x + 8, y + 8, outline="#FF5A5F", width=3)
+                    self.rings.append(ShockRing(rid, [], x, y, max_r=rad, life=0.60, ramp=self.cfg["ring_ramp"]))
+                self.root.after(delay_ms, _ping)
+            cids = [
+                self.canvas.create_line(cx - 28, cy, cx + 28, cy, fill="#FFFFFF", width=2),
+                self.canvas.create_line(cx, cy - 28, cx, cy + 28, fill="#FFFFFF", width=2),
+            ]
+            self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.65))
+
+        elif self.theme == "tva":
+            # Mini glowing golden-amber TVA Time Door frame around cursor
+            w, h = 36.0, 56.0
+            cids = [
+                self.canvas.create_rectangle(cx - w, cy - h, cx + w, cy + h, outline="#F4C95D", width=4),
+                self.canvas.create_rectangle(cx - w + 6, cy - h + 6, cx + w - 6, cy + h - 6, outline="#D48B28", width=2),
+                self.canvas.create_line(cx - w - 18, cy, cx + w + 18, cy, fill="#FAF0D7", width=2),
+            ]
+            self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.95))
+
+        elif self.theme == "onepiece":
+            # Gear 5 Conqueror's Haki lightning burst around cursor
+            cids = []
+            for k in range(4):
+                ang = k * (math.pi / 2.0) + random.uniform(-0.25, 0.25)
+                pts = [cx, cy]
+                for step in (26, 52, 82):
+                    jag = random.uniform(-16, 16)
+                    px = cx + math.cos(ang) * step - math.sin(ang) * jag
+                    py = cy + math.sin(ang) * step + math.cos(ang) * jag
+                    pts.extend((px, py))
+                col = "#9B5DE5" if k % 2 == 0 else "#F5B700"
+                cids.append(self.canvas.create_line(*pts, fill=col, width=4, joinstyle=tk.MITER))
+                cids.append(self.canvas.create_line(*pts, fill="#FFFFFF", width=1.5, joinstyle=tk.MITER))
+            self.events.append(WorldEventEffect("haki_bolt", cids, cx, cy, life=0.55))
+            rid = self.canvas.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#F5B700", width=3)
+            self.rings.append(ShockRing(rid, [], cx, cy, max_r=96.0, life=0.52, ramp=self.cfg["ring_ramp"]))
+
+        elif self.theme == "inscryption":
+            # 3 fanned spectral etched-bone beast cards flashing around cursor
+            cids = []
+            for ox, oy, col in ((-34, 8, "#D8CCB8"), (0, -8, "#FFE0AD"), (34, 8, "#98AD9A")):
+                cids.append(self.canvas.create_rectangle(cx + ox - 16, cy + oy - 24, cx + ox + 16, cy + oy + 24, outline=col, fill="#18120E", width=2))
+                cids.append(self.canvas.create_oval(cx + ox - 5, cy + oy - 5, cx + ox + 5, cy + oy + 5, outline="#E08E45", width=2))
+            self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.95))
+
+        # Radial burst of 14 signature particles for every world
+        for i in range(14):
+            ang = (i / 14.0) * math.tau + random.uniform(-0.15, 0.15)
+            spd = random.uniform(68.0, 142.0)
+            self._spawn_particle(
+                cx + math.cos(ang) * 8.0, cy + math.sin(ang) * 8.0,
+                math.cos(ang) * spd, math.sin(ang) * spd,
+                random.uniform(3.0, 5.2), random.uniform(0.45, 0.78),
+                secondary=(i % 2 == 0),
+            )
+
     def _update_hold_seal(self, mx: int, my: int, dt: float):
         self._ensure_visible()
         self.hold_age += dt
@@ -949,8 +1218,10 @@ class CursorVFXOverlay:
 
     # --- TIER 3: Full-Screen Ambient World Particles (Full-Height Lifespan & Distinct Shapes) ---
     def _spawn_ambient_item(self, preseed: bool = False):
-        if len(self.ambient) >= MAX_AMBIENT:
+        icfg = INTENSITY_CFG.get(self.intensity, INTENSITY_CFG["balanced"])
+        if len(self.ambient) >= icfg["max_amb"]:
             return
+        spd_m = icfg["speed_mult"]
         self._ensure_visible()
         ramp = self.cfg["primary_ramp"] if random.random() < 0.65 else self.cfg["secondary_ramp"]
 
@@ -959,7 +1230,7 @@ class CursorVFXOverlay:
             x = random.uniform(0, self.vw)
             y = random.uniform(0, self.vh) if preseed else random.uniform(-24, -4)
             sz = random.uniform(3.2, 6.8)
-            vx, vy = random.uniform(-14, 14), random.uniform(44, 88)
+            vx, vy = random.uniform(-14, 14) * spd_m, random.uniform(44, 88) * spd_m
             cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=False)
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), kind, ramp, sway_amp=26.0))
 
@@ -974,14 +1245,14 @@ class CursorVFXOverlay:
             length = random.uniform(18, 36)
             col = "#504A58" if random.random() < 0.70 else "#C81D25"
             cid = self.canvas.create_line(x, y, x - length * 0.25, y + length, fill=col, width=1)
-            self.ambient.append(AmbientItem(cid, x, y, -110.0, 440.0, length, random.uniform(2.6, 4.0), "rain", (col, col), sway_amp=0.0))
+            self.ambient.append(AmbientItem(cid, x, y, -110.0 * spd_m, 440.0 * spd_m, length, random.uniform(2.6, 4.0), "rain", (col, col), sway_amp=0.0))
 
         elif self.theme == "tva":
             # Streaming golden-amber Sacred Timeline telemetry bars gliding cleanly left -> right
             x = random.uniform(0, self.vw) if preseed else random.uniform(-40, -6)
             y = random.uniform(40, self.vh - 40)
             sz = random.uniform(3.2, 6.2)
-            vx, vy = random.uniform(55, 115), random.uniform(-4, 4)
+            vx, vy = random.uniform(55, 115) * spd_m, random.uniform(-4, 4)
             cid, kind = self._create_shape(x, y, sz, ramp[1], secondary=(random.random() < 0.45))
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), "tick", ramp, sway_amp=2.0))
 
@@ -991,7 +1262,7 @@ class CursorVFXOverlay:
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 15, self.vh + 10)
             sec = random.random() < 0.30
             sz = random.uniform(3.8, 7.2)
-            vx, vy = random.uniform(24, 58), random.uniform(-62, -32)
+            vx, vy = random.uniform(24, 58) * spd_m, random.uniform(-62, -32) * spd_m
             cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=sec)
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), kind, ramp, sway_amp=22.0))
 
@@ -1001,7 +1272,7 @@ class CursorVFXOverlay:
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 15, self.vh + 10)
             sec = random.random() < 0.38
             sz = random.uniform(2.4, 4.5)
-            vx, vy = random.uniform(-16, 16), random.uniform(-58, -28)
+            vx, vy = random.uniform(-16, 16) * spd_m, random.uniform(-58, -28) * spd_m
             cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=sec)
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(16.0, 26.0), kind, ramp, sway_amp=24.0))
 
@@ -1010,7 +1281,7 @@ class CursorVFXOverlay:
             x = random.uniform(0, self.vw)
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 12, self.vh + 10)
             sz = random.uniform(3.4, 6.4)
-            vx, vy = random.uniform(-18, 18), random.uniform(-95, -52)
+            vx, vy = random.uniform(-18, 18) * spd_m, random.uniform(-95, -52) * spd_m
             if random.random() < 0.35:
                 pts = []
                 for k in range(8):
@@ -1027,7 +1298,7 @@ class CursorVFXOverlay:
             x = random.uniform(0, self.vw)
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 12, self.vh + 10)
             sz = random.uniform(3.0, 6.0)
-            vx, vy = random.uniform(-24, 24), random.uniform(-125, -68)
+            vx, vy = random.uniform(-24, 24) * spd_m, random.uniform(-125, -68) * spd_m
             if random.random() < 0.55:
                 # Sharp jagged Eclipse ember / cinder shard (NOT a plain dot!)
                 pts = (x, y - sz * 1.4, x + sz * 0.75, y - sz * 0.2, x + sz * 0.35, y + sz * 1.1, x - sz * 0.65, y + sz * 0.4)
@@ -1203,6 +1474,11 @@ class CursorVFXOverlay:
         if cur_combo and not self.prev_cursor_hotkey:
             self._toggle_cursor_vfx()
         self.prev_cursor_hotkey = cur_combo
+
+        ev_combo = ctrl and alt and self._key_down(VK_E)
+        if ev_combo and not self.prev_events_hotkey:
+            self._toggle_events_auto()
+        self.prev_events_hotkey = ev_combo
 
         kb_combo = ctrl and alt and self._key_down(VK_K)
         if kb_combo and not self.prev_kb_hotkey:
@@ -1413,6 +1689,42 @@ class CursorVFXOverlay:
                 vis = "normal" if (int(ev.age * 24) % 2 == 0) else "hidden"
                 for cid in ev.cids:
                     self.canvas.itemconfigure(cid, state=vis)
+            elif ev.kind == "shake_fade":
+                col = self.cfg["ring_ramp"][min(4, int(t * 5))]
+                for cid in ev.cids:
+                    ct = self.canvas.type(cid)
+                    if ct in ("oval", "polygon", "rectangle"):
+                        self.canvas.itemconfigure(cid, outline=col)
+                    else:
+                        self.canvas.itemconfigure(cid, fill=col)
+            elif ev.kind == "shake_spin_hex":
+                ang = ev.age * 3.8
+                r = ev.extra.get("r", 44.0) * (1.0 + t * 0.35)
+                col = self.cfg["ring_ramp"][min(4, int(t * 5))]
+                for k in range(6):
+                    a = ang + k * (math.pi / 3.0)
+                    self.canvas.coords(ev.cids[k], ev.cx, ev.cy, ev.cx + math.cos(a) * r, ev.cy + math.sin(a) * r)
+                    self.canvas.itemconfigure(ev.cids[k], fill=col)
+                hpts = []
+                for k in range(6):
+                    a = ang + k * (math.pi / 3.0)
+                    hpts.extend((ev.cx + math.cos(a) * (r * 0.55), ev.cy + math.sin(a) * (r * 0.55)))
+                self.canvas.coords(ev.cids[6], *hpts)
+                self.canvas.itemconfigure(ev.cids[6], outline=col)
+            elif ev.kind == "shake_spin_oct":
+                ang = ev.age * 3.4
+                r1 = ev.extra.get("r1", 52.0) * (1.0 + t * 0.25)
+                r2 = ev.extra.get("r2", 34.0) * (1.0 + t * 0.20)
+                col = self.cfg["ring_ramp"][min(4, int(t * 5))]
+                p1, p2 = [], []
+                for k in range(8):
+                    a1, a2 = ang + k * (math.pi / 4.0), -ang * 1.4 + k * (math.pi / 4.0)
+                    p1.extend((ev.cx + math.cos(a1) * r1, ev.cy + math.sin(a1) * r1))
+                    p2.extend((ev.cx + math.cos(a2) * r2, ev.cy + math.sin(a2) * r2))
+                self.canvas.coords(ev.cids[0], *p1)
+                self.canvas.coords(ev.cids[1], *p2)
+                self.canvas.itemconfigure(ev.cids[0], outline=col)
+                self.canvas.itemconfigure(ev.cids[1], outline=col)
             alive_ev.append(ev)
         self.events = alive_ev
 
@@ -1430,20 +1742,44 @@ class CursorVFXOverlay:
         if not self._check_stop_and_hotkeys():
             return
 
+        # Smart Fullscreen Game & Video Auto-Pause (checked every 1.5s, 0% CPU)
+        if self.autopause_enabled and not self.self_test and (now - self.last_fs_check_t) >= 1.5:
+            self.last_fs_check_t = now
+            fs_busy = is_fullscreen_busy()
+            if fs_busy and not self.fullscreen_paused:
+                self.fullscreen_paused = True
+                if self.swapper:
+                    self.swapper.set_pressed(False)
+                self._clear_all_vfx()
+                self._clear_toast()
+                self._ensure_hidden()
+            elif not fs_busy and self.fullscreen_paused:
+                self.fullscreen_paused = False
+                self.last_mx, self.last_my = self._get_cursor_local()
+                if self.ambient_enabled and not self.paused:
+                    for _ in range(min(6, INTENSITY_CFG[self.intensity]["max_amb"])):
+                        self._spawn_ambient_item(preseed=True)
+
+        effective_paused = self.paused or self.fullscreen_paused
         lbtn = False
-        if not self.paused:
+        if not effective_paused:
             mx, my = self._get_cursor_local()
 
             if self.cursor_vfx_enabled:
                 dist = math.hypot(mx - self.last_mx, my - self.last_my)
                 if dist >= MOVE_THRESHOLD_PX and (now - self.last_spawn_t) >= SPAWN_COOLDOWN_S:
                     self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
+                    if self.shake_enabled:
+                        self._check_mouse_shake(mx, my, now)
                     self.last_mx, self.last_my = mx, my
                     self.last_spawn_t = now
                     self.last_move_t = now
-                elif self.idle_aura_enabled and (now - self.last_move_t) >= 0.35 and (now - self.last_idle_spawn_t) >= 0.42:
-                    self._spawn_idle_aura_mote(mx, my)
-                    self.last_idle_spawn_t = now
+                elif (now - self.last_move_t) >= 0.35:
+                    self.shake_dir = 0
+                    self.shake_anchor_x = mx
+                    if self.idle_aura_enabled and (now - self.last_idle_spawn_t) >= 0.42:
+                        self._spawn_idle_aura_mote(mx, my)
+                        self.last_idle_spawn_t = now
 
                 lbtn = self._key_down(VK_LBUTTON)
                 if lbtn and not self.prev_lbtn:
@@ -1489,11 +1825,13 @@ class CursorVFXOverlay:
 
             # Full-screen ambient world particles (independent of mouse!)
             if self.ambient_enabled:
-                amb_interval = 0.08 if self.theme == "daredevil" else 0.24
+                icfg = INTENSITY_CFG.get(self.intensity, INTENSITY_CFG["balanced"])
+                base_interval = 0.08 if self.theme == "daredevil" else 0.24
+                amb_interval = base_interval * icfg["interval_mult"]
                 if (now - self.last_ambient_spawn_t) >= amb_interval:
                     self._spawn_ambient_item(preseed=False)
                     self.last_ambient_spawn_t = now
-                if now >= self.next_event_t:
+                if self.events_auto_enabled and now >= self.next_event_t:
                     self._trigger_world_event()
                     self.next_event_t = now + random.uniform(28.0, 44.0)
                 if now - self.last_topmost_t > 3.5:
@@ -1513,7 +1851,7 @@ class CursorVFXOverlay:
             delay = ACTIVE_FRAME_MS
         elif self.ambient or self.particles or self.events:
             delay = AMBIENT_FRAME_MS
-        elif self.paused and not self.toast_ids:
+        elif effective_paused and not self.toast_ids:
             delay = PAUSED_POLL_MS
         else:
             delay = IDLE_POLL_MS
@@ -1526,9 +1864,10 @@ class CursorVFXOverlay:
         self.root.after(100, self._trigger_world_event)
         self.root.after(140, lambda: self._spawn_idle_aura_mote(cx, cy))
         self.root.after(180, lambda: self._spawn_trail(cx - 40, cy - 20, cx, cy, 45.0))
-        self.root.after(240, lambda: self._spawn_left_click_burst(cx, cy))
-        self.root.after(320, lambda: self._spawn_middle_click_flourish(cx + 25, cy))
-        self.root.after(680, self._clean_exit)
+        self.root.after(220, lambda: self._trigger_shake_surge(cx - 60, cy))
+        self.root.after(270, lambda: self._spawn_left_click_burst(cx, cy))
+        self.root.after(330, lambda: self._spawn_middle_click_flourish(cx + 25, cy))
+        self.root.after(700, self._clean_exit)
 
     def _clean_exit(self):
         if not self.running:

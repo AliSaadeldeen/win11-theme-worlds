@@ -64,21 +64,25 @@ Double-click **`World_Switcher.bat`** → click any of the 7 world cards → cli
 ---
 
 ## Optional VFX Overlay, Ambient World Particles & Rare World Events
-The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our Character-Select launcher with **Avatar & Cursor previews**, **Preview Sound**, **Surprise Me**, and **Day/Night Auto-Switch**), you can independently toggle:
-- **Cursor VFX**: Subtle **Idle Cursor Aura** (ON by default) + kinetic trails + **Typing Micro-Sparks** (ON by default) + live click-down/hold cursor swap + right-click & middle-click signature bursts.
+The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our native dark-mode Character-Select launcher featuring a live **Atmosphere Studio** card, **Avatar & Cursor previews**, **Preview Sound**, **Preview Portal**, **Surprise Me**, and **Day/Night Auto-Switch**), you can independently toggle:
+- **Cinematic World Portal Transitions**: Switching worlds plays a crisp 0.85s click-through signature portal splash (TVA Time Door, Berserk Eclipse + Brand, Winter Frost Iris, Doom Arcane Octagon, Daredevil Sonar Sweep, One Piece Haki Rays, Inscryption Fanned Cards) + sound cue, then exits immediately (`0 MB RAM`).
+- **Cursor VFX & Shake-to-Awaken**: Subtle **Idle Cursor Aura** (ON by default) + kinetic trails + **Typing Micro-Sparks** (ON by default) + live click-down/hold cursor swap + right-click & middle-click signature bursts + **Shake-to-Awaken** (rapidly wiggle the mouse side-to-side to unleash a unique Power Surge right around your cursor!).
 - **Ambient World Particles + Rare Cinematic World Events** *(mouse-independent full-screen atmosphere)*:
-  - **Winter**: Falling snowflakes + occasional diagonal winter wind gust
-  - **Berserk**: Rising crimson embers & ash + Eclipse upward ember surge
-  - **Doom**: Emerald arcane motes + rotating octagonal Latverian seal
-  - **Daredevil**: Hell's Kitchen night rain + triple corner radar-sense sweep
-  - **TVA**: Sacred Timeline amber ticks + branching & pruning timeline event
-  - **One Piece**: Nika dawn clouds & sparks + violet Conqueror's Haki lightning arc
-  - **Inscryption**: Candle dust & sage fireflies + blinking eerie Leshy eyes in the corner
-- **Built-In System Tray Menu (Zero Extra Processes)**: Right-click the themed icon in your Windows System Tray to pause VFX, toggle Ambient Particles / Idle Aura / Key Sparks, **Trigger a World Event on demand**, open World Switcher, or quit — no hotkeys to memorize!
+  - **Berserk**: Rising jagged crimson Eclipse embers + **Beast of Darkness Awakening** (glowing wolf eyes, fangs, Eclipse ring & Brand of Sacrifice)
+  - **Winter**: Full-screen falling snowflakes + **Glacial Aurora Ribbon**, rotating Frost Mandala & wind gust
+  - **Doom**: Rising emerald arcane motes & mini-octagons + **Sovereign Arcane Citadel Sigil** & glowing visor core
+  - **Daredevil**: Hell's Kitchen night rain + **Full-Screen 5-Wave Radar Sense Sweep**
+  - **TVA**: Streaming Sacred Timeline telemetry + **Nexus Event Branch & Pruning**
+  - **One Piece**: Nika dawn clouds & sparks + **Gear 5 Conqueror's Haki Clash** lightning & sun shockwave
+  - **Inscryption**: Candle dust & sage fireflies + **Blinking Leshy Eyes** & etched-bone spectral card
+- **Atmosphere Studio & Smart Auto-Pause**: Pick **Whisper / Balanced / Storm** ambient intensity, independently toggle **Auto Rare World Events** and **Quiet Event Sound Cues**, and enjoy **Smart Fullscreen Auto-Pause** (automatically pauses & hides VFX during fullscreen games or videos at 0% CPU and resumes when you exit).
+- **Built-In System Tray Menu (Zero Extra Processes)**: Right-click the themed icon in your Windows System Tray to pause VFX, toggle Cursor VFX / Ambient / Auto Rare Events / Event Sound Cues / Idle Aura / Key Sparks / Shake-to-Awaken / Fullscreen Auto-Pause, cycle **Intensity**, **Trigger a World Event on demand**, open World Switcher, or quit — no hotkeys to memorize!
 
 **Hotkeys while running:**
 - `Ctrl + Alt + S` — Pause / Resume ALL VFX instantly (gaming / PDFs)
+- `Ctrl + Alt + C` — Toggle **Cursor VFX** (trails, clicks & swaps) ON / OFF live
 - `Ctrl + Alt + A` — Toggle **Ambient Screen Particles** ON / OFF live
+- `Ctrl + Alt + E` — Toggle **Auto Rare World Events** ON / OFF live
 - `Ctrl + Alt + K` — Toggle **Typing Micro-Sparks** ON / OFF (ON by default)
 - `Ctrl + Alt + I` — Toggle **Idle Cursor Aura** ON / OFF (ON by default)
 - `Ctrl + Alt + Q` — Cleanly exit the background VFX app
