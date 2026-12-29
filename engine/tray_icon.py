@@ -12,6 +12,7 @@ import time
 
 WM_USER = 0x0400
 WM_TRAYICON = WM_USER + 20
+WM_TIMER = 0x0113
 WM_COMMAND = 0x0111
 WM_DESTROY = 0x0002
 WM_CLOSE = 0x0010
@@ -154,6 +155,10 @@ class NativeTrayIcon:
         u.DestroyWindow.argtypes = [wintypes.HWND]
         u.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
         u.RegisterWindowMessageW.restype = wintypes.UINT
+        u.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, wintypes.LPVOID]
+        u.SetTimer.restype = ctypes.c_size_t
+        u.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
+        u.KillTimer.restype = wintypes.BOOL
         s.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
         s.Shell_NotifyIconW.restype = wintypes.BOOL
 
@@ -214,9 +219,7 @@ class NativeTrayIcon:
         if cmd:
             self.on_command_fn(int(cmd))
 
-    def _add_tray_icon(self) -> bool:
-        if not self.hwnd or not self.hicon:
-            return False
+    def _make_nid(self) -> NOTIFYICONDATAW:
         nid = NOTIFYICONDATAW()
         nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
         nid.hWnd = self.hwnd
@@ -225,8 +228,16 @@ class NativeTrayIcon:
         nid.uCallbackMessage = WM_TRAYICON
         nid.hIcon = self.hicon
         nid.szTip = self.tooltip
-        # Remove any stale entry first, then register cleanly
-        self.s32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+        return nid
+
+    def _ensure_tray_icon(self) -> bool:
+        """Flicker-free check: keeps icon alive without redraw if present, re-adds if Explorer reset."""
+        if not self.hwnd or not self.hicon:
+            return False
+        nid = self._make_nid()
+        if self.s32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid)):
+            self.added_ok = True
+            return True
         self.added_ok = bool(self.s32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)))
         return self.added_ok
 
@@ -244,11 +255,15 @@ class NativeTrayIcon:
                 if ev == WM_LBUTTONDBLCLK:
                     self.on_command_fn(CMD_SWITCHER)
                     return 0
+            elif msg == WM_TIMER and wp == 1:
+                self._ensure_tray_icon()
+                return 0
             elif wm_taskbar_created and msg == wm_taskbar_created:
                 # Explorer / Taskbar restarted (e.g. after switching worlds) -> re-register tray icon!
-                self._add_tray_icon()
+                self._ensure_tray_icon()
                 return 0
             elif msg == WM_CLOSE:
+                self.u32.KillTimer(hwnd, 1)
                 self.u32.DestroyWindow(hwnd)
                 return 0
             elif msg == WM_DESTROY:
@@ -276,9 +291,12 @@ class NativeTrayIcon:
 
         # Retry registration while Explorer's taskbar finishes booting after a world switch
         for _ in range(20):
-            if self._stopped or self._add_tray_icon():
+            if self._stopped or self._ensure_tray_icon():
                 break
             time.sleep(0.35)
+
+        # Lightweight 5s self-healing watchdog (0% CPU): re-adds tray icon if Explorer ever drops it
+        self.u32.SetTimer(self.hwnd, 1, 5000, None)
 
         msg = MSG()
         while self.u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:

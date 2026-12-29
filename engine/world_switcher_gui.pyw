@@ -490,7 +490,8 @@ class WorldSwitcherApp:
             args.append("--ambient")
         if not cursor_vfx:
             args.append("--no-cursor-vfx")
-        subprocess.Popen(args, cwd=str(ROOT_DIR))
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen(args, cwd=str(ROOT_DIR), creationflags=flags)
 
     def _apply_selected(self):
         if self.busy:
