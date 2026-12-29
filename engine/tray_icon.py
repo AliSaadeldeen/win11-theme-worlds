@@ -8,6 +8,7 @@ import ctypes
 from ctypes import wintypes
 from pathlib import Path
 import threading
+import time
 
 WM_USER = 0x0400
 WM_TRAYICON = WM_USER + 20
@@ -151,6 +152,8 @@ class NativeTrayIcon:
         u.TranslateMessage.argtypes = [ctypes.POINTER(MSG)]
         u.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
         u.DestroyWindow.argtypes = [wintypes.HWND]
+        u.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+        u.RegisterWindowMessageW.restype = wintypes.UINT
         s.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
         s.Shell_NotifyIconW.restype = wintypes.BOOL
 
@@ -211,9 +214,26 @@ class NativeTrayIcon:
         if cmd:
             self.on_command_fn(int(cmd))
 
+    def _add_tray_icon(self) -> bool:
+        if not self.hwnd or not self.hicon:
+            return False
+        nid = NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        nid.hWnd = self.hwnd
+        nid.uID = 1
+        nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+        nid.uCallbackMessage = WM_TRAYICON
+        nid.hIcon = self.hicon
+        nid.szTip = self.tooltip
+        # Remove any stale entry first, then register cleanly
+        self.s32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+        self.added_ok = bool(self.s32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)))
+        return self.added_ok
+
     def _run_loop(self):
         hinst = self.k32.GetModuleHandleW(None)
         cls_name = f"Win11WorldsTray_{id(self)}"
+        wm_taskbar_created = self.u32.RegisterWindowMessageW("TaskbarCreated")
 
         def wndproc(hwnd, msg, wp, lp):
             if msg == WM_TRAYICON:
@@ -224,6 +244,10 @@ class NativeTrayIcon:
                 if ev == WM_LBUTTONDBLCLK:
                     self.on_command_fn(CMD_SWITCHER)
                     return 0
+            elif wm_taskbar_created and msg == wm_taskbar_created:
+                # Explorer / Taskbar restarted (e.g. after switching worlds) -> re-register tray icon!
+                self._add_tray_icon()
+                return 0
             elif msg == WM_CLOSE:
                 self.u32.DestroyWindow(hwnd)
                 return 0
@@ -250,15 +274,11 @@ class NativeTrayIcon:
         if not self.hicon:
             self.hicon = self.u32.LoadIconW(None, ctypes.cast(32512, wintypes.LPCWSTR))
 
-        nid = NOTIFYICONDATAW()
-        nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
-        nid.hWnd = self.hwnd
-        nid.uID = 1
-        nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
-        nid.uCallbackMessage = WM_TRAYICON
-        nid.hIcon = self.hicon
-        nid.szTip = self.tooltip
-        self.added_ok = bool(self.s32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)))
+        # Retry registration while Explorer's taskbar finishes booting after a world switch
+        for _ in range(20):
+            if self._stopped or self._add_tray_icon():
+                break
+            time.sleep(0.35)
 
         msg = MSG()
         while self.u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
