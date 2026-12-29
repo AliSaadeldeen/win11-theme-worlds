@@ -14,8 +14,11 @@ WM_TRAYICON = WM_USER + 20
 WM_COMMAND = 0x0111
 WM_DESTROY = 0x0002
 WM_CLOSE = 0x0010
-WM_RBUTTONUP = 0x0205
+WM_LBUTTONUP = 0x0202
 WM_LBUTTONDBLCLK = 0x0203
+WM_RBUTTONUP = 0x0205
+WM_CONTEXTMENU = 0x007B
+WM_NULL = 0x0000
 
 NIM_ADD = 0x00000000
 NIM_MODIFY = 0x00000001
@@ -66,6 +69,7 @@ class WNDCLASSW(ctypes.Structure):
 
 
 class NOTIFYICONDATAW(ctypes.Structure):
+    """Exact Win32 NOTIFYICONDATAW_V1 layout (szTip = 64 WCHARs) accepted by all Windows versions."""
     _fields_ = [
         ("cbSize", wintypes.DWORD),
         ("hWnd", wintypes.HWND),
@@ -73,7 +77,7 @@ class NOTIFYICONDATAW(ctypes.Structure):
         ("uFlags", wintypes.UINT),
         ("uCallbackMessage", wintypes.UINT),
         ("hIcon", wintypes.HICON),
-        ("szTip", wintypes.WCHAR * 128),
+        ("szTip", wintypes.WCHAR * 64),
     ]
 
 
@@ -94,12 +98,13 @@ class MSG(ctypes.Structure):
 
 class NativeTrayIcon:
     def __init__(self, tooltip: str, icon_path: Path | None, get_state_fn, on_command_fn):
-        self.tooltip = tooltip[:120]
+        self.tooltip = tooltip[:60]
         self.icon_path = icon_path
         self.get_state_fn = get_state_fn
         self.on_command_fn = on_command_fn
         self.hwnd = None
         self.hicon = None
+        self.added_ok = False
         self._thread = None
         self._stopped = False
 
@@ -128,7 +133,7 @@ class NativeTrayIcon:
         u.LoadIconW.restype = wintypes.HICON
         u.DestroyIcon.argtypes = [wintypes.HICON]
         u.CreatePopupMenu.restype = wintypes.HMENU
-        u.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.UINT, wintypes.LPCWSTR]
+        u.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
         u.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.LPVOID]
         u.TrackPopupMenu.restype = wintypes.BOOL
         u.DestroyMenu.argtypes = [wintypes.HMENU]
@@ -186,6 +191,7 @@ class NativeTrayIcon:
         self.u32.GetCursorPos(ctypes.byref(pt))
         self.u32.SetForegroundWindow(self.hwnd)
         cmd = self.u32.TrackPopupMenu(hmenu, TPM_RIGHTBUTTON | TPM_NONOTIFY | TPM_RETURNCMD, pt.x, pt.y, 0, self.hwnd, None)
+        self.u32.PostMessageW(self.hwnd, WM_NULL, 0, 0)
         self.u32.DestroyMenu(hmenu)
         if cmd:
             self.on_command_fn(int(cmd))
@@ -196,10 +202,11 @@ class NativeTrayIcon:
 
         def wndproc(hwnd, msg, wp, lp):
             if msg == WM_TRAYICON:
-                if lp == WM_RBUTTONUP:
+                ev = lp & 0xFFFF
+                if ev in (WM_RBUTTONUP, WM_LBUTTONUP, WM_CONTEXTMENU):
                     self._show_menu()
                     return 0
-                if lp == WM_LBUTTONDBLCLK:
+                if ev == WM_LBUTTONDBLCLK:
                     self.on_command_fn(CMD_SWITCHER)
                     return 0
             elif msg == WM_CLOSE:
@@ -236,7 +243,7 @@ class NativeTrayIcon:
         nid.uCallbackMessage = WM_TRAYICON
         nid.hIcon = self.hicon
         nid.szTip = self.tooltip
-        self.s32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
+        self.added_ok = bool(self.s32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)))
 
         msg = MSG()
         while self.u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
