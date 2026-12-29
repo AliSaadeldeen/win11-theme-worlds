@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "Daredevil World — Hell's Kitchen Radar Sense",
+  "description": "Minimalist zero-RAM pitch-black asphalt & radar crimson (#C81D25) Chrome/Edge theme.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [11, 11, 14],
+      "frame_inactive": [15, 14, 18],
+      "toolbar": [18, 16, 20],
+      "tab_text": [234, 228, 230],
+      "tab_background_text": [150, 138, 142],
+      "tab_background_text_inactive": [110, 100, 104],
+      "bookmark_text": [216, 210, 212],
+      "ntp_background": [11, 11, 14],
+      "ntp_text": [234, 228, 230],
+      "ntp_link": [255, 90, 95],
+      "omnibox_background": [8, 8, 11],
+      "omnibox_text": [240, 234, 236],
+      "toolbar_button_icon": [216, 210, 212]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

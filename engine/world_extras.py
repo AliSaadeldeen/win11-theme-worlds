@@ -1,0 +1,591 @@
+r"""
+Zero-bloat, 100% reversible World Extras Manager (world_extras.py)
+------------------------------------------------------------------
+Applies or cleanly reverts:
+  1. Native Windows Sound Scheme (Berserk / Winter / original backup)
+  2. Windows Terminal color scheme (Berserk Eclipse / Winter Frost / original backup)
+  3. VS Code & Cursor workbench colorCustomizations (Berserk / Winter / original backup)
+  4. Extra Desktop CLSID icons (User Folder & Network) + Key Folder icons
+     (Downloads, Documents, Pictures, cursor workspace folder)
+  5. Optional sleek Taskbar cleanup (hides Widgets clutter, backed up & reversible)
+
+Usage:
+  python world_extras.py berserk
+  python world_extras.py winter
+  python world_extras.py revert
+"""
+
+import ctypes
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import winreg
+from pathlib import Path
+
+ENGINE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = ENGINE_DIR.parent
+BACKUPS_DIR = ENGINE_DIR / "backups"
+EXTRAS_BACKUP_FILE = ENGINE_DIR / "backup_extras.json"
+
+SOUND_EVENTS = [
+    ("AppEvents\\Schemes\\Apps\\.Default\\Notification.Default", "notify.wav"),
+    ("AppEvents\\Schemes\\Apps\\.Default\\DeviceConnect", "device_connect.wav"),
+    ("AppEvents\\Schemes\\Apps\\.Default\\DeviceDisconnect", "device_disconnect.wav"),
+    ("AppEvents\\Schemes\\Apps\\.Default\\SystemExclamation", "exclamation.wav"),
+    ("AppEvents\\Schemes\\Apps\\.Default\\SystemHand", "error.wav"),
+    ("AppEvents\\Schemes\\Apps\\Explorer\\EmptyRecycleBin", "recycle_empty.wav"),
+]
+
+EXTRA_CLSIDS = {
+    "user_folder": (
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{59031a47-3f72-44a7-89c5-5595fe6b30ee}\DefaultIcon",
+        "user_folder.ico",
+    ),
+    "network": (
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\DefaultIcon",
+        "network.ico",
+    ),
+}
+
+WT_SETTINGS = Path(os.environ.get("LOCALAPPDATA", "")) / "Packages" / "Microsoft.WindowsTerminal_8wekyb3d8bbwe" / "LocalState" / "settings.json"
+VSCODE_SETTINGS = Path(os.environ.get("APPDATA", "")) / "Code" / "User" / "settings.json"
+CURSOR_SETTINGS = Path(os.environ.get("APPDATA", "")) / "Cursor" / "User" / "settings.json"
+
+THEME_META = {
+    "berserk":   {"folder": "BerserkTheme",   "sound_key": "Berserk",   "sound_label": "Berserk Eclipse",     "main_ico": "folder_berserk.ico"},
+    "winter":    {"folder": "WinterTheme",    "sound_key": "Winter",    "sound_label": "Winter Frost",        "main_ico": "folder_winter.ico"},
+    "doom":      {"folder": "DoomTheme",      "sound_key": "Doom",      "sound_label": "Doom Latveria",       "main_ico": "folder_doom.ico"},
+    "daredevil": {"folder": "DaredevilTheme", "sound_key": "Daredevil", "sound_label": "Daredevil Radar",     "main_ico": "folder_daredevil.ico"},
+    "tva":       {"folder": "TVATheme",       "sound_key": "TVA",       "sound_label": "TVA Sacred Timeline", "main_ico": "folder_tva.ico"},
+}
+
+WT_SCHEMES = {
+    "berserk": {
+        "name": "Berserk Eclipse",
+        "background": "#0B0C10",
+        "foreground": "#EAE4E0",
+        "cursorColor": "#E62234",
+        "selectionBackground": "#5E0D15",
+        "black": "#14151C",
+        "red": "#D62234",
+        "green": "#6C8E75",
+        "yellow": "#C89B54",
+        "blue": "#5A7696",
+        "purple": "#9E4668",
+        "cyan": "#628E94",
+        "white": "#D8D2CE",
+        "brightBlack": "#4A4852",
+        "brightRed": "#FF3B4E",
+        "brightGreen": "#89B093",
+        "brightYellow": "#E0B670",
+        "brightBlue": "#7A98BA",
+        "brightPurple": "#C46288",
+        "brightCyan": "#80B0B6",
+        "brightWhite": "#F7F2EF",
+    },
+    "winter": {
+        "name": "Winter Frost",
+        "background": "#08111D",
+        "foreground": "#E8F4FC",
+        "cursorColor": "#6ECBFF",
+        "selectionBackground": "#1B466E",
+        "black": "#0F1D2E",
+        "red": "#D46A7E",
+        "green": "#6EC2A8",
+        "yellow": "#D6C58E",
+        "blue": "#5CAEE8",
+        "purple": "#949CE6",
+        "cyan": "#6ECBFF",
+        "white": "#D4E8F5",
+        "brightBlack": "#44607A",
+        "brightRed": "#EE8A9C",
+        "brightGreen": "#8EE0C6",
+        "brightYellow": "#ECE0B2",
+        "brightBlue": "#88CCFF",
+        "brightPurple": "#B4BCFA",
+        "brightCyan": "#A8E4FF",
+        "brightWhite": "#FFFFFF",
+    },
+    "doom": {
+        "name": "Doom Latveria",
+        "background": "#101412",
+        "foreground": "#D6DFDA",
+        "cursorColor": "#2ECC71",
+        "selectionBackground": "#164A2B",
+        "black": "#171D1A",
+        "red": "#C95A5A",
+        "green": "#1F8A4C",
+        "yellow": "#C5A85C",
+        "blue": "#5B8296",
+        "purple": "#8A6DA8",
+        "cyan": "#4FA88B",
+        "white": "#B8C2BC",
+        "brightBlack": "#4D5C54",
+        "brightRed": "#E07878",
+        "brightGreen": "#2ECC71",
+        "brightYellow": "#DFC47A",
+        "brightBlue": "#7BA2B8",
+        "brightPurple": "#A98BC7",
+        "brightCyan": "#6EC8AC",
+        "brightWhite": "#EEF4F0",
+    },
+    "daredevil": {
+        "name": "Daredevil Radar",
+        "background": "#0B0B0E",
+        "foreground": "#E4DEE0",
+        "cursorColor": "#FF5A5F",
+        "selectionBackground": "#5A1216",
+        "black": "#141216",
+        "red": "#C81D25",
+        "green": "#638C74",
+        "yellow": "#C99A5B",
+        "blue": "#5D7594",
+        "purple": "#9E4B68",
+        "cyan": "#5E8B94",
+        "white": "#CFC8CA",
+        "brightBlack": "#4C4448",
+        "brightRed": "#FF5A5F",
+        "brightGreen": "#80AE93",
+        "brightYellow": "#E0B478",
+        "brightBlue": "#7D96B8",
+        "brightPurple": "#BF6888",
+        "brightCyan": "#7CAAB3",
+        "brightWhite": "#F5F0F2",
+    },
+    "tva": {
+        "name": "TVA Sacred Timeline",
+        "background": "#14110E",
+        "foreground": "#EFE3CA",
+        "cursorColor": "#F4C95D",
+        "selectionBackground": "#5C3B14",
+        "black": "#1E1914",
+        "red": "#C95D3A",
+        "green": "#7F9B58",
+        "yellow": "#D48B28",
+        "blue": "#68828E",
+        "purple": "#A36B6E",
+        "cyan": "#749684",
+        "white": "#D8C9AE",
+        "brightBlack": "#5C4E3E",
+        "brightRed": "#E37B58",
+        "brightGreen": "#9DB874",
+        "brightYellow": "#F4C95D",
+        "brightBlue": "#88A4B0",
+        "brightPurple": "#C28A8D",
+        "brightCyan": "#92B4A2",
+        "brightWhite": "#FAF2E1",
+    },
+}
+
+EDITOR_COLORS = {
+    "berserk": {
+        "titleBar.activeBackground": "#0B0C10",
+        "titleBar.activeForeground": "#EAE4E0",
+        "titleBar.inactiveBackground": "#090A0D",
+        "titleBar.border": "#A3162166",
+        "activityBar.background": "#0E0F14",
+        "activityBar.foreground": "#EAE4E0",
+        "activityBar.activeBorder": "#D62234",
+        "activityBarBadge.background": "#A31621",
+        "activityBarBadge.foreground": "#FFFFFF",
+        "sideBar.background": "#0F1016",
+        "sideBar.border": "#22202A",
+        "statusBar.background": "#0B0C10",
+        "statusBar.foreground": "#EAE4E0",
+        "statusBar.border": "#A3162177",
+        "statusBarItem.remoteBackground": "#A31621",
+        "tab.activeBorderTop": "#D62234",
+        "editor.selectionBackground": "#A3162155",
+        "editorCursor.foreground": "#FF384B",
+        "focusBorder": "#A31621",
+        "terminal.background": "#0B0C10",
+        "terminal.foreground": "#EAE4E0",
+        "terminalCursor.foreground": "#E62234",
+    },
+    "winter": {
+        "titleBar.activeBackground": "#08111D",
+        "titleBar.activeForeground": "#E8F4FC",
+        "titleBar.inactiveBackground": "#060D17",
+        "titleBar.border": "#3898D666",
+        "activityBar.background": "#0A1524",
+        "activityBar.foreground": "#E8F4FC",
+        "activityBar.activeBorder": "#6ECBFF",
+        "activityBarBadge.background": "#3898D6",
+        "activityBarBadge.foreground": "#FFFFFF",
+        "sideBar.background": "#0B1726",
+        "sideBar.border": "#192E47",
+        "statusBar.background": "#08111D",
+        "statusBar.foreground": "#E8F4FC",
+        "statusBar.border": "#3898D677",
+        "statusBarItem.remoteBackground": "#2B7CB8",
+        "tab.activeBorderTop": "#6ECBFF",
+        "editor.selectionBackground": "#3898D64D",
+        "editorCursor.foreground": "#8FD8FF",
+        "focusBorder": "#3898D6",
+        "terminal.background": "#08111D",
+        "terminal.foreground": "#E8F4FC",
+        "terminalCursor.foreground": "#6ECBFF",
+    },
+    "doom": {
+        "titleBar.activeBackground": "#101412",
+        "titleBar.activeForeground": "#D6DFDA",
+        "titleBar.inactiveBackground": "#0C0F0D",
+        "titleBar.border": "#1F8A4C66",
+        "activityBar.background": "#121714",
+        "activityBar.foreground": "#D6DFDA",
+        "activityBar.activeBorder": "#2ECC71",
+        "activityBarBadge.background": "#1F8A4C",
+        "activityBarBadge.foreground": "#FFFFFF",
+        "sideBar.background": "#131916",
+        "sideBar.border": "#212B25",
+        "statusBar.background": "#101412",
+        "statusBar.foreground": "#D6DFDA",
+        "statusBar.border": "#1F8A4C77",
+        "statusBarItem.remoteBackground": "#1F8A4C",
+        "tab.activeBorderTop": "#2ECC71",
+        "editor.selectionBackground": "#1F8A4C55",
+        "editorCursor.foreground": "#2ECC71",
+        "focusBorder": "#1F8A4C",
+        "terminal.background": "#101412",
+        "terminal.foreground": "#D6DFDA",
+        "terminalCursor.foreground": "#2ECC71",
+    },
+    "daredevil": {
+        "titleBar.activeBackground": "#0B0B0E",
+        "titleBar.activeForeground": "#E4DEE0",
+        "titleBar.inactiveBackground": "#08080B",
+        "titleBar.border": "#C81D2566",
+        "activityBar.background": "#0E0D11",
+        "activityBar.foreground": "#E4DEE0",
+        "activityBar.activeBorder": "#FF5A5F",
+        "activityBarBadge.background": "#C81D25",
+        "activityBarBadge.foreground": "#FFFFFF",
+        "sideBar.background": "#0F0D12",
+        "sideBar.border": "#2B1112",
+        "statusBar.background": "#0B0B0E",
+        "statusBar.foreground": "#E4DEE0",
+        "statusBar.border": "#C81D2577",
+        "statusBarItem.remoteBackground": "#C81D25",
+        "tab.activeBorderTop": "#FF5A5F",
+        "editor.selectionBackground": "#C81D2555",
+        "editorCursor.foreground": "#FF5A5F",
+        "focusBorder": "#C81D25",
+        "terminal.background": "#0B0B0E",
+        "terminal.foreground": "#E4DEE0",
+        "terminalCursor.foreground": "#FF5A5F",
+    },
+    "tva": {
+        "titleBar.activeBackground": "#14110E",
+        "titleBar.activeForeground": "#EFE3CA",
+        "titleBar.inactiveBackground": "#100D0A",
+        "titleBar.border": "#D48B2866",
+        "activityBar.background": "#181410",
+        "activityBar.foreground": "#EFE3CA",
+        "activityBar.activeBorder": "#F4C95D",
+        "activityBarBadge.background": "#D48B28",
+        "activityBarBadge.foreground": "#14110E",
+        "sideBar.background": "#1A1511",
+        "sideBar.border": "#2B231B",
+        "statusBar.background": "#14110E",
+        "statusBar.foreground": "#EFE3CA",
+        "statusBar.border": "#D48B2877",
+        "statusBarItem.remoteBackground": "#D48B28",
+        "tab.activeBorderTop": "#F4C95D",
+        "editor.selectionBackground": "#D48B2850",
+        "editorCursor.foreground": "#F4C95D",
+        "focusBorder": "#D48B28",
+        "terminal.background": "#14110E",
+        "terminal.foreground": "#EFE3CA",
+        "terminalCursor.foreground": "#F4C95D",
+    },
+}
+
+
+def strip_jsonc_comments(text: str) -> str:
+    """Safely strip // and /* */ comments & trailing commas from VS Code / Terminal JSONC."""
+    out = []
+    i, n = 0, len(text)
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+        else:
+            if ch == '"':
+                in_str = True
+                out.append(ch)
+                i += 1
+            elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+                i += 2
+                while i < n and text[i] != "\n":
+                    i += 1
+            elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+                i += 2
+                while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                    i += 1
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+    cleaned = "".join(out)
+    cleaned = re.sub(r",(\s*[}\]])", r"\1", cleaned)
+    return cleaned
+
+
+def reg_get(path: str, name: str):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ) as k:
+            val, _ = winreg.QueryValueEx(k, name)
+            return val
+    except OSError:
+        return None
+
+
+def reg_set(path: str, name: str, val, rtype=winreg.REG_SZ):
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, path) as k:
+        winreg.SetValueEx(k, name, 0, rtype, val)
+
+
+def reg_delete_value(path: str, name: str):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, name)
+    except OSError:
+        pass
+
+
+def get_key_folders() -> list[tuple[str, Path, str]]:
+    home = Path.home()
+    return [
+        ("downloads", home / "Downloads", "folder_downloads.ico"),
+        ("documents", home / "Documents", "folder_documents.ico"),
+        ("pictures", home / "Pictures", "folder_pictures.ico"),
+        ("workspace", ROOT_DIR, "folder_main"),
+    ]
+
+
+def backup_extras_once():
+    if EXTRAS_BACKUP_FILE.exists():
+        return
+    BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+
+    data = {
+        "sound_scheme": reg_get(r"AppEvents\Schemes", ""),
+        "sound_events": {},
+        "extra_clsids": {},
+        "taskbar": {
+            "TaskbarDa": reg_get(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa"),
+        },
+        "folder_desktop_ini": {},
+        "app_backups": {},
+    }
+
+    for ev_path, _ in SOUND_EVENTS:
+        data["sound_events"][ev_path] = reg_get(ev_path + r"\.Current", "")
+
+    for key, (clsid_path, _) in EXTRA_CLSIDS.items():
+        data["extra_clsids"][key] = reg_get(clsid_path, "")
+
+    for tag, fpath, _ in get_key_folders():
+        ini = fpath / "desktop.ini"
+        if ini.exists():
+            try:
+                data["folder_desktop_ini"][str(fpath)] = ini.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                data["folder_desktop_ini"][str(fpath)] = None
+        else:
+            data["folder_desktop_ini"][str(fpath)] = None
+
+    for tag, spath in (("wt", WT_SETTINGS), ("vscode", VSCODE_SETTINGS), ("cursor", CURSOR_SETTINGS)):
+        if spath.exists():
+            dst = BACKUPS_DIR / f"{tag}_settings.json.bak"
+            shutil.copy2(spath, dst)
+            data["app_backups"][tag] = str(dst)
+
+    EXTRAS_BACKUP_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    print(f"Backed up Sound, Taskbar, Extra Icons, and Editor configs -> {EXTRAS_BACKUP_FILE}")
+
+
+def apply_sounds(theme: str):
+    meta = THEME_META[theme]
+    sounds_dir = ROOT_DIR / meta["folder"] / "sounds"
+    scheme_key = meta["sound_key"]
+    scheme_label = meta["sound_label"]
+
+    reg_set(rf"AppEvents\Schemes\Names\{scheme_key}", "", scheme_label)
+    reg_set(r"AppEvents\Schemes", "", scheme_key)
+    for ev_path, wav_name in SOUND_EVENTS:
+        wav_path = str(sounds_dir / wav_name)
+        reg_set(rf"{ev_path}\{scheme_key}", "", wav_path)
+        reg_set(rf"{ev_path}\.Current", "", wav_path)
+    print(f"Applied '{scheme_label}' native Windows Sound Scheme.")
+
+
+def revert_sounds(backup: dict):
+    orig_scheme = backup.get("sound_scheme") or ".Default"
+    reg_set(r"AppEvents\Schemes", "", orig_scheme)
+    for ev_path, orig_val in backup.get("sound_events", {}).items():
+        if orig_val is not None:
+            reg_set(rf"{ev_path}\.Current", "", orig_val)
+    print(f"Restored Windows Sound Scheme to '{orig_scheme}'.")
+
+
+def apply_extra_icons_and_folders(theme: str):
+    meta = THEME_META[theme]
+    icons_dir = ROOT_DIR / meta["folder"] / "icons"
+    main_ico = meta["main_ico"]
+
+    for _, (clsid_path, ico_name) in EXTRA_CLSIDS.items():
+        reg_set(clsid_path, "", f"{icons_dir / ico_name},0")
+
+    for _, fpath, ico_name in get_key_folders():
+        if not fpath.exists():
+            continue
+        actual_ico = main_ico if ico_name == "folder_main" else ico_name
+        ico_path = icons_dir / actual_ico
+        ini = fpath / "desktop.ini"
+        if ini.exists():
+            subprocess.run(["attrib", "-h", "-s", str(ini)], capture_output=True)
+        # Preserve LocalizedResourceName for standard shell folders if present
+        existing_lines = []
+        if ini.exists():
+            for line in ini.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if not line.strip().lower().startswith("iconresource="):
+                    existing_lines.append(line)
+        if not any(l.strip().lower() == "[.shellclassinfo]" for l in existing_lines):
+            existing_lines.insert(0, "[.ShellClassInfo]")
+        existing_lines.append(f"IconResource={ico_path},0")
+        ini.write_text("\r\n".join(existing_lines) + "\r\n", encoding="utf-8")
+        subprocess.run(["attrib", "+h", "+s", str(ini)], capture_output=True)
+        subprocess.run(["attrib", "+r", str(fpath)], capture_output=True)
+
+    # Hide taskbar Widgets clutter cleanly (skip gracefully if protected by Windows 11 ACL)
+    try:
+        reg_set(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", 0, winreg.REG_DWORD)
+    except PermissionError:
+        pass
+    print(f"Applied extra Desktop & key folder icons ({theme}).")
+
+
+def revert_extra_icons_and_folders(backup: dict):
+    for key, (clsid_path, _) in EXTRA_CLSIDS.items():
+        orig = backup.get("extra_clsids", {}).get(key)
+        if orig is not None:
+            reg_set(clsid_path, "", orig)
+        else:
+            reg_delete_value(clsid_path, "")
+
+    for fpath_str, orig_ini in backup.get("folder_desktop_ini", {}).items():
+        fpath = Path(fpath_str)
+        ini = fpath / "desktop.ini"
+        if ini.exists():
+            subprocess.run(["attrib", "-h", "-s", str(ini)], capture_output=True)
+        if orig_ini is not None:
+            ini.write_text(orig_ini, encoding="utf-8")
+            subprocess.run(["attrib", "+h", "+s", str(ini)], capture_output=True)
+        else:
+            if ini.exists():
+                ini.unlink(missing_ok=True)
+            subprocess.run(["attrib", "-r", str(fpath)], capture_output=True)
+
+    orig_da = backup.get("taskbar", {}).get("TaskbarDa")
+    try:
+        if orig_da is not None:
+            reg_set(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", int(orig_da), winreg.REG_DWORD)
+        else:
+            reg_delete_value(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa")
+    except PermissionError:
+        pass
+    print("Restored extra Desktop/Folder icons and Taskbar settings.")
+
+
+def apply_terminal_theme(theme: str):
+    if not WT_SETTINGS.exists():
+        return
+    try:
+        raw = WT_SETTINGS.read_text(encoding="utf-8-sig")
+        cfg = json.loads(strip_jsonc_comments(raw))
+    except Exception as e:
+        print(f"Skipped Windows Terminal (parse note: {e})")
+        return
+
+    schemes = cfg.setdefault("schemes", [])
+    # Ensure both Berserk Eclipse & Winter Frost schemes are registered cleanly
+    for sc in WT_SCHEMES.values():
+        schemes = [s for s in schemes if s.get("name") != sc["name"]]
+        schemes.append(sc)
+    cfg["schemes"] = schemes
+
+    defaults = cfg.setdefault("profiles", {}).setdefault("defaults", {})
+    defaults["colorScheme"] = WT_SCHEMES[theme]["name"]
+    defaults["useAcrylic"] = True
+    defaults["opacity"] = 92
+
+    WT_SETTINGS.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
+    print(f"Updated Windows Terminal scheme -> '{WT_SCHEMES[theme]['name']}'.")
+
+
+def apply_editor_theme(spath: Path, label: str, theme: str):
+    if not spath.exists():
+        return
+    try:
+        raw = spath.read_text(encoding="utf-8-sig")
+        cfg = json.loads(strip_jsonc_comments(raw)) if raw.strip() else {}
+    except Exception as e:
+        print(f"Skipped {label} (parse note: {e})")
+        return
+
+    cfg["workbench.colorCustomizations"] = EDITOR_COLORS[theme]
+    spath.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
+    print(f"Updated {label} workbench theme -> '{theme}'.")
+
+
+def revert_apps(backup: dict):
+    mapping = {"wt": WT_SETTINGS, "vscode": VSCODE_SETTINGS, "cursor": CURSOR_SETTINGS}
+    for tag, dst in mapping.items():
+        bak = backup.get("app_backups", {}).get(tag)
+        if bak and Path(bak).exists():
+            shutil.copy2(bak, dst)
+            print(f"Restored {tag} settings.json from backup.")
+
+
+def notify_shell():
+    ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+
+
+def main():
+    cmd = sys.argv[1].lower() if len(sys.argv) > 1 else "berserk"
+    if cmd in THEME_META:
+        backup_extras_once()
+        apply_sounds(cmd)
+        apply_extra_icons_and_folders(cmd)
+        apply_terminal_theme(cmd)
+        apply_editor_theme(VSCODE_SETTINGS, "VS Code", cmd)
+        apply_editor_theme(CURSOR_SETTINGS, "Cursor", cmd)
+        notify_shell()
+    elif cmd == "revert":
+        if not EXTRAS_BACKUP_FILE.exists():
+            print("No extras backup found; nothing to revert.")
+            return
+        backup = json.loads(EXTRAS_BACKUP_FILE.read_text(encoding="utf-8"))
+        revert_sounds(backup)
+        revert_extra_icons_and_folders(backup)
+        revert_apps(backup)
+        notify_shell()
+    else:
+        print("Usage: python world_extras.py [berserk|winter|doom|daredevil|tva|revert]")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

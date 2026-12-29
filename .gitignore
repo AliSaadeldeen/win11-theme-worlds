@@ -1,0 +1,16 @@
+# Personal machine backups (auto-generated on first run per PC — never commit!)
+BerserkTheme/backup_state.json
+engine/backup_default_cursors.json
+engine/backup_extras.json
+engine/backups/
+engine/active_theme.txt
+engine/vfx_error.log
+
+# Windows per-machine folder icon files
+desktop.ini
+Thumbs.db
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo

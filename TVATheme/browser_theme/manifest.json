@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "TVA World — Brutalist Amber & Sacred Timeline",
+  "description": "Minimalist zero-RAM warm espresso-charcoal & vintage brass amber (#D48B28) Chrome/Edge theme.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [20, 17, 14],
+      "frame_inactive": [26, 22, 18],
+      "toolbar": [30, 25, 20],
+      "tab_text": [246, 236, 214],
+      "tab_background_text": [168, 150, 124],
+      "tab_background_text_inactive": [126, 112, 92],
+      "bookmark_text": [230, 216, 190],
+      "ntp_background": [20, 17, 14],
+      "ntp_text": [246, 236, 214],
+      "ntp_link": [244, 201, 93],
+      "omnibox_background": [15, 13, 10],
+      "omnibox_text": [248, 240, 220],
+      "toolbar_button_icon": [230, 216, 190]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

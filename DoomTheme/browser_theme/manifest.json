@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "Doom World — Latveria Gunmetal & Emerald",
+  "description": "Minimalist zero-RAM Doom matte gunmetal, brushed steel & Latverian emerald (#1F8A4C) Chrome/Edge theme.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [16, 20, 18],
+      "frame_inactive": [20, 25, 22],
+      "toolbar": [22, 28, 25],
+      "tab_text": [232, 240, 235],
+      "tab_background_text": [146, 160, 152],
+      "tab_background_text_inactive": [108, 120, 113],
+      "bookmark_text": [184, 194, 188],
+      "ntp_background": [16, 20, 18],
+      "ntp_text": [232, 240, 235],
+      "ntp_link": [46, 204, 113],
+      "omnibox_background": [12, 16, 14],
+      "omnibox_text": [236, 244, 239],
+      "toolbar_button_icon": [184, 194, 188]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

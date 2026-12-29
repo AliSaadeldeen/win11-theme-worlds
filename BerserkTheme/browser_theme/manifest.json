@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "1.1",
+  "name": "Berserk Eclipse — Obsidian & Crimson",
+  "description": "Minimalist zero-RAM Berserk matte obsidian & subtle crimson Chrome/Edge theme.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [11, 12, 16],
+      "frame_inactive": [15, 16, 22],
+      "toolbar": [18, 19, 25],
+      "tab_text": [240, 235, 232],
+      "tab_background_text": [152, 146, 146],
+      "tab_background_text_inactive": [112, 108, 110],
+      "bookmark_text": [220, 214, 212],
+      "ntp_background": [11, 12, 16],
+      "ntp_text": [236, 230, 226],
+      "ntp_link": [214, 48, 62],
+      "omnibox_background": [12, 13, 18],
+      "omnibox_text": [242, 236, 234],
+      "toolbar_button_icon": [216, 210, 208]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

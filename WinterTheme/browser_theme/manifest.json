@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "1.1",
+  "name": "Winter Frost — Midnight Glacier & Ice",
+  "description": "Minimalist zero-RAM Winter midnight-slate & subtle ice-cyan Chrome/Edge theme.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [8, 16, 28],
+      "frame_inactive": [12, 22, 38],
+      "toolbar": [15, 26, 44],
+      "tab_text": [242, 250, 255],
+      "tab_background_text": [148, 184, 212],
+      "tab_background_text_inactive": [108, 140, 168],
+      "bookmark_text": [216, 238, 252],
+      "ntp_background": [8, 16, 28],
+      "ntp_text": [236, 248, 255],
+      "ntp_link": [110, 203, 255],
+      "omnibox_background": [10, 20, 34],
+      "omnibox_text": [244, 251, 255],
+      "toolbar_button_icon": [216, 238, 252]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}
