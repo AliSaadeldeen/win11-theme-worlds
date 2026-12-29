@@ -6,9 +6,10 @@ engine/backups/
 engine/active_theme.txt
 engine/vfx_error.log
 
-# Windows per-machine folder icon files
+# Windows & Edge per-machine cache files
 desktop.ini
 Thumbs.db
+Cached Theme.pak
 
 # Python cache
 __pycache__/
