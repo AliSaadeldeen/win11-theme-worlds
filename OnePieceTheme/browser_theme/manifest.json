@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "One Piece World - Gear 5 Dawn & Cloud",
+  "description": "Minimalist zero-RAM twilight indigo, cloud white & dawn gold (#F5B700) Chrome/Edge theme.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [20, 21, 38],
+      "frame_inactive": [26, 27, 46],
+      "toolbar": [30, 31, 54],
+      "tab_text": [244, 241, 234],
+      "tab_background_text": [168, 166, 188],
+      "tab_background_text_inactive": [124, 122, 146],
+      "bookmark_text": [232, 228, 220],
+      "ntp_background": [20, 21, 38],
+      "ntp_text": [244, 241, 234],
+      "ntp_link": [245, 183, 0],
+      "omnibox_background": [16, 17, 32],
+      "omnibox_text": [246, 243, 236],
+      "toolbar_button_icon": [232, 228, 220]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

@@ -141,6 +141,30 @@ THEME_CFG = {
         "hold_outer": "#F4C95D",
         "hold_inner": "#FAF0D7",
     },
+    "onepiece": {
+        "label": "ONE PIECE VFX",
+        "toast_fg": "#F4F1EA",
+        "toast_border": "#F5B700",
+        "primary_ramp": ("#FFFFFF", "#F4F1EA", "#FFE494", "#F5B700", "#7D5D0A"),
+        "secondary_ramp": ("#D8B8FF", "#9B5DE5", "#703FB3", "#462673", "#23143B"),
+        "ring_ramp": ("#FFFFFF", "#FFE494", "#F5B700", "#9B5DE5", "#3E2666"),
+        "rclick_ramp": ("#F4F1EA", "#CBB0F5", "#9B5DE5", "#5C3594", "#291845"),
+        "slash_ramp": ("#F4F1EA", "#F5B700", "#9B5DE5", "#3A235C"),
+        "hold_outer": "#F5B700",
+        "hold_inner": "#F4F1EA",
+    },
+    "inscryption": {
+        "label": "INSCRYPTION VFX",
+        "toast_fg": "#D8CCB8",
+        "toast_border": "#E08E45",
+        "primary_ramp": ("#FFE0AD", "#E08E45", "#AD6528", "#6B3D17", "#331D0B"),
+        "secondary_ramp": ("#D8CCB8", "#98AD9A", "#5C705E", "#3B473C", "#1F2620"),
+        "ring_ramp": ("#FFE0AD", "#E08E45", "#B86E2E", "#6B3D17", "#301B0B"),
+        "rclick_ramp": ("#D8CCB8", "#8BA68D", "#5C705E", "#3B473C", "#1D241E"),
+        "slash_ramp": ("#E08E45", "#B0692A", "#6B3D17", "#331D0B"),
+        "hold_outer": "#E08E45",
+        "hold_inner": "#D8CCB8",
+    },
 }
 
 MAX_PARTICLES = 56
@@ -562,6 +586,18 @@ class CursorVFXOverlay:
             h = max(1.2, size * 0.48)
             cid = self.canvas.create_rectangle(x - w, y - h, x + w, y + h, fill=ramp[0], outline="")
             kind = "tick"
+        elif self.theme == "onepiece":
+            # Billowing tiny white-gold cloud puff or violet-haki lightning spark
+            if secondary:
+                pts = (x, y - size * 1.25, x + size * 0.55, y, x, y + size * 1.25, x - size * 0.55, y)
+                cid = self.canvas.create_polygon(pts, fill=ramp[0], outline="")
+            else:
+                cid = self.canvas.create_oval(x - size * 1.1, y - size * 0.85, x + size * 1.1, y + size * 0.85, fill=ramp[0], outline="")
+            kind = "ember"
+        elif self.theme == "inscryption":
+            # Faint drifting candle ember or pale cabin dust mote
+            cid = self.canvas.create_oval(x - size * 0.9, y - size * 0.9, x + size * 0.9, y + size * 0.9, fill=ramp[0], outline="")
+            kind = "ember"
         else:
             # Pure Berserk: glowing crimson ember / jagged spark diamond
             if secondary:
@@ -670,6 +706,21 @@ class CursorVFXOverlay:
                 self.canvas.create_line(mx - s, my, mx + s, my, fill=col0, width=2),
                 self.canvas.create_line(mx, my, mx + s * 0.85, my - s * 0.65, fill="#FAF0D7", width=2),
                 self.canvas.create_line(mx - s * 0.3, my, mx - s * 0.9, my + s * 0.55, fill=col0, width=1.5),
+            ]
+        elif self.theme == "onepiece":
+            # White-gold Gear 5 rubber/Haki shockwave burst + 4-way star flash
+            s = 15.0
+            rune_ids = [
+                self.canvas.create_oval(mx - s * 0.65, my - s * 0.65, mx + s * 0.65, my + s * 0.65, outline="#9B5DE5", width=2),
+                self.canvas.create_line(mx - s, my, mx + s, my, fill="#F4F1EA", width=2),
+                self.canvas.create_line(mx, my - s, mx, my + s, fill="#F5B700", width=2),
+            ]
+        elif self.theme == "inscryption":
+            # Crisp tiny carved bone-card outline snap + amber wax seal dot
+            cw, ch = 10.0, 14.0
+            rune_ids = [
+                self.canvas.create_rectangle(mx - cw, my - ch, mx + cw, my + ch, outline="#D8CCB8", fill="", width=2),
+                self.canvas.create_oval(mx - 4, my - 4, mx + 4, my + 4, outline="#E08E45", fill="", width=2),
             ]
         else:
             # Crisp 6-point snowflake flash

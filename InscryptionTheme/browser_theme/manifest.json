@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "Inscryption World - Cabin Noir & Bone",
+  "description": "Minimalist zero-RAM dark walnut, aged bone & dim candle amber (#E08E45) Chrome/Edge theme.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [20, 15, 11],
+      "frame_inactive": [24, 18, 14],
+      "toolbar": [30, 23, 18],
+      "tab_text": [216, 204, 184],
+      "tab_background_text": [152, 142, 126],
+      "tab_background_text_inactive": [112, 104, 92],
+      "bookmark_text": [204, 192, 172],
+      "ntp_background": [20, 15, 11],
+      "ntp_text": [216, 204, 184],
+      "ntp_link": [224, 142, 69],
+      "omnibox_background": [15, 11, 8],
+      "omnibox_text": [226, 214, 194],
+      "toolbar_button_icon": [204, 192, 172]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

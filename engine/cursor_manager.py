@@ -51,6 +51,8 @@ SCHEME_LABELS = {
     "doom": "Doom Latveria",
     "daredevil": "Daredevil Radar",
     "tva": "TVA Sacred Timeline",
+    "onepiece": "One Piece Nika Dawn",
+    "inscryption": "Inscryption Cabin Noir",
 }
 
 SPI_SETCURSORS = 0x0057

@@ -379,45 +379,83 @@ T_GLOW = (212, 139, 40, 165)
 T_GLOW_HOT = (244, 201, 93, 235)
 
 
-def draw_tva_arrow(img: Image.Image, cx: float, cy: float, scale: float, angle: float = -24.0, branch: bool = False):
-    """Sharp mid-century brutalist angled arrow with clean brass-amber inlay line."""
+def draw_tva_arrow(img: Image.Image, cx: float, cy: float, scale: float, angle: float = -28.0, branch: bool = False):
+    """
+    Creative TVA Temporal Pruning Baton / Brass Chronometer Pointer:
+    Twin forked brass calibration prongs framing a glowing CRT phosphor needle at the tip,
+    stepped mahogany-brass TemPad dial collar, and an inlaid miniature glowing hourglass core.
+    """
     S = img.size[0]
-    sc = scale * (0.94 if branch else 1.0)
+    sc = scale * (0.95 if branch else 1.0)
 
     def T(lx, ly):
         return rot_pt(cx + lx * sc, cy + ly * sc, cx, cy, angle)
 
-    # Mid-century brutalist geometric arrow (stepped architectural notch)
-    outer = [
-        T(0.0, -1.78),
-        T(0.86, 0.34),
-        T(0.32, 0.34),
-        T(0.32, 1.38),
-        T(-0.32, 1.38),
-        T(-0.32, 0.34),
-        T(-0.86, 0.34),
-    ]
-    right_side = [T(0.0, -1.76), T(0.84, 0.32), T(0.30, 0.32), T(0.30, 1.36), T(0.0, 1.36)]
-
-    glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).polygon(outer, fill=T_GLOW_HOT if branch else T_GLOW)
-    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=max(1.6, sc * (0.24 if branch else 0.14)))))
+    # Outer dark silhouette for high contrast on white & dark backgrounds
+    body_glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(body_glow)
+    gd.line([T(0.0, -1.82), T(0.0, 1.48)], fill=T_GLOW_HOT if branch else T_GLOW, width=max(6, int(sc * 0.44)))
+    img.alpha_composite(body_glow.filter(ImageFilter.GaussianBlur(radius=max(1.8, sc * (0.26 if branch else 0.16)))))
 
     body = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     bd = ImageDraw.Draw(body)
-    bd.polygon(outer, fill=T_CHARCOAL)
-    bd.polygon(right_side, fill=T_MAHOGANY)
-    bd.line(outer + [outer[0]], fill=T_GOLD if branch else T_CREAM, width=max(2, int(sc * 0.10)), joint="curve")
 
-    # Clean brass-amber Sacred Timeline inlay line down the spine
-    bd.line([T(0.0, -1.46), T(0.0, 1.18)], fill=T_GOLD if branch else T_AMBER, width=max(3, int(sc * 0.14)))
-    # Horizontal mid-century calibration tick
-    bd.line([T(-0.34, 0.08), T(0.34, 0.08)], fill=T_GOLD, width=max(2, int(sc * 0.08)))
+    # 1. Twin brass tuning/pruning prongs curving outward near the upper shaft
+    l_prong = [T(-0.56, -1.16), T(-0.62, -0.42), T(-0.22, -0.18)]
+    r_prong = [T(0.56, -1.16), T(0.62, -0.42), T(0.22, -0.18)]
+    bd.line(l_prong, fill=T_DARK, width=max(5, int(sc * 0.28)), joint="curve")
+    bd.line(r_prong, fill=T_DARK, width=max(5, int(sc * 0.28)), joint="curve")
+
+    # 2. Stepped mid-century brutalist TemPad chassis body + lower baton grip
+    chassis = [
+        T(0.0, -1.86),
+        T(0.24, -1.04),
+        T(0.46, -0.26),
+        T(0.50, 0.46),
+        T(0.28, 0.72),
+        T(0.24, 1.44),
+        T(0.0, 1.62),
+        T(-0.24, 1.44),
+        T(-0.28, 0.72),
+        T(-0.50, 0.46),
+        T(-0.46, -0.26),
+        T(-0.24, -1.04),
+    ]
+    bd.polygon(chassis, fill=T_DARK)
+    bd.line(chassis + [chassis[0]], fill=T_DARK, width=max(5, int(sc * 0.20)), joint="curve")
+    bd.polygon(chassis, fill=T_CHARCOAL)
+    # Warm mahogany right bevel
+    bd.polygon([T(0.0, -1.78), T(0.22, -1.02), T(0.44, -0.24), T(0.48, 0.44), T(0.24, 0.70), T(0.20, 1.40), T(0.0, 1.56)], fill=T_MAHOGANY)
+
+    # Brass prongs metallic finish
+    bd.line(l_prong, fill=T_GOLD if branch else T_AMBER, width=max(3, int(sc * 0.14)), joint="curve")
+    bd.line(r_prong, fill=T_GOLD if branch else T_AMBER, width=max(3, int(sc * 0.14)), joint="curve")
+    bd.line([T(-0.56, -1.16), T(-0.58, -0.78)], fill=T_CREAM, width=max(2, int(sc * 0.08)))
+    bd.line([T(0.56, -1.16), T(0.58, -0.78)], fill=T_CREAM, width=max(2, int(sc * 0.08)))
+
+    # Crisp cream-brass outer frame on chassis
+    bd.line(chassis + [chassis[0]], fill=T_GOLD if branch else T_CREAM, width=max(2, int(sc * 0.08)), joint="curve")
+
+    # 3. Razor-sharp glowing CRT phosphor needle at the exact click tip
+    bd.polygon([T(0.0, -1.84), T(0.16, -1.06), T(0.0, -0.86), T(-0.16, -1.06)], fill=T_CREAM if branch else T_GOLD)
+
+    # 4. Inlaid miniature glowing brass hourglass window in the center of the baton
+    hg_top = [T(-0.26, -0.22), T(0.26, -0.22), T(0.0, 0.14)]
+    hg_bot = [T(0.0, 0.14), T(0.26, 0.50), T(-0.26, 0.50)]
+    bd.polygon(hg_top, fill=T_AMBER, outline=T_GOLD)
+    bd.polygon(hg_bot, fill=T_GOLD, outline=T_CREAM)
+
+    # Calibration band rings on lower grip
+    for gy in (0.86, 1.14):
+        bd.line([T(-0.22, gy), T(0.22, gy)], fill=T_AMBER, width=max(2, int(sc * 0.08)))
 
     if branch:
-        # Crisp golden-amber branching-timeline flash tick off the tip!
-        bd.line([T(0.0, -1.62), T(0.56, -1.16), T(0.92, -1.32)], fill=T_GOLD, width=max(2, int(sc * 0.10)))
-        bd.line([T(0.0, -1.62), T(-0.56, -1.16), T(-0.92, -1.32)], fill=T_CREAM, width=max(2, int(sc * 0.10)))
+        # Crisp golden-amber branching Sacred Timeline split + reticle tick off the tip!
+        bd.line([T(0.0, -1.58), T(0.68, -1.24), T(1.06, -1.42)], fill=T_GOLD, width=max(2, int(sc * 0.11)))
+        bd.line([T(0.0, -1.58), T(-0.68, -1.24), T(-1.06, -1.42)], fill=T_CREAM, width=max(2, int(sc * 0.11)))
+        tx, ty = T(0.0, -1.58)
+        rr = 0.36 * sc
+        bd.ellipse([tx - rr, ty - rr, tx + rr, ty + rr], outline=T_CREAM, width=max(2, int(sc * 0.08)))
 
     img.alpha_composite(body)
 
@@ -426,9 +464,9 @@ def tva_normal(size: int, branch: bool = False):
     ss = 4
     S = size * ss
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    cx, cy, scale, ang = 0.44 * S, 0.49 * S, 0.25 * S, -24.0
+    cx, cy, scale, ang = 0.45 * S, 0.49 * S, 0.245 * S, -28.0
     draw_tva_arrow(img, cx, cy, scale, angle=ang, branch=branch)
-    tx, ty = rot_pt(cx, cy - 1.78 * scale, cx, cy, ang)
+    tx, ty = rot_pt(cx, cy - 1.84 * scale, cx, cy, ang)
     return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
 
 
@@ -538,6 +576,378 @@ def tva_help(size: int):
     return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
 
 
+# =============================================================================
+#  WORLD 6: ONE PIECE (Gear 5 / Nika Dawn Indigo + Cloud White + Gold + Haki Violet)
+# =============================================================================
+OP_INDIGO = (26, 27, 46, 255)       # #1A1B2E
+OP_DARK = (12, 13, 24, 255)
+OP_CLOUD = (244, 241, 234, 255)     # #F4F1EA
+OP_GOLD = (245, 183, 0, 255)        # #F5B700
+OP_GOLD_HOT = (255, 234, 152, 255)
+OP_VIOLET = (155, 93, 229, 255)     # #9B5DE5
+OP_GLOW = (245, 183, 0, 175)
+OP_GLOW_HOT = (255, 234, 152, 235)
+
+
+def draw_onepiece_logpose(img: Image.Image, cx: float, cy: float, scale: float, angle: float = -30.0, burst: bool = False):
+    """
+    Creative Gear 5 / Log Pose Compass Chevron:
+    Floating dawn-gold & parchment-ivory Log Pose needle spire rising out of a sleek
+    twilight-indigo compass dome wrapped in twin stylized white Nika cloud-curls + violet haki glint.
+    """
+    S = img.size[0]
+    sc = scale * (0.95 if burst else 1.0)
+
+    def T(lx, ly):
+        return rot_pt(cx + lx * sc, cy + ly * sc, cx, cy, angle)
+
+    # Outer golden-violet aura
+    glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.line([T(0.0, -1.78), T(0.0, 0.90)], fill=OP_GLOW_HOT if burst else OP_GLOW, width=max(6, int(sc * 0.45)))
+    if burst:
+        tx, ty = T(0.0, -1.30)
+        gd.ellipse([tx - 0.72 * sc, ty - 0.72 * sc, tx + 0.72 * sc, ty + 0.72 * sc], outline=(155, 93, 229, 220), width=max(5, int(sc * 0.24)))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=max(1.8, sc * (0.26 if burst else 0.16)))))
+
+    body = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(body)
+
+    # Sleek Log Pose chevron / needle silhouette
+    needle = [
+        T(0.0, -1.84),
+        T(0.68, 0.26),
+        T(0.28, 0.14),
+        T(0.56, 0.86),
+        T(0.0, 1.38),
+        T(-0.56, 0.86),
+        T(-0.28, 0.14),
+        T(-0.68, 0.26),
+    ]
+    bd.polygon(needle, fill=OP_DARK)
+    bd.line(needle + [needle[0]], fill=OP_DARK, width=max(5, int(sc * 0.24)), joint="curve")
+
+    # Twilight indigo body + bright parchment-white left bevel + golden right trim
+    bd.polygon(needle, fill=OP_INDIGO)
+    bd.polygon([T(0.0, -1.78), T(0.0, 1.30), T(-0.52, 0.82), T(-0.26, 0.12), T(-0.62, 0.22)], fill=OP_CLOUD)
+    bd.polygon([T(0.0, -1.78), T(0.62, 0.22), T(0.26, 0.12), T(0.52, 0.82), T(0.0, 1.30)], fill=(44, 46, 78, 255))
+
+    # Crisp dawn-gold outer crest trim
+    bd.line([T(0.0, -1.82), T(0.68, 0.26), T(0.28, 0.14)], fill=OP_GOLD_HOT if burst else OP_GOLD, width=max(3, int(sc * 0.12)), joint="curve")
+    bd.line([T(0.0, -1.82), T(-0.68, 0.26), T(-0.28, 0.14)], fill=OP_CLOUD, width=max(2, int(sc * 0.09)), joint="curve")
+
+    # Stylized Nika cloud-curl arcs hugging the lower dome + violet Haki core jewel
+    dx, dy = T(0.0, 0.56)
+    dr = 0.44 * sc
+    bd.ellipse([dx - dr, dy - dr, dx + dr, dy + dr], fill=OP_INDIGO, outline=OP_GOLD, width=max(3, int(sc * 0.11)))
+    jr = 0.20 * sc
+    bd.ellipse([dx - jr, dy - jr, dx + jr, dy + jr], fill=OP_GOLD_HOT if burst else OP_VIOLET, outline=OP_CLOUD, width=max(2, int(sc * 0.06)))
+
+    # Center dawn-gold compass spine
+    bd.line([T(0.0, -1.66), T(0.0, 0.12)], fill=OP_GOLD_HOT if burst else OP_GOLD, width=max(2, int(sc * 0.10)))
+
+    if burst:
+        # Bright white-gold rubber/Haki shockwave burst ring at the tip!
+        tx, ty = T(0.0, -1.36)
+        for rr, col in ((0.52 * sc, OP_CLOUD), (0.86 * sc, OP_GOLD), (1.06 * sc, OP_VIOLET)):
+            bd.ellipse([tx - rr, ty - rr, tx + rr, ty + rr], outline=col, width=max(2, int(sc * 0.08)))
+
+    img.alpha_composite(body)
+
+
+def op_normal(size: int, burst: bool = False):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx, cy, scale, ang = 0.45 * S, 0.49 * S, 0.245 * S, -30.0
+    draw_onepiece_logpose(img, cx, cy, scale, angle=ang, burst=burst)
+    tx, ty = rot_pt(cx, cy - 1.84 * scale, cx, cy, ang)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
+
+
+def op_link_frame(size: int, idx: int = 0, total: int = 12, burst: bool = False):
+    """Pulsing golden-white Gear 5 shockwave halo orbiting the upright Log Pose tip."""
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    phase = (idx / total) * math.tau
+    pulse = 0.5 + 0.5 * math.sin(phase)
+    cx, cy = 0.50 * S, 0.52 * S
+    deg = math.degrees(phase)
+
+    d = ImageDraw.Draw(img)
+    rr = (0.31 + 0.03 * pulse) * S * (0.86 if burst else 1.0)
+    box = [cx - rr, cy - rr, cx + rr, cy + rr]
+    d.arc(box, start=deg, end=deg + 140, fill=OP_CLOUD, width=max(3, int(0.038 * S)))
+    d.arc(box, start=deg + 180, end=deg + 310, fill=OP_GOLD, width=max(3, int(0.034 * S)))
+    d.arc(box, start=deg + 140, end=deg + 180, fill=OP_VIOLET, width=max(2, int(0.024 * S)))
+
+    scale = 0.215 * S
+    draw_onepiece_logpose(img, cx, cy, scale, angle=0.0, burst=burst)
+    tx, ty = cx, cy - 1.84 * scale
+    return img.resize((size, size), Image.Resampling.LANCZOS), (round(tx / ss), max(0, round(ty / ss)))
+
+
+def op_beam(size: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    cx = 0.5 * S
+    top_y, bot_y = 0.12 * S, 0.88 * S
+    w_out, w_in = max(4, int(0.08 * S)), max(2, int(0.035 * S))
+    d.line([(cx, top_y), (cx, bot_y)], fill=OP_DARK, width=w_out)
+    d.line([(cx - 0.14 * S, top_y), (cx + 0.14 * S, top_y)], fill=OP_DARK, width=w_out)
+    d.line([(cx - 0.14 * S, bot_y), (cx + 0.14 * S, bot_y)], fill=OP_DARK, width=w_out)
+    d.line([(cx, top_y), (cx, bot_y)], fill=OP_GOLD, width=w_in)
+    d.line([(cx - 0.13 * S, top_y), (cx + 0.13 * S, top_y)], fill=OP_CLOUD, width=w_in)
+    d.line([(cx - 0.13 * S, bot_y), (cx + 0.13 * S, bot_y)], fill=OP_CLOUD, width=w_in)
+    r = 0.06 * S
+    d.ellipse([cx - r, 0.5 * S - r, cx + r, 0.5 * S + r], fill=OP_VIOLET, outline=OP_CLOUD)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (size // 2, size // 2)
+
+
+def op_busy_frame(size: int, idx: int, total: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx = cy = 0.5 * S
+    deg = math.degrees((idx / total) * math.tau)
+    d = ImageDraw.Draw(img)
+    box = [cx - 0.39 * S, cy - 0.39 * S, cx + 0.39 * S, cy + 0.39 * S]
+    d.ellipse(box, outline=OP_DARK, width=max(5, int(0.085 * S)))
+    d.arc(box, start=deg, end=deg + 140, fill=OP_CLOUD, width=max(3, int(0.048 * S)))
+    d.arc(box, start=deg + 180, end=deg + 310, fill=OP_GOLD, width=max(3, int(0.044 * S)))
+    d.arc(box, start=deg + 310, end=deg + 350, fill=OP_VIOLET, width=max(2, int(0.032 * S)))
+    r0 = 0.14 * S
+    d.ellipse([cx - r0, cy - r0, cx + r0, cy + r0], fill=OP_GOLD, outline=OP_CLOUD, width=max(2, int(0.028 * S)))
+    return img.resize((size, size), Image.Resampling.LANCZOS), (size // 2, size // 2)
+
+
+def op_working_frame(size: int, idx: int, total: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx, cy, scale, ang = 0.35 * S, 0.39 * S, 0.20 * S, -30.0
+    draw_onepiece_logpose(img, cx, cy, scale, angle=ang)
+    rcx, rcy, rr = 0.74 * S, 0.74 * S, 0.17 * S
+    deg = math.degrees((idx / total) * math.tau)
+    d = ImageDraw.Draw(img)
+    box = [rcx - rr, rcy - rr, rcx + rr, rcy + rr]
+    d.ellipse(box, outline=OP_DARK, width=max(4, int(0.065 * S)))
+    d.arc(box, start=deg, end=deg + 150, fill=OP_CLOUD, width=max(2, int(0.036 * S)))
+    d.arc(box, start=deg + 185, end=deg + 310, fill=OP_GOLD, width=max(2, int(0.034 * S)))
+    tx, ty = rot_pt(cx, cy - 1.84 * scale, cx, cy, ang)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
+
+
+def op_help(size: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx, cy, scale, ang = 0.35 * S, 0.40 * S, 0.20 * S, -30.0
+    draw_onepiece_logpose(img, cx, cy, scale, angle=ang)
+    d = ImageDraw.Draw(img)
+    qx, qy, r = 0.74 * S, 0.70 * S, 0.15 * S
+    d.ellipse([qx - r, qy - r, qx + r, qy + r], fill=OP_INDIGO, outline=OP_GOLD, width=max(2, int(0.03 * S)))
+    d.arc([qx - r * 0.45, qy - r * 0.65, qx + r * 0.45, qy + r * 0.15], start=190, end=70, fill=OP_CLOUD, width=max(2, int(0.035 * S)))
+    d.line([(qx, qy + r * 0.08), (qx, qy + r * 0.28)], fill=OP_CLOUD, width=max(2, int(0.035 * S)))
+    dr = max(2, int(0.028 * S))
+    d.ellipse([qx - dr, qy + r * 0.48 - dr, qx + dr, qy + r * 0.48 + dr], fill=OP_GOLD)
+    tx, ty = rot_pt(cx, cy - 1.84 * scale, cx, cy, ang)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
+
+
+# =============================================================================
+#  WORLD 7: INSCRYPTION (Dark Walnut + Carved Bone + Candle Amber + Eerie Sage)
+# =============================================================================
+IN_WALNUT = (24, 18, 14, 255)       # #18120E
+IN_DARK = (12, 9, 7, 255)
+IN_BONE = (216, 204, 184, 255)      # #D8CCB8
+IN_BONE_HI = (242, 234, 218, 255)
+IN_AMBER = (224, 142, 69, 255)      # #E08E45
+IN_FLAME = (255, 208, 132, 255)
+IN_SAGE = (92, 112, 94, 255)        # #5C705E
+IN_SAGE_HI = (146, 186, 150, 255)
+IN_GLOW = (224, 142, 69, 170)
+
+
+def draw_inscryption_quill(img: Image.Image, cx: float, cy: float, scale: float, angle: float = -30.0, snap: bool = False):
+    """
+    Creative Carved-Bone Quill Nib / Cabin Noir Pointer:
+    Bevelled aged-bone fountain/quill nib with dark walnut outline, carved ink-slit,
+    candle-amber ink bead at the exact click tip, and bone tally notches on the collar.
+    """
+    S = img.size[0]
+    sc = scale * (0.94 if snap else 1.0)
+
+    def T(lx, ly):
+        return rot_pt(cx + lx * sc, cy + ly * sc, cx, cy, angle)
+
+    # Subtle candle-amber glow on click snap
+    glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    tx, ty = T(0.0, -1.62)
+    ImageDraw.Draw(glow).ellipse([tx - 0.55 * sc, ty - 0.55 * sc, tx + 0.55 * sc, ty + 0.55 * sc],
+                                 fill=(224, 142, 69, 220 if snap else 110))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=max(1.8, sc * 0.22))))
+
+    body = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(body)
+
+    # Carved bone quill nib silhouette (flares like a classic calligraphic nib with bone base)
+    nib = [
+        T(0.0, -1.86),
+        T(0.56, -0.34),
+        T(0.32, 0.44),
+        T(0.42, 1.18),
+        T(0.0, 1.54),
+        T(-0.42, 1.18),
+        T(-0.32, 0.44),
+        T(-0.56, -0.34),
+    ]
+    bd.polygon(nib, fill=IN_DARK)
+    bd.line(nib + [nib[0]], fill=IN_DARK, width=max(5, int(sc * 0.26)), joint="curve")
+
+    # Left bright bone bevel, right aged shaded bone
+    bd.polygon([T(0.0, -1.80), T(0.0, 1.46), T(-0.38, 1.14), T(-0.28, 0.42), T(-0.52, -0.32)], fill=IN_BONE_HI if snap else IN_BONE)
+    bd.polygon([T(0.0, -1.80), T(0.52, -0.32), T(0.28, 0.42), T(0.38, 1.14), T(0.0, 1.46)], fill=(158, 144, 124, 255))
+
+    # Dark walnut ink slit + breathing keyhole in the bone nib
+    bd.line([T(0.0, -1.78), T(0.0, -0.18)], fill=IN_WALNUT, width=max(2, int(sc * 0.09)))
+    hx, hy = T(0.0, -0.14)
+    hr = 0.16 * sc
+    bd.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=IN_WALNUT, outline=IN_AMBER, width=max(2, int(sc * 0.06)))
+
+    # Carved walnut collar with bone tally mark & sage phosphor dot
+    bd.line([T(-0.30, 0.48), T(0.30, 0.48)], fill=IN_WALNUT, width=max(3, int(sc * 0.14)))
+    bd.line([T(-0.34, 0.78), T(0.34, 0.78)], fill=IN_AMBER, width=max(2, int(sc * 0.08)))
+
+    # Tiny glowing candle-amber ink drop right at tip
+    bd.polygon([T(0.0, -1.84), T(0.14, -1.32), T(0.0, -1.16), T(-0.14, -1.32)], fill=IN_FLAME if snap else IN_AMBER)
+
+    if snap:
+        # Crisp tiny bone-parchment card-corner snap + wax-seal flash!
+        card = [T(-0.62, -1.58), T(0.62, -1.58), T(0.62, -0.68), T(-0.62, -0.68)]
+        bd.line(card + [card[0]], fill=IN_BONE_HI, width=max(2, int(sc * 0.08)), joint="curve")
+        sx, sy = T(0.0, -1.13)
+        sr = 0.24 * sc
+        bd.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=IN_AMBER, outline=IN_FLAME, width=max(2, int(sc * 0.06)))
+
+    img.alpha_composite(body)
+
+
+def in_normal(size: int, snap: bool = False):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx, cy, scale, ang = 0.45 * S, 0.49 * S, 0.245 * S, -30.0
+    draw_inscryption_quill(img, cx, cy, scale, angle=ang, snap=snap)
+    tx, ty = rot_pt(cx, cy - 1.84 * scale, cx, cy, ang)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
+
+
+def in_link_frame(size: int, idx: int = 0, total: int = 12, snap: bool = False):
+    """Subtle flickering candle-amber & eerie sage-green eye-glint inside a carved card frame."""
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    phase = (idx / total) * math.tau
+    pulse = 0.5 + 0.5 * math.sin(phase)
+    cx, cy = 0.50 * S, 0.52 * S
+    d = ImageDraw.Draw(img)
+
+    # Carved dark-walnut card silhouette with bone parchment border
+    cw, ch = 0.26 * S, 0.36 * S
+    card_box = [cx - cw, cy - ch, cx + cw, cy + ch]
+    d.rounded_rectangle(card_box, radius=max(3, int(0.04 * S)), fill=IN_WALNUT, outline=IN_DARK, width=max(5, int(0.055 * S)))
+    d.rounded_rectangle(card_box, radius=max(3, int(0.04 * S)), fill=IN_WALNUT, outline=IN_FLAME if snap else IN_BONE, width=max(2, int(0.028 * S)))
+
+    # Eerie glowing eye-glint (alternating warm candle-amber & faint sage-green phosphor)
+    eye_col = IN_FLAME if snap else (IN_AMBER if pulse > 0.35 else IN_SAGE_HI)
+    ew = (0.16 + 0.02 * pulse) * S
+    eh = (0.08 + 0.025 * pulse) * S
+    eye_pts = [(cx - ew, cy), (cx, cy - eh), (cx + ew, cy), (cx, cy + eh)]
+    d.polygon(eye_pts, fill=eye_col, outline=IN_BONE)
+    pr = 0.045 * S
+    d.ellipse([cx - pr, cy - pr, cx + pr, cy + pr], fill=IN_DARK)
+    # Tiny pinpoint catchlight
+    gr = max(1, int(0.018 * S))
+    d.ellipse([cx - pr * 0.4 - gr, cy - pr * 0.4 - gr, cx - pr * 0.4 + gr, cy - pr * 0.4 + gr], fill=IN_BONE_HI)
+
+    # Top pointer arrow notch on card so click tip is obvious
+    d.polygon([(cx, cy - ch - 0.10 * S), (cx + 0.09 * S, cy - ch + 0.02 * S), (cx - 0.09 * S, cy - ch + 0.02 * S)],
+              fill=IN_FLAME if snap else IN_AMBER, outline=IN_DARK)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (size // 2, max(1, round((cy - ch - 0.10 * S) / ss)))
+
+
+def in_beam(size: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    cx = 0.5 * S
+    top_y, bot_y = 0.12 * S, 0.88 * S
+    w_out, w_in = max(4, int(0.08 * S)), max(2, int(0.035 * S))
+    d.line([(cx, top_y), (cx, bot_y)], fill=IN_DARK, width=w_out)
+    d.line([(cx - 0.14 * S, top_y), (cx + 0.14 * S, top_y)], fill=IN_DARK, width=w_out)
+    d.line([(cx - 0.14 * S, bot_y), (cx + 0.14 * S, bot_y)], fill=IN_DARK, width=w_out)
+    d.line([(cx, top_y), (cx, bot_y)], fill=IN_AMBER, width=w_in)
+    d.line([(cx - 0.13 * S, top_y), (cx + 0.13 * S, top_y)], fill=IN_BONE_HI, width=w_in)
+    d.line([(cx - 0.13 * S, bot_y), (cx + 0.13 * S, bot_y)], fill=IN_BONE_HI, width=w_in)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (size // 2, size // 2)
+
+
+def in_busy_frame(size: int, idx: int, total: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx = cy = 0.5 * S
+    deg = math.degrees((idx / total) * math.tau)
+    d = ImageDraw.Draw(img)
+    box = [cx - 0.39 * S, cy - 0.39 * S, cx + 0.39 * S, cy + 0.39 * S]
+    d.ellipse(box, outline=IN_DARK, width=max(5, int(0.085 * S)))
+    d.arc(box, start=deg, end=deg + 145, fill=IN_AMBER, width=max(3, int(0.045 * S)))
+    d.arc(box, start=deg + 180, end=deg + 305, fill=IN_SAGE_HI, width=max(3, int(0.040 * S)))
+    # Flickering candle flame drop in center
+    flame = [(cx, cy - 0.18 * S), (cx + 0.11 * S, cy + 0.04 * S), (cx, cy + 0.16 * S), (cx - 0.11 * S, cy + 0.04 * S)]
+    d.polygon(flame, fill=IN_FLAME, outline=IN_DARK)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (size // 2, size // 2)
+
+
+def in_working_frame(size: int, idx: int, total: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx, cy, scale, ang = 0.35 * S, 0.39 * S, 0.20 * S, -30.0
+    draw_inscryption_quill(img, cx, cy, scale, angle=ang)
+    rcx, rcy, rr = 0.74 * S, 0.74 * S, 0.17 * S
+    deg = math.degrees((idx / total) * math.tau)
+    d = ImageDraw.Draw(img)
+    box = [rcx - rr, rcy - rr, rcx + rr, rcy + rr]
+    d.ellipse(box, outline=IN_DARK, width=max(4, int(0.065 * S)))
+    d.arc(box, start=deg, end=deg + 150, fill=IN_AMBER, width=max(2, int(0.036 * S)))
+    d.arc(box, start=deg + 185, end=deg + 310, fill=IN_SAGE_HI, width=max(2, int(0.032 * S)))
+    tx, ty = rot_pt(cx, cy - 1.84 * scale, cx, cy, ang)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
+
+
+def in_help(size: int):
+    ss = 4
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx, cy, scale, ang = 0.35 * S, 0.40 * S, 0.20 * S, -30.0
+    draw_inscryption_quill(img, cx, cy, scale, angle=ang)
+    d = ImageDraw.Draw(img)
+    qx, qy, r = 0.74 * S, 0.70 * S, 0.15 * S
+    d.ellipse([qx - r, qy - r, qx + r, qy + r], fill=IN_WALNUT, outline=IN_AMBER, width=max(2, int(0.03 * S)))
+    d.arc([qx - r * 0.45, qy - r * 0.65, qx + r * 0.45, qy + r * 0.15], start=190, end=70, fill=IN_BONE_HI, width=max(2, int(0.035 * S)))
+    d.line([(qx, qy + r * 0.08), (qx, qy + r * 0.28)], fill=IN_BONE_HI, width=max(2, int(0.035 * S)))
+    dr = max(2, int(0.028 * S))
+    d.ellipse([qx - dr, qy + r * 0.48 - dr, qx + dr, qy + r * 0.48 + dr], fill=IN_AMBER)
+    tx, ty = rot_pt(cx, cy - 1.84 * scale, cx, cy, ang)
+    return img.resize((size, size), Image.Resampling.LANCZOS), (max(0, round(tx / ss)), max(0, round(ty / ss)))
+
+
 def main():
     # World 3: Doom
     save_theme(
@@ -614,6 +1024,58 @@ def main():
             ("link.ani", lambda sz, i, n: tva_link_frame(sz, i, n, branch=False), 7),
             ("busy.ani", tva_busy_frame, 5),
             ("working.ani", tva_working_frame, 5),
+        ],
+    )
+
+    # World 6: One Piece (Gear 5 / Nika Dawn & Cloud)
+    save_theme(
+        "onepiece",
+        static_specs=[
+            ("normal.cur", lambda sz: op_normal(sz, burst=False)),
+            ("normal_click.cur", lambda sz: op_normal(sz, burst=True)),
+            ("link_click.cur", lambda sz: op_link_frame(sz, 0, 12, burst=True)),
+            ("beam.cur", op_beam),
+            ("cross.cur", lambda sz: generic_cross(sz, OP_DARK, OP_CLOUD, OP_GOLD)),
+            ("help.cur", op_help),
+            ("no.cur", lambda sz: generic_no(sz, OP_DARK, OP_VIOLET, OP_CLOUD)),
+            ("ns.cur", lambda sz: generic_resize(sz, 0, OP_DARK, OP_CLOUD, OP_GOLD)),
+            ("ew.cur", lambda sz: generic_resize(sz, 90, OP_DARK, OP_CLOUD, OP_GOLD)),
+            ("nwse.cur", lambda sz: generic_resize(sz, -45, OP_DARK, OP_CLOUD, OP_GOLD)),
+            ("nesw.cur", lambda sz: generic_resize(sz, 45, OP_DARK, OP_CLOUD, OP_GOLD)),
+            ("move.cur", lambda sz: generic_move(sz, OP_DARK, OP_CLOUD, OP_GOLD, OP_VIOLET)),
+            ("up.cur", lambda sz: op_link_frame(sz, 0, 12, burst=False)),
+            ("pen.cur", lambda sz: generic_pen(sz, OP_DARK, OP_CLOUD, OP_GOLD, OP_CLOUD)),
+        ],
+        ani_specs=[
+            ("link.ani", lambda sz, i, n: op_link_frame(sz, i, n, burst=False), 6),
+            ("busy.ani", op_busy_frame, 5),
+            ("working.ani", op_working_frame, 5),
+        ],
+    )
+
+    # World 7: Inscryption (Cabin Noir / Wood & Bone)
+    save_theme(
+        "inscryption",
+        static_specs=[
+            ("normal.cur", lambda sz: in_normal(sz, snap=False)),
+            ("normal_click.cur", lambda sz: in_normal(sz, snap=True)),
+            ("link_click.cur", lambda sz: in_link_frame(sz, 0, 12, snap=True)),
+            ("beam.cur", in_beam),
+            ("cross.cur", lambda sz: generic_cross(sz, IN_DARK, IN_BONE_HI, IN_AMBER)),
+            ("help.cur", in_help),
+            ("no.cur", lambda sz: generic_no(sz, IN_DARK, IN_AMBER, IN_BONE_HI)),
+            ("ns.cur", lambda sz: generic_resize(sz, 0, IN_DARK, IN_BONE_HI, IN_AMBER)),
+            ("ew.cur", lambda sz: generic_resize(sz, 90, IN_DARK, IN_BONE_HI, IN_AMBER)),
+            ("nwse.cur", lambda sz: generic_resize(sz, -45, IN_DARK, IN_BONE_HI, IN_AMBER)),
+            ("nesw.cur", lambda sz: generic_resize(sz, 45, IN_DARK, IN_BONE_HI, IN_AMBER)),
+            ("move.cur", lambda sz: generic_move(sz, IN_DARK, IN_BONE_HI, IN_AMBER, IN_SAGE_HI)),
+            ("up.cur", lambda sz: in_link_frame(sz, 0, 12, snap=False)),
+            ("pen.cur", lambda sz: generic_pen(sz, IN_DARK, IN_BONE_HI, IN_AMBER, IN_BONE_HI)),
+        ],
+        ani_specs=[
+            ("link.ani", lambda sz, i, n: in_link_frame(sz, i, n, snap=False), 7),
+            ("busy.ani", in_busy_frame, 5),
+            ("working.ani", in_working_frame, 5),
         ],
     )
 

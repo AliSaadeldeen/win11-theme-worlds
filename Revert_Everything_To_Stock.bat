@@ -6,7 +6,7 @@ echo ============================================================
 python "engine\cursor_vfx.pyw" --stop
 python "engine\cursor_manager.py" restore
 python "engine\world_extras.py" revert
-for %%D in (WinterTheme DoomTheme DaredevilTheme TVATheme) do (
+for %%D in (WinterTheme DoomTheme DaredevilTheme TVATheme OnePieceTheme InscryptionTheme) do (
     if exist "%~dp0%%D\desktop.ini" (
         attrib -h -s "%~dp0%%D\desktop.ini"
         del /f /q "%~dp0%%D\desktop.ini"

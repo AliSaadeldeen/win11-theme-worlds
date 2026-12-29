@@ -297,12 +297,103 @@ def generate_tva_sounds(out_dir: Path):
     print(f"Synthesized 6 TVA sounds -> {out_dir}")
 
 
+def generate_onepiece_sounds(out_dir: Path):
+    # 1. Notify: Soft muted Drums of Liberation warm low-mid tom double-pulse
+    n = int(SR * 0.72)
+    L, R = [0.0] * n, [0.0] * n
+    d1 = synth_tone(0.28, [(128.0, 0.78, 10.5), (192.0, 0.36, 13.0), (85.0, 0.50, 9.0)], attack=0.005)
+    d2 = synth_tone(0.38, [(148.0, 0.72, 8.2), (222.0, 0.34, 10.5), (98.0, 0.45, 7.5)], attack=0.005)
+    mix_at(L, R, d1[0], d1[1], 0.0)
+    mix_at(L, R, d2[0], d2[1], 0.16)
+    write_wav(out_dir / "notify.wav", L, R)
+
+    # 2. USB Connect / Disconnect: Bright ascending/descending nautical wind-chime rush
+    n = int(SR * 0.75)
+    c1 = synth_tone(0.34, [(523.3, 0.50, 6.2), (1046.5, 0.22, 8.5)], attack=0.004)
+    c2 = synth_tone(0.36, [(659.3, 0.50, 5.8), (1318.5, 0.20, 8.2)], attack=0.004)
+    c3 = synth_tone(0.46, [(784.0, 0.55, 4.8), (1568.0, 0.22, 7.2)], attack=0.004)
+    L, R = [0.0] * n, [0.0] * n
+    mix_at(L, R, c1[0], c1[1], 0.0)
+    mix_at(L, R, c2[0], c2[1], 0.08)
+    mix_at(L, R, c3[0], c3[1], 0.16)
+    write_wav(out_dir / "device_connect.wav", L, R)
+
+    L, R = [0.0] * n, [0.0] * n
+    mix_at(L, R, c3[0], c3[1], 0.0)
+    mix_at(L, R, c2[0], c2[1], 0.08)
+    mix_at(L, R, c1[0], c1[1], 0.16)
+    write_wav(out_dir / "device_disconnect.wav", L, R)
+
+    # 3. Warning: Dull wooden ship-hull knock
+    n = int(SR * 0.45)
+    L, R = [0.0] * n, [0.0] * n
+    k1 = synth_tone(0.18, [(165.0, 0.75, 18.0), (247.5, 0.35, 22.0), (110.0, 0.45, 16.0)], attack=0.002)
+    k2 = synth_tone(0.22, [(155.0, 0.70, 15.0), (232.0, 0.30, 19.0)], attack=0.002)
+    mix_at(L, R, k1[0], k1[1], 0.0)
+    mix_at(L, R, k2[0], k2[1], 0.12)
+    write_wav(out_dir / "exclamation.wav", L, R)
+
+    # 4. Error: Muffled brass ship's bell tone
+    L, R = synth_tone(0.75, [(330.0, 0.62, 4.4), (495.0, 0.34, 5.8), (825.0, 0.16, 8.5), (165.0, 0.30, 4.0)], attack=0.006)
+    write_wav(out_dir / "error.wav", L, R)
+
+    # 5. Recycle Bin Empty: Soft distant ocean wave hush fading to silence
+    L, R = synth_filtered_whoosh(0.72, center_hz=240.0, q_smooth=0.92)
+    write_wav(out_dir / "recycle_empty.wav", L, R)
+    print(f"Synthesized 6 One Piece sounds -> {out_dir}")
+
+
+def generate_inscryption_sounds(out_dir: Path):
+    # 1. Notify: Crisp tactile parchment-card flick + soft wooden table tap
+    n = int(SR * 0.48)
+    L, R = [0.0] * n, [0.0] * n
+    flick = synth_filtered_whoosh(0.09, center_hz=920.0, q_smooth=0.72)
+    tap = synth_tone(0.22, [(185.0, 0.72, 19.0), (277.5, 0.32, 22.0), (118.0, 0.42, 16.0)], attack=0.002)
+    mix_at(L, R, flick[0], flick[1], 0.0)
+    mix_at(L, R, tap[0], tap[1], 0.055)
+    write_wav(out_dir / "notify.wav", L, R)
+
+    # 2. USB Connect / Disconnect: Mechanical brass scale-weight / wooden card-snap clicks
+    n = int(SR * 0.56)
+    w1 = synth_tone(0.18, [(261.6, 0.62, 16.0), (523.3, 0.28, 20.0)], attack=0.002)
+    w2 = synth_tone(0.26, [(349.2, 0.66, 12.5), (698.5, 0.26, 16.0)], attack=0.002)
+    L, R = [0.0] * n, [0.0] * n
+    mix_at(L, R, w1[0], w1[1], 0.0)
+    mix_at(L, R, w2[0], w2[1], 0.11)
+    write_wav(out_dir / "device_connect.wav", L, R)
+
+    L, R = [0.0] * n, [0.0] * n
+    mix_at(L, R, w2[0], w2[1], 0.0)
+    mix_at(L, R, w1[0], w1[1], 0.11)
+    write_wav(out_dir / "device_disconnect.wav", L, R)
+
+    # 3. Warning: Low muted cello-like dark wood drone
+    L, R = synth_tone(0.82, [(110.0, 0.72, 3.2), (165.0, 0.40, 4.2), (220.0, 0.24, 5.2), (73.4, 0.45, 2.8)], attack=0.04)
+    write_wav(out_dir / "exclamation.wav", L, R)
+
+    # 4. Error: Dull iron cabin latch knock
+    n = int(SR * 0.48)
+    L, R = [0.0] * n, [0.0] * n
+    k1 = synth_tone(0.16, [(120.0, 0.80, 18.0), (180.0, 0.36, 22.0)], attack=0.002)
+    k2 = synth_tone(0.24, [(98.0, 0.82, 13.5), (147.0, 0.34, 17.0)], attack=0.002)
+    mix_at(L, R, k1[0], k1[1], 0.0)
+    mix_at(L, R, k2[0], k2[1], 0.13)
+    write_wav(out_dir / "error.wav", L, R)
+
+    # 5. Recycle Bin Empty: Soft match-strike hiss fading into quiet ash hush
+    L, R = synth_filtered_whoosh(0.58, center_hz=780.0, q_smooth=0.78)
+    write_wav(out_dir / "recycle_empty.wav", L, R)
+    print(f"Synthesized 6 Inscryption sounds -> {out_dir}")
+
+
 def main():
     generate_berserk_sounds(ROOT_DIR / "BerserkTheme" / "sounds")
     generate_winter_sounds(ROOT_DIR / "WinterTheme" / "sounds")
     generate_doom_sounds(ROOT_DIR / "DoomTheme" / "sounds")
     generate_daredevil_sounds(ROOT_DIR / "DaredevilTheme" / "sounds")
     generate_tva_sounds(ROOT_DIR / "TVATheme" / "sounds")
+    generate_onepiece_sounds(ROOT_DIR / "OnePieceTheme" / "sounds")
+    generate_inscryption_sounds(ROOT_DIR / "InscryptionTheme" / "sounds")
 
 
 if __name__ == "__main__":

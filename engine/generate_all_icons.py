@@ -83,6 +83,30 @@ PALETTES = {
         "accent_bright": (244, 201, 93, 255),
         "glow_rgb": (244, 201, 93),
     },
+    "onepiece": {
+        "dir": ROOT_DIR / "OnePieceTheme" / "icons",
+        "folder_name": "folder_onepiece.ico",
+        "bg": (26, 27, 46, 255),
+        "mid": (38, 40, 68, 255),
+        "hi": (56, 58, 96, 255),
+        "rim": (244, 241, 234, 255),
+        "rim_dim": (168, 166, 186, 255),
+        "accent": (245, 183, 0, 255),
+        "accent_bright": (255, 222, 102, 255),
+        "glow_rgb": (245, 183, 0),
+    },
+    "inscryption": {
+        "dir": ROOT_DIR / "InscryptionTheme" / "icons",
+        "folder_name": "folder_inscryption.ico",
+        "bg": (24, 18, 14, 255),
+        "mid": (38, 29, 22, 255),
+        "hi": (58, 46, 36, 255),
+        "rim": (216, 204, 184, 255),
+        "rim_dim": (132, 128, 114, 255),
+        "accent": (224, 142, 69, 255),
+        "accent_bright": (255, 196, 120, 255),
+        "glow_rgb": (224, 142, 69),
+    },
 }
 
 
@@ -181,6 +205,38 @@ def draw_emblem(img: Image.Image, theme: str, cx: float, cy: float, s: float, gl
         d.line(bot_t + [bot_t[0]], fill=p["accent"], width=max(3, int(s * 0.14)), joint="curve")
         d.line([(cx - 1.20 * s, cy), (cx + 1.20 * s, cy)], fill=p["rim"], width=max(3, int(s * 0.12)))
         d.line([(cx + 0.45 * s, cy), (cx + 1.05 * s, cy - 0.48 * s)], fill=p["accent_bright"], width=max(2, int(s * 0.10)))
+    elif theme == "onepiece":
+        # Radiant Nika Dawn Sun + Cloud-Curl Log Pose ring
+        glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse([cx - s, cy - s, cx + s, cy + s], fill=(*p["glow_rgb"], glow_alpha))
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=max(2.0, s * 0.24))))
+        d = ImageDraw.Draw(img)
+        # 8 golden sun-dawn rays
+        for k in range(8):
+            a = math.radians(k * 45)
+            d.line([(cx + math.cos(a) * s * 0.65, cy + math.sin(a) * s * 0.65),
+                    (cx + math.cos(a) * s * 1.18, cy + math.sin(a) * s * 1.18)],
+                   fill=p["accent_bright"], width=max(2, int(s * 0.13)))
+        r_sun = s * 0.56
+        d.ellipse([cx - r_sun, cy - r_sun, cx + r_sun, cy + r_sun], fill=p["accent"], outline=p["rim"], width=max(2, int(s * 0.10)))
+        r_in = s * 0.24
+        d.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=(155, 93, 229, 255), outline=p["rim"], width=max(1, int(s * 0.06)))
+    elif theme == "inscryption":
+        # Carved Bone Playing Card + Glowing Candle Flame / Eye sigil
+        glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse([cx - s * 0.85, cy - s * 0.85, cx + s * 0.85, cy + s * 0.85], fill=(*p["glow_rgb"], glow_alpha))
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=max(2.0, s * 0.22))))
+        d = ImageDraw.Draw(img)
+        cw, ch = s * 0.72, s * 1.05
+        d.rounded_rectangle([cx - cw, cy - ch, cx + cw, cy + ch], radius=max(3, int(s * 0.12)), fill=p["bg"], outline=p["rim"], width=max(3, int(s * 0.11)))
+        # Glowing candle-amber eye / flame sigil inside card
+        eye = [(cx - s * 0.48, cy), (cx, cy - s * 0.34), (cx + s * 0.48, cy), (cx, cy + s * 0.34)]
+        d.polygon(eye, fill=p["accent_bright"], outline=p["rim"])
+        pr = s * 0.16
+        d.ellipse([cx - pr, cy - pr, cx + pr, cy + pr], fill=p["bg"])
+        # Eerie sage dot beneath
+        sr = s * 0.11
+        d.ellipse([cx - sr, cy + s * 0.64 - sr, cx + sr, cy + s * 0.64 + sr], fill=(146, 186, 150, 255))
 
 
 def render_recycle(theme: str, full: bool) -> Image.Image:
@@ -359,6 +415,8 @@ def main():
     build_theme_icons("doom")
     build_theme_icons("daredevil")
     build_theme_icons("tva")
+    build_theme_icons("onepiece")
+    build_theme_icons("inscryption")
 
 
 if __name__ == "__main__":
