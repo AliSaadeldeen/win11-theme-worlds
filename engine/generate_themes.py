@@ -652,7 +652,7 @@ def w_help(size: int):
 
 
 def save_theme(theme_name: str, static_specs, ani_specs):
-    out_dir = THEMES_DIR / theme_name
+    out_dir = ROOT_DIR / "worlds" / theme_name / "cursors"
     out_dir.mkdir(parents=True, exist_ok=True)
     sizes = [32, 48]
     previews = []

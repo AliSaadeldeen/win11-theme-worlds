@@ -1,0 +1,177 @@
+<#
+.SYNOPSIS
+  Unified zero-bloat, 100% native Windows 11 World Theme Applier (supports all 7 worlds).
+  Usage: powershell -NoProfile -ExecutionPolicy Bypass -File engine\apply_world.ps1 -World berserk
+#>
+
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet('berserk','winter','doom','daredevil','tva','onepiece','inscryption')]
+    [string]$World
+)
+
+$ErrorActionPreference = 'Stop'
+$EngineDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RootDir   = Split-Path -Parent $EngineDir
+$WorldDir  = Join-Path $RootDir "worlds\$World"
+$WallPath  = Join-Path $WorldDir "assets\${World}_wallpaper.png"
+$LockPath  = Join-Path $WorldDir "assets\${World}_lockscreen.png"
+$IconsDir  = Join-Path $WorldDir 'icons'
+
+$WorldSpecs = @{
+    berserk = @{
+        Label = 'Berserk World'
+        AccentRgb = @(0xA3, 0x16, 0x21)
+        StartRgb  = @(0x5E, 0x0D, 0x15)
+        BgColor   = '11 12 16'; Hilight = '163 22 33'; HotTrack = '196 43 56'
+        Palette   = @(240,138,146,0, 220,80,92,0, 196,43,56,0, 163,22,33,0, 125,16,25,0, 89,11,18,0, 54,7,11,0, 163,22,33,0)
+    }
+    winter = @{
+        Label = 'Winter World'
+        AccentRgb = @(0x38, 0x98, 0xD6)
+        StartRgb  = @(0x13, 0x3A, 0x5E)
+        BgColor   = '8 17 29'; Hilight = '56 152 214'; HotTrack = '110 203 255'
+        Palette   = @(210,240,255,0, 158,220,255,0, 110,203,255,0, 56,152,214,0, 36,108,162,0, 22,70,112,0, 12,38,64,0, 56,152,214,0)
+    }
+    doom = @{
+        Label = 'Doom World'
+        AccentRgb = @(0x1F, 0x8A, 0x4C)
+        StartRgb  = @(0x0E, 0x3D, 0x22)
+        BgColor   = '16 20 18'; Hilight = '31 138 76'; HotTrack = '46 204 113'
+        Palette   = @(166,240,198,0, 102,224,152,0, 46,204,113,0, 31,138,76,0, 22,102,56,0, 14,68,38,0, 9,42,24,0, 31,138,76,0)
+    }
+    daredevil = @{
+        Label = 'Daredevil World'
+        AccentRgb = @(0xC8, 0x1D, 0x25)
+        StartRgb  = @(0x4A, 0x0B, 0x0E)
+        BgColor   = '11 11 14'; Hilight = '200 29 37'; HotTrack = '255 90 95'
+        Palette   = @(255,148,152,0, 255,90,95,0, 228,46,54,0, 200,29,37,0, 146,20,26,0, 96,14,18,0, 43,17,18,0, 200,29,37,0)
+    }
+    tva = @{
+        Label = 'TVA World'
+        AccentRgb = @(0xD4, 0x8B, 0x28)
+        StartRgb  = @(0x54, 0x35, 0x10)
+        BgColor   = '20 17 14'; Hilight = '212 139 40'; HotTrack = '244 201 93'
+        Palette   = @(252,224,152,0, 244,201,93,0, 230,168,62,0, 212,139,40,0, 158,100,26,0, 102,64,18,0, 54,34,12,0, 212,139,40,0)
+    }
+    onepiece = @{
+        Label = 'One Piece World'
+        AccentRgb = @(0xF5, 0xB7, 0x00)
+        StartRgb  = @(0x2A, 0x24, 0x4A)
+        BgColor   = '26 27 46'; Hilight = '245 183 0'; HotTrack = '155 93 229'
+        Palette   = @(255,236,158,0, 255,212,82,0, 245,183,0,0, 214,156,0,0, 164,114,10,0, 108,72,16,0, 42,34,72,0, 245,183,0,0)
+    }
+    inscryption = @{
+        Label = 'Inscryption World'
+        AccentRgb = @(0xE0, 0x8E, 0x45)
+        StartRgb  = @(0x3D, 0x26, 0x14)
+        BgColor   = '24 18 14'; Hilight = '224 142 69'; HotTrack = '92 112 94'
+        Palette   = @(248,212,168,0, 240,178,114,0, 224,142,69,0, 182,108,46,0, 132,76,32,0, 84,48,20,0, 42,28,18,0, 224,142,69,0)
+    }
+}
+
+$spec = $WorldSpecs[$World]
+& (Join-Path $EngineDir 'ensure_windows_backup.ps1')
+
+$RegDesktop     = 'HKCU:\Control Panel\Desktop'
+$RegColors      = 'HKCU:\Control Panel\Desktop\Colors'
+$RegPersonalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+$RegDwm         = 'HKCU:\Software\Microsoft\Windows\DWM'
+$RegAccent      = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent'
+$RegCdm         = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+$RegRecycle     = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon'
+$RegThisPc      = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\DefaultIcon'
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+public static class NativeWorldRefresh {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+    [DllImport("shell32.dll")]
+    public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+    public static void SetWallpaper(string path) { SystemParametersInfo(0x0014, 0, path, 0x03); }
+    public static void RefreshAll() {
+        UIntPtr res;
+        IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
+        SendMessageTimeout(HWND_BROADCAST, 0x001A, UIntPtr.Zero, "ImmersiveColorSet", 0x0002, 2000, out res);
+        SendMessageTimeout(HWND_BROADCAST, 0x001A, UIntPtr.Zero, "WindowsThemeElement", 0x0002, 2000, out res);
+        SendMessageTimeout(HWND_BROADCAST, 0x031A, UIntPtr.Zero, null, 0x0002, 2000, out res);
+        SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+    }
+}
+"@
+
+function Set-LockScreenImageNative([string]$ImagePath) {
+    if (-not (Test-Path $ImagePath)) { return }
+    try {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+        $null = [Windows.System.UserProfile.LockScreen, Windows.System.UserProfile, ContentType = WindowsRuntime]
+        $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+        $asTaskAction  = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+        $storageFile = $asTaskGeneric.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($ImagePath))).GetAwaiter().GetResult()
+        $null = $asTaskAction.Invoke($null, @([Windows.System.UserProfile.LockScreen]::SetImageFileAsync($storageFile))).GetAwaiter().GetResult()
+    } catch { Write-Warning "WinRT LockScreen note: $($_.Exception.Message)" }
+}
+
+Write-Host "Applying $($spec.Label) native Windows 11 theme..." -ForegroundColor Cyan
+
+# Dark mode + sleek smoky dark-glass Taskbar & clean dark Title Bars
+Set-ItemProperty -Path $RegPersonalize -Name 'AppsUseLightTheme'    -Value 0 -Type DWord
+Set-ItemProperty -Path $RegPersonalize -Name 'SystemUsesLightTheme' -Value 0 -Type DWord
+Set-ItemProperty -Path $RegPersonalize -Name 'ColorPrevalence'      -Value 0 -Type DWord
+Set-ItemProperty -Path $RegPersonalize -Name 'EnableTransparency'   -Value 1 -Type DWord
+
+$a = $spec.AccentRgb
+$s = $spec.StartRgb
+$accentAbgr = [BitConverter]::ToInt32([byte[]]($a[0], $a[1], $a[2], 0xFF), 0)
+$startAbgr  = [BitConverter]::ToInt32([byte[]]($s[0], $s[1], $s[2], 0xFF), 0)
+$colorArgb  = [BitConverter]::ToInt32([byte[]]($a[2], $a[1], $a[0], 0xC4), 0)
+[byte[]]$palBytes = $spec.Palette | ForEach-Object { [byte]$_ }
+
+Set-ItemProperty -Path $RegDwm -Name 'AccentColor'              -Value $accentAbgr -Type DWord
+Set-ItemProperty -Path $RegDwm -Name 'ColorizationColor'        -Value $colorArgb  -Type DWord
+Set-ItemProperty -Path $RegDwm -Name 'ColorizationAfterglow'    -Value $colorArgb  -Type DWord
+Set-ItemProperty -Path $RegDwm -Name 'ColorPrevalence'          -Value 0           -Type DWord
+Set-ItemProperty -Path $RegDwm -Name 'EnableWindowColorization' -Value 0           -Type DWord
+
+New-Item -Path $RegAccent -Force | Out-Null
+Set-ItemProperty -Path $RegAccent -Name 'AccentColorMenu' -Value $accentAbgr -Type DWord
+Set-ItemProperty -Path $RegAccent -Name 'StartColorMenu'  -Value $startAbgr  -Type DWord
+Set-ItemProperty -Path $RegAccent -Name 'AccentPalette'   -Value $palBytes   -Type Binary
+
+Set-ItemProperty -Path $RegColors -Name 'Background'       -Value $spec.BgColor
+Set-ItemProperty -Path $RegColors -Name 'Hilight'          -Value $spec.Hilight
+Set-ItemProperty -Path $RegColors -Name 'HotTrackingColor' -Value $spec.HotTrack
+
+Set-ItemProperty -Path $RegDesktop -Name 'WallpaperStyle' -Value '10'
+Set-ItemProperty -Path $RegDesktop -Name 'TileWallpaper'  -Value '0'
+[NativeWorldRefresh]::SetWallpaper($WallPath)
+
+if (Test-Path $RegCdm) { Set-ItemProperty -Path $RegCdm -Name 'RotatingLockScreenEnabled' -Value 0 -Type DWord -ErrorAction SilentlyContinue }
+Set-LockScreenImageNative $LockPath
+
+New-Item -Path $RegRecycle -Force | Out-Null
+Set-ItemProperty -Path $RegRecycle -Name '(default)' -Value "$IconsDir\recycle_full.ico,0"
+Set-ItemProperty -Path $RegRecycle -Name 'empty'     -Value "$IconsDir\recycle_empty.ico,0"
+Set-ItemProperty -Path $RegRecycle -Name 'full'      -Value "$IconsDir\recycle_full.ico,0"
+New-Item -Path $RegThisPc -Force | Out-Null
+Set-ItemProperty -Path $RegThisPc -Name '(default)'  -Value "$IconsDir\this_pc.ico,0"
+
+$folderIco = "$IconsDir\folder_${World}.ico"
+if (Test-Path $folderIco) {
+    $desktopIni = Join-Path $WorldDir 'desktop.ini'
+    if (Test-Path $desktopIni) { attrib -h -s $desktopIni }
+    "[.ShellClassInfo]`r`nIconResource=$folderIco,0" | Set-Content -Path $desktopIni -Encoding ASCII
+    attrib +h +s $desktopIni; attrib +r $WorldDir
+}
+
+[NativeWorldRefresh]::RefreshAll()
+Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 700
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+Write-Host "$($spec.Label) native Windows 11 theme applied cleanly!" -ForegroundColor Green

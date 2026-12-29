@@ -1,17 +1,16 @@
 <#
 .SYNOPSIS
   Ensures the current machine's original stock Windows 11 appearance is backed up ONCE
-  to BerserkTheme\backup_state.json before ANY world theme modifies the system.
+  to engine\backups\backup_state.json before ANY world modifies the system.
   Never overwrites an existing backup.
 #>
 
 $EngineDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
-$RootDir    = Split-Path -Parent $EngineDir
-$BackupFile = Join-Path $RootDir 'BerserkTheme\backup_state.json'
+$BackupDir  = Join-Path $EngineDir 'backups'
+$BackupFile = Join-Path $BackupDir 'backup_state.json'
 
-if (Test-Path $BackupFile) {
-    return
-}
+if (Test-Path $BackupFile) { return }
+New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
 
 $RegDesktop     = 'HKCU:\Control Panel\Desktop'
 $RegColors      = 'HKCU:\Control Panel\Desktop\Colors'
@@ -40,7 +39,7 @@ function Get-CurrentLockScreenPath {
     return $null
 }
 
-Write-Host "First run detected - backing up your stock Windows 11 appearance to backup_state.json..." -ForegroundColor Cyan
+Write-Host "First run detected - backing up your stock Windows 11 appearance..." -ForegroundColor Cyan
 
 $colorsMap = @{}
 if (Test-Path $RegColors) {

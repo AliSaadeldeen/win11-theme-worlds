@@ -322,14 +322,14 @@ def render_inscryption_lockscreen() -> Image.Image:
 
 def main():
     op_w = render_onepiece_wallpaper()
-    op_w.save(ROOT / "OnePieceTheme/assets/onepiece_wallpaper.png", "PNG", optimize=True)
-    op_w.save(ROOT / "OnePieceTheme/browser_theme/images/ntp_background.png", "PNG")
-    render_onepiece_lockscreen().save(ROOT / "OnePieceTheme/assets/onepiece_lockscreen.png", "PNG", optimize=True)
+    op_w.save(ROOT / "worlds/onepiece/assets/onepiece_wallpaper.png", "PNG", optimize=True)
+    op_w.save(ROOT / "worlds/onepiece/browser_theme/images/ntp_background.png", "PNG")
+    render_onepiece_lockscreen().save(ROOT / "worlds/onepiece/assets/onepiece_lockscreen.png", "PNG", optimize=True)
 
     in_w = render_inscryption_wallpaper()
-    in_w.save(ROOT / "InscryptionTheme/assets/inscryption_wallpaper.png", "PNG", optimize=True)
-    in_w.save(ROOT / "InscryptionTheme/browser_theme/images/ntp_background.png", "PNG")
-    render_inscryption_lockscreen().save(ROOT / "InscryptionTheme/assets/inscryption_lockscreen.png", "PNG", optimize=True)
+    in_w.save(ROOT / "worlds/inscryption/assets/inscryption_wallpaper.png", "PNG", optimize=True)
+    in_w.save(ROOT / "worlds/inscryption/browser_theme/images/ntp_background.png", "PNG")
+    render_inscryption_lockscreen().save(ROOT / "worlds/inscryption/assets/inscryption_lockscreen.png", "PNG", optimize=True)
     print("Generated One Piece & Inscryption 1920x1080 PNG wallpapers & browser NTP copies!")
 
 

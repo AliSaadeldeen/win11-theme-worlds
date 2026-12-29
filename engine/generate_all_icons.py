@@ -24,7 +24,7 @@ ICO_SIZES = [(16, 16), (32, 32), (48, 48), (256, 256)]
 
 PALETTES = {
     "berserk": {
-        "dir": ROOT_DIR / "BerserkTheme" / "icons",
+        "dir": ROOT_DIR / "worlds" / "berserk" / "icons",
         "folder_name": "folder_berserk.ico",
         "bg": (14, 15, 20, 255),
         "mid": (28, 30, 38, 255),
@@ -36,7 +36,7 @@ PALETTES = {
         "glow_rgb": (195, 22, 36),
     },
     "winter": {
-        "dir": ROOT_DIR / "WinterTheme" / "icons",
+        "dir": ROOT_DIR / "worlds" / "winter" / "icons",
         "folder_name": "folder_winter.ico",
         "bg": (12, 22, 36, 255),
         "mid": (22, 40, 64, 255),
@@ -48,7 +48,7 @@ PALETTES = {
         "glow_rgb": (110, 205, 255),
     },
     "doom": {
-        "dir": ROOT_DIR / "DoomTheme" / "icons",
+        "dir": ROOT_DIR / "worlds" / "doom" / "icons",
         "folder_name": "folder_doom.ico",
         "bg": (16, 20, 18, 255),
         "mid": (28, 34, 31, 255),
@@ -60,7 +60,7 @@ PALETTES = {
         "glow_rgb": (46, 204, 113),
     },
     "daredevil": {
-        "dir": ROOT_DIR / "DaredevilTheme" / "icons",
+        "dir": ROOT_DIR / "worlds" / "daredevil" / "icons",
         "folder_name": "folder_daredevil.ico",
         "bg": (11, 11, 14, 255),
         "mid": (24, 14, 16, 255),
@@ -72,7 +72,7 @@ PALETTES = {
         "glow_rgb": (255, 90, 95),
     },
     "tva": {
-        "dir": ROOT_DIR / "TVATheme" / "icons",
+        "dir": ROOT_DIR / "worlds" / "tva" / "icons",
         "folder_name": "folder_tva.ico",
         "bg": (20, 17, 14, 255),
         "mid": (33, 28, 22, 255),
@@ -84,7 +84,7 @@ PALETTES = {
         "glow_rgb": (244, 201, 93),
     },
     "onepiece": {
-        "dir": ROOT_DIR / "OnePieceTheme" / "icons",
+        "dir": ROOT_DIR / "worlds" / "onepiece" / "icons",
         "folder_name": "folder_onepiece.ico",
         "bg": (26, 27, 46, 255),
         "mid": (38, 40, 68, 255),
@@ -96,7 +96,7 @@ PALETTES = {
         "glow_rgb": (245, 183, 0),
     },
     "inscryption": {
-        "dir": ROOT_DIR / "InscryptionTheme" / "icons",
+        "dir": ROOT_DIR / "worlds" / "inscryption" / "icons",
         "folder_name": "folder_inscryption.ico",
         "bg": (24, 18, 14, 255),
         "mid": (38, 29, 22, 255),

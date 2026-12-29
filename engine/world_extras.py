@@ -27,8 +27,13 @@ from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = ENGINE_DIR.parent
+WORLDS_DIR = ROOT_DIR / "worlds"
 BACKUPS_DIR = ENGINE_DIR / "backups"
-EXTRAS_BACKUP_FILE = ENGINE_DIR / "backup_extras.json"
+EXTRAS_BACKUP_FILE = BACKUPS_DIR / "backup_extras.json"
+ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
+PS_PROFILE_PATH = Path.home() / "Documents" / "WindowsPowerShell" / "Microsoft.PowerShell_profile.ps1"
+PS_FENCE_START = "# >>> WIN11-THEME-WORLDS PROMPT >>>"
+PS_FENCE_END = "# <<< WIN11-THEME-WORLDS PROMPT <<<"
 
 SOUND_EVENTS = [
     ("AppEvents\\Schemes\\Apps\\.Default\\Notification.Default", "notify.wav"),
@@ -55,13 +60,13 @@ VSCODE_SETTINGS = Path(os.environ.get("APPDATA", "")) / "Code" / "User" / "setti
 CURSOR_SETTINGS = Path(os.environ.get("APPDATA", "")) / "Cursor" / "User" / "settings.json"
 
 THEME_META = {
-    "berserk":   {"folder": "BerserkTheme",   "sound_key": "Berserk",   "sound_label": "Berserk Eclipse",     "main_ico": "folder_berserk.ico"},
-    "winter":    {"folder": "WinterTheme",    "sound_key": "Winter",    "sound_label": "Winter Frost",        "main_ico": "folder_winter.ico"},
-    "doom":      {"folder": "DoomTheme",      "sound_key": "Doom",      "sound_label": "Doom Latveria",       "main_ico": "folder_doom.ico"},
-    "daredevil": {"folder": "DaredevilTheme", "sound_key": "Daredevil", "sound_label": "Daredevil Radar",     "main_ico": "folder_daredevil.ico"},
-    "tva":       {"folder": "TVATheme",       "sound_key": "TVA",       "sound_label": "TVA Sacred Timeline", "main_ico": "folder_tva.ico"},
-    "onepiece":  {"folder": "OnePieceTheme",  "sound_key": "OnePiece",  "sound_label": "One Piece Nika Dawn", "main_ico": "folder_onepiece.ico"},
-    "inscryption": {"folder": "InscryptionTheme", "sound_key": "Inscryption", "sound_label": "Inscryption Cabin Noir", "main_ico": "folder_inscryption.ico"},
+    "berserk":     {"sound_key": "Berserk",     "sound_label": "Berserk Eclipse",        "main_ico": "folder_berserk.ico"},
+    "winter":      {"sound_key": "Winter",      "sound_label": "Winter Frost",           "main_ico": "folder_winter.ico"},
+    "doom":        {"sound_key": "Doom",        "sound_label": "Doom Latveria",          "main_ico": "folder_doom.ico"},
+    "daredevil":   {"sound_key": "Daredevil",   "sound_label": "Daredevil Radar",        "main_ico": "folder_daredevil.ico"},
+    "tva":         {"sound_key": "TVA",         "sound_label": "TVA Sacred Timeline",    "main_ico": "folder_tva.ico"},
+    "onepiece":    {"sound_key": "OnePiece",    "sound_label": "One Piece Nika Dawn",    "main_ico": "folder_onepiece.ico"},
+    "inscryption": {"sound_key": "Inscryption", "sound_label": "Inscryption Cabin Noir", "main_ico": "folder_inscryption.ico"},
 }
 
 WT_SCHEMES = {
@@ -514,7 +519,7 @@ def backup_extras_once():
 
 def apply_sounds(theme: str):
     meta = THEME_META[theme]
-    sounds_dir = ROOT_DIR / meta["folder"] / "sounds"
+    sounds_dir = WORLDS_DIR / theme / "sounds"
     scheme_key = meta["sound_key"]
     scheme_label = meta["sound_label"]
 
@@ -538,7 +543,7 @@ def revert_sounds(backup: dict):
 
 def apply_extra_icons_and_folders(theme: str):
     meta = THEME_META[theme]
-    icons_dir = ROOT_DIR / meta["folder"] / "icons"
+    icons_dir = WORLDS_DIR / theme / "icons"
     main_ico = meta["main_ico"]
 
     for _, (clsid_path, ico_name) in EXTRA_CLSIDS.items():
@@ -659,15 +664,80 @@ def notify_shell():
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
 
 
+def install_dynamic_ps_prompt():
+    """Install a lightweight, dynamic PowerShell prompt that reflects the active world (0 MB RAM)."""
+    PS_PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ps_bak = BACKUPS_DIR / "ps_profile.ps1.bak"
+    if not ps_bak.exists():
+        BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+        if PS_PROFILE_PATH.exists():
+            shutil.copy2(PS_PROFILE_PATH, ps_bak)
+        else:
+            ps_bak.write_text("", encoding="utf-8")
+
+    existing = PS_PROFILE_PATH.read_text(encoding="utf-8", errors="ignore") if PS_PROFILE_PATH.exists() else ""
+    # Strip any previous fenced block cleanly
+    pattern = re.compile(re.escape(PS_FENCE_START) + r".*?" + re.escape(PS_FENCE_END) + r"\r?\n?", re.DOTALL)
+    cleaned = re.sub(pattern, "", existing).rstrip()
+
+    active_file_ps = str(ACTIVE_THEME_FILE).replace("'", "''")
+    block = f"""{PS_FENCE_START}
+function global:prompt {{
+    $t = 'berserk'
+    if (Test-Path '{active_file_ps}') {{
+        $t = (Get-Content '{active_file_ps}' -Raw -ErrorAction SilentlyContinue).Trim().ToLower()
+    }}
+    $badges = @{{
+        berserk     = @('[ECLIPSE]',         'Red')
+        winter      = @('[GLACIER]',         'Cyan')
+        doom        = @('[LATVERIA]',        'Green')
+        daredevil   = @('[RADAR]',           'Red')
+        tva         = @('[SACRED TIMELINE]', 'Yellow')
+        onepiece    = @('[DAWN]',            'Yellow')
+        inscryption = @('[CABIN]',           'DarkYellow')
+    }}
+    $b = if ($badges.ContainsKey($t)) {{ $badges[$t] }} else {{ @('[WORLD]', 'Gray') }}
+    Write-Host ($b[0] + ' ') -NoNewline -ForegroundColor $b[1]
+    Write-Host (Get-Location).Path -NoNewline -ForegroundColor Gray
+    return ' > '
+}}
+{PS_FENCE_END}
+"""
+    final_txt = (cleaned + "\n\n" + block) if cleaned else block
+    PS_PROFILE_PATH.write_text(final_txt, encoding="utf-8")
+    print("Updated dynamic World PowerShell prompt.")
+
+
+def revert_dynamic_ps_prompt():
+    ps_bak = BACKUPS_DIR / "ps_profile.ps1.bak"
+    if ps_bak.exists():
+        content = ps_bak.read_text(encoding="utf-8", errors="ignore")
+        if content.strip():
+            PS_PROFILE_PATH.write_text(content, encoding="utf-8")
+        elif PS_PROFILE_PATH.exists():
+            PS_PROFILE_PATH.unlink(missing_ok=True)
+        print("Restored original PowerShell profile.")
+    elif PS_PROFILE_PATH.exists():
+        existing = PS_PROFILE_PATH.read_text(encoding="utf-8", errors="ignore")
+        pattern = re.compile(re.escape(PS_FENCE_START) + r".*?" + re.escape(PS_FENCE_END) + r"\r?\n?", re.DOTALL)
+        cleaned = re.sub(pattern, "", existing).strip()
+        if cleaned:
+            PS_PROFILE_PATH.write_text(cleaned + "\n", encoding="utf-8")
+        else:
+            PS_PROFILE_PATH.unlink(missing_ok=True)
+
+
 def main():
     cmd = sys.argv[1].lower() if len(sys.argv) > 1 else "berserk"
     if cmd in THEME_META:
         backup_extras_once()
+        ACTIVE_THEME_FILE.write_text(cmd, encoding="utf-8")
         apply_sounds(cmd)
         apply_extra_icons_and_folders(cmd)
         apply_terminal_theme(cmd)
         apply_editor_theme(VSCODE_SETTINGS, "VS Code", cmd)
         apply_editor_theme(CURSOR_SETTINGS, "Cursor", cmd)
+        install_dynamic_ps_prompt()
         notify_shell()
     elif cmd == "revert":
         if not EXTRAS_BACKUP_FILE.exists():
@@ -677,9 +747,10 @@ def main():
         revert_sounds(backup)
         revert_extra_icons_and_folders(backup)
         revert_apps(backup)
+        revert_dynamic_ps_prompt()
         notify_shell()
     else:
-        print("Usage: python world_extras.py [berserk|winter|doom|daredevil|tva|revert]")
+        print("Usage: python world_extras.py [berserk|winter|doom|daredevil|tva|onepiece|inscryption|revert]")
         sys.exit(1)
 
 

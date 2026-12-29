@@ -1,61 +1,81 @@
 # Win11 Theme Worlds — Zero-Bloat 7-World Switcher
 
-A **0 MB extra RAM**, **100% native**, and **1-click reversible** Windows 11 multi-world theming engine. Switch your entire PC — wallpapers, lock screen, accent color, smoky dark-glass taskbar, 9 multi-size system/folder icons, native Windows sound scheme, Windows Terminal, VS Code, Cursor, Chrome/Edge theme, and 15 custom cursors (plus optional click-state cursor animation & trails) — with **one double-click**.
+A **0 MB extra RAM**, **100% native**, and **1-click reversible** Windows 11 multi-world theming engine with a sleek visual launcher. Switch your entire PC — wallpapers, lock screen, accent color, smoky dark-glass taskbar, 9 multi-size system/folder icons, native Windows sound scheme, dynamic PowerShell prompt, Windows Terminal, VS Code, Cursor, Chrome/Edge theme, circular login avatars, and 15 custom cursors (with subtle breathing idle animations + optional click-state VFX) — in **one click**.
 
 No Rainmeter. No Wallpaper Engine. No background services required.
 
 ---
 
+## Clean Folder Layout
+
+```text
+win11-theme-worlds/
+├── World_Switcher.bat    <- Sleek 7-World visual GUI launcher (auto-closes on apply -> 0 MB RAM)
+├── Revert_To_Stock.bat   <- 1-click total revert back to your stock Windows 11 setup
+├── worlds/               <- All 7 worlds (berserk, winter, doom, daredevil, tva, onepiece, inscryption)
+└── engine/               <- Unified PowerShell/Python engine + local-only backups (auto-ignored by git)
+```
+
+---
+
 ## The 7 Worlds
 
-| World | Aesthetic & Accent | Launcher |
+| World | Aesthetic & Accent | Signature Cursor & Prompt |
 | :--- | :--- | :--- |
-| **1. Berserk World** | Obsidian `#0B0C10` · Deep Crimson `#A31621` · Sculpted Brand of Sacrifice cursors & Eclipse | `Activate_Berserk_World.bat` |
-| **2. Winter World** | Midnight Glacier `#08111D` · Ice Cyan `#3898D6` · Hexagonal Snow Crystal cursors & Aurora | `Activate_Winter_World.bat` |
-| **3. Doom World** | Gunmetal `#101412` · Brushed Steel · Latverian Emerald `#1F8A4C` · Arcane Chevron | `Activate_Doom_World.bat` |
-| **4. Daredevil World** | Wet Asphalt `#0B0B0E` · Radar Crimson `#C81D25` · Sonar Spire & Topographic Contours | `Activate_Daredevil_World.bat` |
-| **5. TVA World** | Warm Charcoal `#14110E` · Brass Amber `#D48B28` · Pruning Baton & Sacred Timeline | `Activate_TVA_World.bat` |
-| **6. One Piece World** | Twilight Indigo `#1A1B2E` · Dawn Gold `#F5B700` · Violet Haki · Log Pose & Gear 5 Clouds | `Activate_OnePiece_World.bat` |
-| **7. Inscryption World** | Dark Walnut `#18120E` · Aged Bone · Candle Amber `#E08E45` · Carved Bone Quill & Cabin Noir | `Activate_Inscryption_World.bat` |
+| **1. Berserk** | Obsidian `#0B0C10` · Deep Crimson `#A31621` | Sculpted Brand of Sacrifice · `[ECLIPSE]` |
+| **2. Winter** | Midnight Glacier `#08111D` · Ice Cyan `#3898D6` | Hexagonal Snow Crystal · `[GLACIER]` |
+| **3. Doom** | Gunmetal `#101412` · Brushed Steel · Emerald `#1F8A4C` | Arcane Gauntlet Chevron · `[LATVERIA]` |
+| **4. Daredevil** | Wet Asphalt `#0B0B0E` · Radar Crimson `#C81D25` | Billy-Club Sonar Spire · `[RADAR]` |
+| **5. TVA** | Warm Charcoal `#14110E` · Brass Amber `#D48B28` | Temporal Pruning Baton · `[SACRED TIMELINE]` |
+| **6. One Piece** | Twilight Indigo `#1A1B2E` · Dawn Gold `#F5B700` | Log Pose & Gear 5 Haki Crest · `[DAWN]` |
+| **7. Inscryption** | Dark Walnut `#18120E` · Candle Amber `#E08E45` | Carved-Bone Quill & Eye Card · `[CABIN]` |
 
 ### Visual Previews
 
 | Berserk | Winter | Doom |
 | :---: | :---: | :---: |
-| ![Berserk Wallpaper](BerserkTheme/assets/berserk_wallpaper.png) | ![Winter Wallpaper](WinterTheme/assets/winter_wallpaper.png) | ![Doom Wallpaper](DoomTheme/assets/doom_wallpaper.png) |
-| ![Berserk Cursors](themes/berserk/preview.png) | ![Winter Cursors](themes/winter/preview.png) | ![Doom Cursors](themes/doom/preview.png) |
+| ![Berserk Wallpaper](worlds/berserk/assets/berserk_wallpaper.png) | ![Winter Wallpaper](worlds/winter/assets/winter_wallpaper.png) | ![Doom Wallpaper](worlds/doom/assets/doom_wallpaper.png) |
+| ![Berserk Cursors](worlds/berserk/cursors/preview.png) | ![Winter Cursors](worlds/winter/cursors/preview.png) | ![Doom Cursors](worlds/doom/cursors/preview.png) |
 
 | Daredevil | TVA | One Piece | Inscryption |
 | :---: | :---: | :---: | :---: |
-| ![Daredevil Wallpaper](DaredevilTheme/assets/daredevil_wallpaper.png) | ![TVA Wallpaper](TVATheme/assets/tva_wallpaper.png) | ![One Piece Wallpaper](OnePieceTheme/assets/onepiece_wallpaper.png) | ![Inscryption Wallpaper](InscryptionTheme/assets/inscryption_wallpaper.png) |
-| ![Daredevil Cursors](themes/daredevil/preview.png) | ![TVA Cursors](themes/tva/preview.png) | ![One Piece Cursors](themes/onepiece/preview.png) | ![Inscryption Cursors](themes/inscryption/preview.png) |
+| ![Daredevil Wallpaper](worlds/daredevil/assets/daredevil_wallpaper.png) | ![TVA Wallpaper](worlds/tva/assets/tva_wallpaper.png) | ![One Piece Wallpaper](worlds/onepiece/assets/onepiece_wallpaper.png) | ![Inscryption Wallpaper](worlds/inscryption/assets/inscryption_wallpaper.png) |
+| ![Daredevil Cursors](worlds/daredevil/cursors/preview.png) | ![TVA Cursors](worlds/tva/cursors/preview.png) | ![One Piece Cursors](worlds/onepiece/cursors/preview.png) | ![Inscryption Cursors](worlds/inscryption/cursors/preview.png) |
 
 ---
 
 ## Quick Start (1-Click Setup)
 
 ### Requirements
-- **Windows 11**
-- **Python 3.10+** (standard library only — **no `pip install` needed** to apply themes or run VFX!)
+- **Windows 11** + **Python 3.10+** (standard library only — **no `pip install` needed** to switch worlds or run VFX!)
 
-### Option A — Clone & Click
+### Option A — Clone & Launch
 ```powershell
 git clone https://github.com/AliSaadeldeen/win11-theme-worlds.git
 cd win11-theme-worlds
 ```
-Double-click any `Activate_<World>_World.bat` launcher. On your first run, your stock Windows state (wallpaper, lock screen, accent, icons, sounds, editors, and cursors) is backed up automatically and never overwritten.
+Double-click **`World_Switcher.bat`** → click any of the 7 world cards → click **Activate Selected World** (or double-click any card).
+
+> **Automatic Safety Backup:** On first run on any PC, your stock Windows wallpaper, lock screen, Dark/Light mode, accent palette, Desktop icons, sound scheme, PowerShell profile, default cursors, and Windows Terminal / VS Code / Cursor `settings.json` are backed up automatically into `engine\backups\` (and never overwritten).
 
 ### Option B — Ask Antigravity
-> *"Clone `https://github.com/AliSaadeldeen/win11-theme-worlds` to my PC and run `Activate_Berserk_World.bat` (or Winter / Doom / Daredevil / TVA / OnePiece / Inscryption)."*
+> *"Clone `https://github.com/AliSaadeldeen/win11-theme-worlds` to my PC and run `World_Switcher.bat` (or activate the Berserk / Winter / Doom / Daredevil / TVA / OnePiece / Inscryption world)."*
 
 ---
 
-## Optional Chrome / Edge Theme (0 Extra RAM, 10 Seconds)
-1. Open `chrome://extensions` (or `edge://extensions`) and turn ON **Developer mode**.
-2. Click **Load unpacked** and select the **`browser_theme`** subfolder inside any theme (for example `DaredevilTheme\browser_theme` — *not* the outer `DaredevilTheme` folder).
-3. To revert browser: **Settings → Appearance → Theme → Reset to default**.
+## Optional VFX Overlay & Hotkeys
+Tick **"Also start Cursor VFX & Click Transform"** in `World_Switcher.bat` (or click **Start VFX Only**) for zero-lag trails, live press/hold cursor swaps, middle-click signature bursts, and optional typing micro-sparks (auto-hides to 0% DWM/CPU when idle):
+- `Ctrl + Alt + S` — Pause / Resume instantly (gaming / PDFs)
+- `Ctrl + Alt + K` — Toggle optional typing micro-sparks
+- `Ctrl + Alt + Q` — Cleanly exit the background VFX app
+
+---
+
+## Browser Themes & Wallpaper ZIP Importer
+- **Chrome / Edge Theme**: Select any world in `World_Switcher.bat` → click **Open Browser Theme Folder** → load that exact `browser_theme` folder via `chrome://extensions` or `edge://extensions` (Developer mode → Load unpacked).
+- **Drop-In Upgraded Wallpapers**: Click **Import Wallpapers ZIP** in `World_Switcher.bat` to auto-import, resize (`1920×1080` PNG), and sync browser new-tab backgrounds from a `.zip` archive.
 
 ---
 
 ## 1-Click Revert to Stock Windows
-Double-click **`Revert_Everything_To_Stock.bat`** anytime to restore your exact original Windows setup cleanly.
+Double-click **`Revert_To_Stock.bat`** (or click **Revert All to Stock Windows** inside `World_Switcher.bat`) anytime to restore every setting cleanly.

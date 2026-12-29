@@ -14,8 +14,9 @@ from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = ENGINE_DIR.parent
-THEMES_DIR = ROOT_DIR / "themes"
-BACKUP_FILE = ENGINE_DIR / "backup_default_cursors.json"
+WORLDS_DIR = ROOT_DIR / "worlds"
+BACKUPS_DIR = ENGINE_DIR / "backups"
+BACKUP_FILE = BACKUPS_DIR / "backup_default_cursors.json"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
 
 REG_CURSORS_PATH = r"Control Panel\Cursors"
@@ -85,6 +86,7 @@ def backup_current_scheme(force: bool = False):
                 data["cursors"][role], _ = winreg.QueryValueEx(key, role)
             except FileNotFoundError:
                 data["cursors"][role] = ""
+    BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
     BACKUP_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
     print(f"Saved default scheme '{data['scheme_name']}' to {BACKUP_FILE}")
 
@@ -95,10 +97,14 @@ def apply_theme(theme: str):
         raise ValueError(f"Unknown theme: {theme} (use 'berserk' or 'winter')")
 
     backup_current_scheme(force=False)
-    theme_dir = THEMES_DIR / theme
+    theme_dir = WORLDS_DIR / theme / "cursors"
     resolved = {}
     for role, fname in ROLE_MAP.items():
-        path = theme_dir / fname
+        # Prefer subtle animated normal.ani for Arrow when available
+        if role == "Arrow" and (theme_dir / "normal.ani").exists():
+            path = theme_dir / "normal.ani"
+        else:
+            path = theme_dir / fname
         if not path.exists():
             raise FileNotFoundError(f"Missing cursor file: {path}")
         resolved[role] = str(path)

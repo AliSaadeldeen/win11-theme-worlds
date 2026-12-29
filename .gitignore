@@ -1,7 +1,4 @@
-# Personal machine backups (auto-generated on first run per PC — never commit!)
-BerserkTheme/backup_state.json
-engine/backup_default_cursors.json
-engine/backup_extras.json
+# Personal machine backups (auto-generated on first run per PC - never commit!)
 engine/backups/
 engine/active_theme.txt
 engine/vfx_error.log

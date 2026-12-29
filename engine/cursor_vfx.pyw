@@ -29,7 +29,7 @@ import tkinter as tk
 
 ENGINE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = ENGINE_DIR.parent
-THEMES_DIR = ROOT_DIR / "themes"
+WORLDS_DIR = ROOT_DIR / "worlds"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
 
 # --- Win32 constants ---
@@ -57,8 +57,10 @@ SM_CYVIRTUALSCREEN = 79
 
 VK_LBUTTON = 0x01
 VK_RBUTTON = 0x02
+VK_MBUTTON = 0x04
 VK_CONTROL = 0x11
 VK_MENU = 0x12
+VK_K = 0x4B
 VK_S = 0x53
 VK_Q = 0x51
 
@@ -269,7 +271,7 @@ class LiveClickCursorSwapper:
 
     def __init__(self, user32, theme: str):
         self.user32 = user32
-        self.theme_dir = THEMES_DIR / theme
+        self.theme_dir = WORLDS_DIR / theme / "cursors"
         self.pressed = False
         self.handles: dict[str, int] = {}
         self._load_handles()
@@ -283,8 +285,9 @@ class LiveClickCursorSwapper:
         return h if h else None
 
     def _load_handles(self):
+        normal_file = "normal.ani" if (self.theme_dir / "normal.ani").exists() else "normal.cur"
         for key, fname in (
-            ("normal", "normal.cur"),
+            ("normal", normal_file),
             ("normal_click", "normal_click.cur"),
             ("link", "link.ani"),
             ("link_click", "link_click.cur"),
@@ -436,16 +439,20 @@ class CursorVFXOverlay:
 
         self.prev_lbtn = False
         self.prev_rbtn = False
+        self.prev_mbtn = False
         self.prev_toggle_hotkey = False
         self.prev_quit_hotkey = False
+        self.prev_kb_hotkey = False
+        self.kb_sparks_enabled = False
+        self.last_kb_spark_t = 0.0
 
         self.toast_ids: list[int] = []
         self.toast_expire_t = 0.0
 
         self._show_toast(
-            f"{self.cfg['label']} · ON  (Ctrl+Alt+S pause · Ctrl+Alt+Q quit)",
+            f"{self.cfg['label']} · ON  (Ctrl+Alt+S pause · Ctrl+Alt+K keys · Ctrl+Alt+Q quit)",
             self.cfg["toast_fg"],
-            2.2,
+            2.4,
         )
 
         if self.self_test:
@@ -791,6 +798,27 @@ class CursorVFXOverlay:
                 secondary=(i % 2 == 0),
             )
 
+    def _spawn_middle_click_flourish(self, mx: int, my: int):
+        """Signature dramatic double-ring world burst on middle-click."""
+        self._spawn_left_click_burst(mx, my)
+        r0 = 10.0
+        ring_id = self.canvas.create_oval(
+            mx - r0, my - r0, mx + r0, my + r0,
+            outline=self.cfg["rclick_ramp"][0], width=3,
+        )
+        self.rings.append(ShockRing(ring_id, [], float(mx), float(my), max_r=64.0, life=0.45, ramp=self.cfg["rclick_ramp"]))
+        for i in range(12):
+            ang = (i / 12.0) * math.tau
+            spd = random.uniform(75.0, 130.0)
+            self._spawn_particle(
+                mx, my,
+                vx=math.cos(ang) * spd,
+                vy=math.sin(ang) * spd,
+                size=random.uniform(3.0, 5.2),
+                life=random.uniform(0.42, 0.68),
+                secondary=(i % 2 == 0),
+            )
+
     def _check_stop_and_hotkeys(self) -> bool:
         if self.stop_event:
             if self.kernel32.WaitForSingleObject(self.stop_event, 0) == WAIT_OBJECT_0:
@@ -818,6 +846,14 @@ class CursorVFXOverlay:
                 self.last_mx, self.last_my = self._get_cursor_local()
                 self._show_toast(f"{self.cfg['label']} · RESUMED", self.cfg["toast_fg"], 1.1)
         self.prev_toggle_hotkey = toggle_combo
+
+        # Ctrl + Alt + K -> Toggle optional typing micro-sparks near cursor
+        kb_combo = ctrl and alt and self._key_down(VK_K)
+        if kb_combo and not self.prev_kb_hotkey:
+            self.kb_sparks_enabled = not self.kb_sparks_enabled
+            state_str = "ON" if self.kb_sparks_enabled else "OFF"
+            self._show_toast(f"{self.cfg['label']} · KEY SPARKS {state_str}  (Ctrl+Alt+K)", self.cfg["toast_fg"], 1.3)
+        self.prev_kb_hotkey = kb_combo
         return True
 
     def _update_vfx(self, dt: float, now: float):
@@ -934,6 +970,27 @@ class CursorVFXOverlay:
             if rbtn and not self.prev_rbtn:
                 self._spawn_right_click_burst(mx, my)
             self.prev_rbtn = rbtn
+
+            mbtn = self._key_down(VK_MBUTTON)
+            if mbtn and not self.prev_mbtn:
+                self._spawn_middle_click_flourish(mx, my)
+            self.prev_mbtn = mbtn
+
+            # Optional subtle keyboard micro-sparks near cursor when toggled on (Ctrl+Alt+K)
+            if self.kb_sparks_enabled and (now - self.last_kb_spark_t) > 0.065:
+                for vk in (0x20, 0x0D, 0x08, 0x41, 0x45, 0x49, 0x4F, 0x55, 0x53, 0x54, 0x4E, 0x52):
+                    if self.user32.GetAsyncKeyState(vk) & 1:
+                        self._spawn_particle(
+                            mx + random.uniform(-12, 12),
+                            my + random.uniform(-12, 12),
+                            vx=random.uniform(-24, 24),
+                            vy=random.uniform(-36, -12),
+                            size=random.uniform(2.2, 3.8),
+                            life=random.uniform(0.32, 0.52),
+                            secondary=(random.random() < 0.4),
+                        )
+                        self.last_kb_spark_t = now
+                        break
 
         has_visuals = bool(self.particles or self.rings or self.slashes or self.hold_ids or self.toast_ids)
         if has_visuals:

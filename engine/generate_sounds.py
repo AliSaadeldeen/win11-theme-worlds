@@ -387,13 +387,13 @@ def generate_inscryption_sounds(out_dir: Path):
 
 
 def main():
-    generate_berserk_sounds(ROOT_DIR / "BerserkTheme" / "sounds")
-    generate_winter_sounds(ROOT_DIR / "WinterTheme" / "sounds")
-    generate_doom_sounds(ROOT_DIR / "DoomTheme" / "sounds")
-    generate_daredevil_sounds(ROOT_DIR / "DaredevilTheme" / "sounds")
-    generate_tva_sounds(ROOT_DIR / "TVATheme" / "sounds")
-    generate_onepiece_sounds(ROOT_DIR / "OnePieceTheme" / "sounds")
-    generate_inscryption_sounds(ROOT_DIR / "InscryptionTheme" / "sounds")
+    generate_berserk_sounds(ROOT_DIR / "worlds" / "berserk" / "sounds")
+    generate_winter_sounds(ROOT_DIR / "worlds" / "winter" / "sounds")
+    generate_doom_sounds(ROOT_DIR / "worlds" / "doom" / "sounds")
+    generate_daredevil_sounds(ROOT_DIR / "worlds" / "daredevil" / "sounds")
+    generate_tva_sounds(ROOT_DIR / "worlds" / "tva" / "sounds")
+    generate_onepiece_sounds(ROOT_DIR / "worlds" / "onepiece" / "sounds")
+    generate_inscryption_sounds(ROOT_DIR / "worlds" / "inscryption" / "sounds")
 
 
 if __name__ == "__main__":
