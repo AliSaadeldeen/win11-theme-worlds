@@ -72,6 +72,8 @@ def import_zip(zip_path: Path) -> list[str]:
                 ntp = WORLDS_DIR / world / "browser_theme" / "images" / "ntp_background.png"
                 ntp.parent.mkdir(parents=True, exist_ok=True)
                 im.save(ntp, "PNG")
+                thumb = WORLDS_DIR / world / "assets" / "thumb.png"
+                im.resize((200, 102), Image.Resampling.LANCZOS).save(thumb, "PNG", optimize=True)
 
             updated.append(f"{world}_{kind}.png")
             print(f"Imported {info.filename} -> worlds/{world}/assets/{world}_{kind}.png (1920x1080)")

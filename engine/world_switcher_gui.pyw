@@ -10,6 +10,7 @@ Auto-closes on apply so 0 MB RAM stays behind.
 import ctypes
 from ctypes import wintypes
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -189,14 +190,28 @@ class WorldSwitcherApp:
         sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         self.root.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
 
-    def _load_img(self, path: Path, size: tuple[int, int]):
-        if not HAS_PIL or not path.exists():
-            return None
-        try:
-            im = Image.open(path).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
-            return ImageTk.PhotoImage(im)
-        except Exception:
-            return None
+    def _load_img(self, path: Path, size: tuple[int, int], fallback_thumb: Path | None = None):
+        if HAS_PIL and path.exists():
+            try:
+                im = Image.open(path).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+                return ImageTk.PhotoImage(im)
+            except Exception:
+                pass
+        # Pure-stdlib Tkinter PNG loader (works on any PC with ZERO pip packages / no Pillow!)
+        if fallback_thumb and fallback_thumb.exists():
+            try:
+                return tk.PhotoImage(file=str(fallback_thumb))
+            except Exception:
+                pass
+        if path.exists():
+            try:
+                raw = tk.PhotoImage(file=str(path))
+                sx = max(1, math.ceil(raw.width() / max(1, size[0])))
+                sy = max(1, math.ceil(raw.height() / max(1, size[1])))
+                return raw.subsample(sx, sy) if (sx > 1 or sy > 1) else raw
+            except Exception:
+                return None
+        return None
 
     def _build_ui(self):
         # Header
@@ -221,7 +236,11 @@ class WorldSwitcherApp:
 
             tk.Frame(card, bg=accent, height=3).pack(fill="x")
 
-            thumb = self._load_img(WORLDS_DIR / wid / "assets" / f"{wid}_wallpaper.png", (200, 102))
+            thumb = self._load_img(
+                WORLDS_DIR / wid / "assets" / f"{wid}_wallpaper.png",
+                (200, 102),
+                fallback_thumb=WORLDS_DIR / wid / "assets" / "thumb.png",
+            )
             if thumb is not None:
                 self.thumbs[wid] = thumb
                 img_lbl = tk.Label(card, image=thumb, bg=tint_bg, bd=0)
@@ -245,10 +264,18 @@ class WorldSwitcherApp:
                 w.bind("<Double-Button-1>", lambda _e, k=wid: (self._select(k), self._apply_selected()))
 
             # Preload avatar & cursor preview strip for Character-Select inspector
-            av = self._load_img(WORLDS_DIR / wid / "assets" / "avatar.png", (56, 56))
+            av = self._load_img(
+                WORLDS_DIR / wid / "assets" / "avatar.png",
+                (56, 56),
+                fallback_thumb=WORLDS_DIR / wid / "assets" / "avatar_sm.png",
+            )
             if av:
                 self.avatars[wid] = av
-            cs = self._load_img(WORLDS_DIR / wid / "cursors" / "preview.png", (128, 62))
+            cs = self._load_img(
+                WORLDS_DIR / wid / "cursors" / "preview.png",
+                (128, 62),
+                fallback_thumb=WORLDS_DIR / wid / "cursors" / "preview_sm.png",
+            )
             if cs:
                 self.icon_strips[wid] = cs
 
