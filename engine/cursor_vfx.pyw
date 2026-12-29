@@ -35,12 +35,23 @@ from ctypes import wintypes
 import math
 from pathlib import Path
 import random
+import subprocess
 import sys
 import time
 import traceback
 import tkinter as tk
 
 ENGINE_DIR = Path(__file__).resolve().parent
+if str(ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR))
+try:
+    from tray_icon import (
+        NativeTrayIcon,
+        CMD_PAUSE, CMD_AMBIENT, CMD_EVENT, CMD_IDLE, CMD_KEYS, CMD_SWITCHER, CMD_QUIT,
+    )
+    HAS_TRAY = True
+except Exception:
+    HAS_TRAY = False
 ROOT_DIR = ENGINE_DIR.parent
 WORLDS_DIR = ROOT_DIR / "worlds"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
@@ -408,6 +419,20 @@ class SlashSegment:
         self.life = life
 
 
+class WorldEventEffect:
+    """Subtle rare cinematic moment near screen edges (every ~28-44s while ambient is ON)."""
+    __slots__ = ("kind", "cids", "cx", "cy", "age", "life", "extra")
+
+    def __init__(self, kind: str, cids: list[int], cx: float, cy: float, life: float, extra=None):
+        self.kind = kind
+        self.cids = cids
+        self.cx = cx
+        self.cy = cy
+        self.age = 0.0
+        self.life = life
+        self.extra = extra or {}
+
+
 class CursorVFXOverlay:
     def __init__(
         self,
@@ -469,8 +494,10 @@ class CursorVFXOverlay:
         self.ambient: list[AmbientItem] = []
         self.rings: list[ShockRing] = []
         self.slashes: list[SlashSegment] = []
+        self.events: list[WorldEventEffect] = []
         self.hold_ids: list[int] = []
         self.hold_age = 0.0
+        self.wind_gust_until = 0.0
 
         self.last_mx, self.last_my = self._get_cursor_local()
         now = time.perf_counter()
@@ -478,9 +505,22 @@ class CursorVFXOverlay:
         self.last_spawn_t = 0.0
         self.last_idle_spawn_t = now
         self.last_ambient_spawn_t = 0.0
+        self.next_event_t = now + random.uniform(22.0, 38.0)
         self.last_kb_spark_t = 0.0
         self.last_tick_t = now
         self.last_topmost_t = now
+
+        # Pure-stdlib Win32 System Tray Icon (zero extra processes)
+        self.tray = None
+        if HAS_TRAY and not self_test:
+            ico = WORLDS_DIR / theme / "icons" / "this_pc.ico"
+            self.tray = NativeTrayIcon(
+                f"Win11 Worlds - {self.cfg['label']}",
+                ico if ico.exists() else None,
+                self._get_tray_state,
+                lambda cmd: self.root.after(0, lambda c=cmd: self._handle_tray_cmd(c)),
+            )
+            self.tray.start()
 
         self.prev_lbtn = False
         self.prev_rbtn = False
@@ -578,8 +618,140 @@ class CursorVFXOverlay:
         for s in self.slashes:
             self.canvas.delete(s.cid)
         self.slashes.clear()
+        for ev in self.events:
+            for cid in ev.cids:
+                self.canvas.delete(cid)
+        self.events.clear()
         self._clear_hold_seal()
         self._clear_ambient()
+
+    def _get_tray_state(self) -> dict:
+        return {
+            "paused": self.paused,
+            "ambient": self.ambient_enabled,
+            "ambient_label": self.cfg["ambient_label"],
+            "idle": self.idle_aura_enabled,
+            "keys": self.kb_sparks_enabled,
+        }
+
+    def _handle_tray_cmd(self, cmd: int):
+        if cmd == CMD_PAUSE:
+            self._toggle_pause()
+        elif cmd == CMD_AMBIENT:
+            self._toggle_ambient()
+        elif cmd == CMD_EVENT:
+            if not self.paused:
+                self._trigger_world_event()
+        elif cmd == CMD_IDLE:
+            self.idle_aura_enabled = not self.idle_aura_enabled
+            self._show_toast(f"{self.cfg['label']} · IDLE AURA {'ON' if self.idle_aura_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_KEYS:
+            self.kb_sparks_enabled = not self.kb_sparks_enabled
+            self._show_toast(f"{self.cfg['label']} · KEY SPARKS {'ON' if self.kb_sparks_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_SWITCHER:
+            pyw = str(Path(sys.executable).with_name("pythonw.exe"))
+            subprocess.Popen([pyw, str(ENGINE_DIR / "world_switcher_gui.pyw")], cwd=str(ROOT_DIR))
+        elif cmd == CMD_QUIT:
+            self._clean_exit()
+
+    def _toggle_pause(self):
+        self.paused = not self.paused
+        if self.paused:
+            if self.swapper:
+                self.swapper.set_pressed(False)
+            self._clear_all_vfx()
+            self._show_toast(f"{self.cfg['label']} · PAUSED  (Ctrl+Alt+S)", "#FF5E6C", 1.3)
+        else:
+            self.last_mx, self.last_my = self._get_cursor_local()
+            self._show_toast(f"{self.cfg['label']} · RESUMED", self.cfg["toast_fg"], 1.1)
+
+    def _toggle_ambient(self):
+        self.ambient_enabled = not self.ambient_enabled
+        if not self.ambient_enabled:
+            self._clear_ambient()
+            self._show_toast("AMBIENT PARTICLES · OFF  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.2)
+        else:
+            for _ in range(8):
+                self._spawn_ambient_item(preseed=True)
+            self.next_event_t = time.perf_counter() + random.uniform(14.0, 26.0)
+            self._show_toast(f"AMBIENT · {self.cfg['ambient_label']}  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.5)
+
+    # --- RARE CINEMATIC WORLD EVENTS ---
+    def _trigger_world_event(self):
+        self._ensure_visible()
+        self._raise_topmost()
+        pw = self.user32.GetSystemMetrics(0)
+        ph = self.user32.GetSystemMetrics(1)
+        x_right = (pw - self.vx) - 110
+        y_top = (0 - self.vy) + 95
+
+        if self.theme == "inscryption":
+            # Two eerie glowing candle-amber Leshy eyes blink once in the upper-right corner!
+            cids = []
+            for dx in (-26, 26):
+                ex, ey = x_right + dx, y_top
+                cids.append(self.canvas.create_oval(ex - 11, ey - 6, ex + 11, ey + 6, fill="#E08E45", outline="#FFE0AD", width=1))
+                cids.append(self.canvas.create_oval(ex - 3, ey - 4, ex + 3, ey + 4, fill="#120D0A", outline=""))
+            self.events.append(WorldEventEffect("leshy_eyes", cids, x_right, y_top, life=2.1))
+
+        elif self.theme == "winter":
+            # Soft 2.2s diagonal winter wind gust sweeping snowflakes sideways + flurry
+            self.wind_gust_until = time.perf_counter() + 2.2
+            for _ in range(6):
+                self._spawn_ambient_item(preseed=False)
+                if self.ambient:
+                    self.ambient[-1].vx += 78.0
+
+        elif self.theme == "daredevil":
+            # Triple quiet concentric crimson radar-sense waves sweeping from upper-right corner
+            for delay_ms, max_r in ((0, 125.0), (160, 165.0), (320, 205.0)):
+                def spawn_wave(mr=max_r):
+                    if not self.running or self.paused:
+                        return
+                    self._ensure_visible()
+                    rid = self.canvas.create_oval(x_right - 8, y_top - 8, x_right + 8, y_top + 8, outline="#FF5A5F", width=2)
+                    self.rings.append(ShockRing(rid, [], float(x_right), float(y_top), max_r=mr, life=0.85, ramp=self.cfg["ring_ramp"]))
+                self.root.after(delay_ms, spawn_wave)
+
+        elif self.theme == "tva":
+            # Glowing golden Sacred Timeline thread splits into a red-amber branch & prunes itself
+            x0, x1 = x_right - 140, x_right + 70
+            line_main = self.canvas.create_line(x0, y_top, x1, y_top, fill="#F4C95D", width=2)
+            branch = self.canvas.create_line(x0 + 60, y_top, x0 + 115, y_top - 32, x0 + 165, y_top - 38, fill="#FF7043", width=2)
+            node = self.canvas.create_oval(x0 + 56, y_top - 4, x0 + 64, y_top + 4, fill="#FAF0D7", outline="#D48B28")
+            self.events.append(WorldEventEffect("tva_branch", [line_main, branch, node], x0 + 60, y_top, life=1.8))
+
+        elif self.theme == "onepiece":
+            # Quick violet & white Conqueror's Haki lightning arc flicker near upper-right
+            pts = [x_right - 55, y_top - 30, x_right - 22, y_top - 8, x_right - 36, y_top + 12, x_right + 12, y_top + 38, x_right + 44, y_top + 22]
+            bolt1 = self.canvas.create_line(*pts, fill="#9B5DE5", width=4, joinstyle=tk.MITER)
+            bolt2 = self.canvas.create_line(*pts, fill="#FFFFFF", width=2, joinstyle=tk.MITER)
+            self.events.append(WorldEventEffect("haki_bolt", [bolt1, bolt2], x_right, y_top, life=0.42))
+            for _ in range(5):
+                self._spawn_particle(x_right, y_top, random.uniform(-65, 65), random.uniform(-65, 65), 3.6, 0.55, secondary=True)
+
+        elif self.theme == "doom":
+            # Faint rotating emerald octagonal Latverian arcane sigil near upper-right
+            r = 34.0
+            pts = []
+            for k in range(8):
+                a = math.radians(k * 45)
+                pts.extend((x_right + math.cos(a) * r, y_top + math.sin(a) * r))
+            poly = self.canvas.create_polygon(*pts, outline="#2ECC71", fill="", width=2)
+            slit = self.canvas.create_line(x_right, y_top - 18, x_right, y_top + 18, fill="#A8FFD0", width=2)
+            self.events.append(WorldEventEffect("doom_seal", [poly, slit], x_right, y_top, life=2.2, extra={"r": r}))
+
+        else:
+            # Berserk: Quiet dramatic crimson Eclipse upward ember surge from bottom-right edge
+            bx = (pw - self.vx) - 180
+            by = (ph - self.vy) - 16
+            for _ in range(12):
+                self._spawn_particle(
+                    bx + random.uniform(-70, 70), by + random.uniform(-10, 10),
+                    random.uniform(-22, 22), random.uniform(-125, -55),
+                    random.uniform(2.6, 4.6), random.uniform(0.95, 1.55),
+                    secondary=(random.random() < 0.35),
+                )
 
     def _update_hold_seal(self, mx: int, my: int, dt: float):
         self._ensure_visible()
@@ -883,27 +1055,12 @@ class CursorVFXOverlay:
 
         toggle_combo = ctrl and alt and self._key_down(VK_S)
         if toggle_combo and not self.prev_toggle_hotkey:
-            self.paused = not self.paused
-            if self.paused:
-                if self.swapper:
-                    self.swapper.set_pressed(False)
-                self._clear_all_vfx()
-                self._show_toast(f"{self.cfg['label']} · PAUSED  (Ctrl+Alt+S)", "#FF5E6C", 1.3)
-            else:
-                self.last_mx, self.last_my = self._get_cursor_local()
-                self._show_toast(f"{self.cfg['label']} · RESUMED", self.cfg["toast_fg"], 1.1)
+            self._toggle_pause()
         self.prev_toggle_hotkey = toggle_combo
 
         amb_combo = ctrl and alt and self._key_down(VK_A)
         if amb_combo and not self.prev_amb_hotkey:
-            self.ambient_enabled = not self.ambient_enabled
-            if not self.ambient_enabled:
-                self._clear_ambient()
-                self._show_toast(f"AMBIENT PARTICLES · OFF  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.2)
-            else:
-                for _ in range(8):
-                    self._spawn_ambient_item(preseed=True)
-                self._show_toast(f"AMBIENT · {self.cfg['ambient_label']}  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.5)
+            self._toggle_ambient()
         self.prev_amb_hotkey = amb_combo
 
         kb_combo = ctrl and alt and self._key_down(VK_K)
@@ -958,7 +1115,8 @@ class CursorVFXOverlay:
                 self.canvas.delete(a.cid)
                 continue
             sway = math.sin(a.phase + a.age * 2.2) * a.sway_amp
-            dx = (a.vx + sway) * dt
+            gust_dx = 68.0 if (self.theme == "winter" and now < self.wind_gust_until) else 0.0
+            dx = (a.vx + sway + gust_dx) * dt
             dy = a.vy * dt
             a.x += dx
             a.y += dy
@@ -1016,6 +1174,53 @@ class CursorVFXOverlay:
             self.canvas.itemconfigure(s.cid, fill=s_ramp[min(len(s_ramp) - 1, int(t * len(s_ramp)))])
             alive_s.append(s)
         self.slashes = alive_s
+
+        # Update rare cinematic world events
+        alive_ev = []
+        for ev in self.events:
+            ev.age += dt
+            if ev.age >= ev.life:
+                for cid in ev.cids:
+                    self.canvas.delete(cid)
+                continue
+            t = ev.age / ev.life
+            if ev.kind == "leshy_eyes":
+                # Smooth blink around t in [0.42, 0.56], fade out after 0.78
+                if 0.42 < t < 0.56:
+                    ey_h = 1.0
+                elif t > 0.78:
+                    ey_h = max(1.0, 6.0 * (1.0 - (t - 0.78) / 0.22))
+                else:
+                    ey_h = 6.0
+                for idx_eye, dx in enumerate((-26, 26)):
+                    ex, ey = ev.cx + dx, ev.cy
+                    self.canvas.coords(ev.cids[idx_eye * 2], ex - 11, ey - ey_h, ex + 11, ey + ey_h)
+                    pr = min(3.5, ey_h * 0.7)
+                    self.canvas.coords(ev.cids[idx_eye * 2 + 1], ex - pr, ey - pr, ex + pr, ey + pr)
+            elif ev.kind == "doom_seal":
+                ang = ev.age * 1.4
+                r = ev.extra.get("r", 34.0)
+                pts = []
+                for k in range(8):
+                    a = ang + k * (math.pi / 4.0)
+                    pts.extend((ev.cx + math.cos(a) * r, ev.cy + math.sin(a) * r))
+                self.canvas.coords(ev.cids[0], *pts)
+                col = self.cfg["ring_ramp"][min(4, int(t * 5))]
+                self.canvas.itemconfigure(ev.cids[0], outline=col)
+                self.canvas.itemconfigure(ev.cids[1], fill=col)
+            elif ev.kind == "tva_branch":
+                if t > 0.55:
+                    # Prune branch cleanly!
+                    self.canvas.itemconfigure(ev.cids[1], fill="#42280A")
+                if t > 0.72:
+                    col = self.cfg["ring_ramp"][min(4, int(t * 5))]
+                    self.canvas.itemconfigure(ev.cids[0], fill=col)
+            elif ev.kind == "haki_bolt":
+                vis = "normal" if (int(ev.age * 28) % 2 == 0) else "hidden"
+                for cid in ev.cids:
+                    self.canvas.itemconfigure(cid, state=vis)
+            alive_ev.append(ev)
+        self.events = alive_ev
 
         if self.toast_ids and now >= self.toast_expire_t:
             self._clear_toast()
@@ -1094,14 +1299,17 @@ class CursorVFXOverlay:
                 if (now - self.last_ambient_spawn_t) >= amb_interval:
                     self._spawn_ambient_item(preseed=False)
                     self.last_ambient_spawn_t = now
+                if now >= self.next_event_t:
+                    self._trigger_world_event()
+                    self.next_event_t = now + random.uniform(28.0, 44.0)
                 if now - self.last_topmost_t > 3.5:
                     self._raise_topmost()
                     self.last_topmost_t = now
 
-        has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.hold_ids or self.toast_ids)
+        has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.hold_ids or self.toast_ids)
         if has_visuals:
             self._update_vfx(dt, now)
-            has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.hold_ids or self.toast_ids)
+            has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.hold_ids or self.toast_ids)
 
         if not has_visuals:
             self._ensure_hidden()
@@ -1109,7 +1317,7 @@ class CursorVFXOverlay:
         # Adaptive frame cadence: 60 FPS for snappy mouse/click motion, 30 FPS for calm ambient/idle!
         if self.rings or self.slashes or lbtn or (now - self.last_move_t < 0.65 and self.particles):
             delay = ACTIVE_FRAME_MS
-        elif self.ambient or self.particles:
+        elif self.ambient or self.particles or self.events:
             delay = AMBIENT_FRAME_MS
         elif self.paused and not self.toast_ids:
             delay = PAUSED_POLL_MS
@@ -1121,16 +1329,19 @@ class CursorVFXOverlay:
     def _schedule_self_test(self):
         cx, cy = self.vw // 2, self.vh // 2
         self.root.after(60, lambda: self._spawn_ambient_item(preseed=True))
-        self.root.after(110, lambda: self._spawn_idle_aura_mote(cx, cy))
-        self.root.after(160, lambda: self._spawn_trail(cx - 40, cy - 20, cx, cy, 45.0))
-        self.root.after(220, lambda: self._spawn_left_click_burst(cx, cy))
-        self.root.after(310, lambda: self._spawn_middle_click_flourish(cx + 25, cy))
-        self.root.after(650, self._clean_exit)
+        self.root.after(100, self._trigger_world_event)
+        self.root.after(140, lambda: self._spawn_idle_aura_mote(cx, cy))
+        self.root.after(180, lambda: self._spawn_trail(cx - 40, cy - 20, cx, cy, 45.0))
+        self.root.after(240, lambda: self._spawn_left_click_burst(cx, cy))
+        self.root.after(320, lambda: self._spawn_middle_click_flourish(cx + 25, cy))
+        self.root.after(680, self._clean_exit)
 
     def _clean_exit(self):
         if not self.running:
             return
         self.running = False
+        if self.tray:
+            self.tray.stop()
         if self.swapper:
             self.swapper.cleanup()
         self._clear_all_vfx()

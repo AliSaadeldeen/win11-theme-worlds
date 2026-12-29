@@ -1,22 +1,31 @@
 r"""
-Win11 Theme Worlds - Sleek Zero-Bloat Visual World Switcher GUI (world_switcher_gui.pyw)
-----------------------------------------------------------------------------------------
-Opens fast via Python stdlib Tkinter, shows live preview cards for all 7 worlds,
-applies your chosen world cleanly, and exits automatically so 0 MB RAM stays behind.
+Win11 Theme Worlds - Character-Select 7-World Switcher GUI (world_switcher_gui.pyw)
+-----------------------------------------------------------------------------------
+Opens fast via Python stdlib Tkinter, shows live wallpaper cards, Avatar + Cursor
+inspector strip, Sound Preview, Random World button, Ambient World Particles toggle,
+Day/Night Auto-World Task Scheduler dialog, Browser Theme shortcut, and ZIP importer.
+Auto-closes on apply so 0 MB RAM stays behind.
 """
 
+import json
 import os
 from pathlib import Path
+import random
 import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
+import winsound
 
 ENGINE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = ENGINE_DIR.parent
 WORLDS_DIR = ROOT_DIR / "worlds"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
+
+if str(ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR))
+import schedule_worlds
 
 try:
     from PIL import Image, ImageTk
@@ -25,18 +34,19 @@ except Exception:
     HAS_PIL = False
 
 WORLDS = [
-    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",    "#A31621", "#141016", "Rising Crimson Embers & Ash"),
-    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",      "#3898D6", "#0D1826", "Falling Snowflakes"),
-    ("doom",        "Doom World",        "Latveria & Arcane Chevron",       "#1F8A4C", "#101914", "Latverian Emerald Arcane Motes"),
-    ("daredevil",   "Daredevil World",   "Hell's Kitchen & Radar Sense",    "#C81D25", "#170F12", "Hell's Kitchen Night Rain"),
-    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton", "#D48B28", "#1C1712", "Sacred Timeline Amber Ticks"),
-    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",     "#F5B700", "#1A1B2E", "Nika Clouds, Dawn Gold & Haki"),
-    ("inscryption", "Inscryption World", "Cabin Noir & Carved Bone Quill",  "#E08E45", "#1B140F", "Candle Dust & Sage Fireflies"),
+    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",    "#A31621", "#141016", "Rising Crimson Embers + Eclipse Surge"),
+    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",      "#3898D6", "#0D1826", "Falling Snowflakes + Winter Wind Gust"),
+    ("doom",        "Doom World",        "Latveria & Arcane Chevron",       "#1F8A4C", "#101914", "Emerald Arcane Motes + Rotating Seal"),
+    ("daredevil",   "Daredevil World",   "Hell's Kitchen & Radar Sense",    "#C81D25", "#170F12", "Night Rain + Corner Radar Sweep"),
+    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton", "#D48B28", "#1C1712", "Amber Timeline Ticks + Branch Prune"),
+    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",     "#F5B700", "#1A1B2E", "Nika Clouds + Conqueror's Haki Arc"),
+    ("inscryption", "Inscryption World", "Cabin Noir & Carved Bone Quill",  "#E08E45", "#1B140F", "Candle Dust + Blinking Leshy Eyes"),
 ]
 
 BG = "#0D0E12"
 CARD_BG = "#15171F"
-CARD_SEL = "#1E222E"
+PANEL_BG = "#12141B"
+STRIP_BG = "#171A24"
 TEXT_FG = "#F0EEF2"
 SUB_FG = "#9A98A6"
 BORDER_IDLE = "#262836"
@@ -44,15 +54,8 @@ BORDER_IDLE = "#262836"
 
 def get_python_exe(windowless: bool = False) -> str:
     py = Path(sys.executable)
-    if windowless:
-        pyw = py.with_name("pythonw.exe")
-        if pyw.exists():
-            return str(pyw)
-    else:
-        pyc = py.with_name("python.exe")
-        if pyc.exists():
-            return str(pyc)
-    return str(py)
+    target = py.with_name("pythonw.exe" if windowless else "python.exe")
+    return str(target if target.exists() else py)
 
 
 def run_hidden(cmd: list[str]):
@@ -74,11 +77,18 @@ class WorldSwitcherApp:
         self.with_vfx = tk.BooleanVar(value=False)
         self.with_ambient = tk.BooleanVar(value=False)
         self.ambient_lbl_var = tk.StringVar(value="")
+        self.insp_title_var = tk.StringVar(value="")
+        self.insp_sub_var = tk.StringVar(value="")
+        self.sched_badge_var = tk.StringVar(value="")
         self.busy = False
+
         self.thumbs: dict[str, object] = {}
+        self.avatars: dict[str, object] = {}
+        self.icon_strips: dict[str, object] = {}
         self.card_frames: dict[str, tk.Frame] = {}
 
         self._build_ui()
+        self._refresh_schedule_badge()
         self._highlight_selected()
         self._center_window()
 
@@ -94,66 +104,51 @@ class WorldSwitcherApp:
 
     def _center_window(self):
         self.root.update_idletasks()
-        w = self.root.winfo_width()
-        h = self.root.winfo_height()
-        sw = self.root.winfo_screenwidth()
-        sh = self.root.winfo_screenheight()
+        w, h = self.root.winfo_width(), self.root.winfo_height()
+        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         self.root.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
 
-    def _load_thumb(self, world_id: str, fallback_bg: str):
-        if not HAS_PIL:
-            return None
-        wall = WORLDS_DIR / world_id / "assets" / f"{world_id}_wallpaper.png"
-        if not wall.exists():
+    def _load_img(self, path: Path, size: tuple[int, int]):
+        if not HAS_PIL or not path.exists():
             return None
         try:
-            im = Image.open(wall).convert("RGB").resize((200, 108), Image.Resampling.LANCZOS)
-            tk_im = ImageTk.PhotoImage(im)
-            self.thumbs[world_id] = tk_im
-            return tk_im
+            im = Image.open(path).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+            return ImageTk.PhotoImage(im)
         except Exception:
             return None
 
     def _build_ui(self):
         # Header
-        hdr = tk.Frame(self.root, bg=BG, padx=22, pady=16)
+        hdr = tk.Frame(self.root, bg=BG, padx=22, pady=12)
         hdr.pack(fill="x")
-        tk.Label(
-            hdr, text="WIN11 THEME WORLDS", bg=BG, fg=TEXT_FG,
-            font=("Segoe UI", 16, "bold"),
-        ).pack(side="left")
-        tk.Label(
-            hdr, text="0 MB RAM Base  |  100% Native  |  1-Click Reversible",
-            bg=BG, fg=SUB_FG, font=("Segoe UI", 9),
-        ).pack(side="right", pady=(6, 0))
+        tk.Label(hdr, text="WIN11 THEME WORLDS", bg=BG, fg=TEXT_FG, font=("Segoe UI", 15, "bold")).pack(side="left")
+        tk.Label(hdr, text="0 MB RAM Base  |  100% Native  |  1-Click Reversible", bg=BG, fg=SUB_FG, font=("Segoe UI", 9)).pack(side="right", pady=(4, 0))
 
         # 7-World Grid (4 top, 3 bottom)
-        grid = tk.Frame(self.root, bg=BG, padx=18, pady=4)
+        grid = tk.Frame(self.root, bg=BG, padx=18, pady=2)
         grid.pack()
 
         for idx, (wid, title, subtitle, accent, tint_bg, _amb_desc) in enumerate(WORLDS):
             row, col = divmod(idx, 4)
             outer = tk.Frame(grid, bg=BORDER_IDLE, padx=2, pady=2, cursor="hand2")
-            outer.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
+            outer.grid(row=row, column=col, padx=7, pady=6, sticky="nsew")
             self.card_frames[wid] = outer
 
-            card = tk.Frame(outer, bg=CARD_BG, width=212, height=176)
+            card = tk.Frame(outer, bg=CARD_BG, width=212, height=166)
             card.pack_propagate(False)
             card.pack()
 
-            # Accent top bar
             tk.Frame(card, bg=accent, height=3).pack(fill="x")
 
-            # Thumbnail or tinted swatch
-            thumb = self._load_thumb(wid, tint_bg)
+            thumb = self._load_img(WORLDS_DIR / wid / "assets" / f"{wid}_wallpaper.png", (200, 102))
             if thumb is not None:
+                self.thumbs[wid] = thumb
                 img_lbl = tk.Label(card, image=thumb, bg=tint_bg, bd=0)
-                img_lbl.pack(padx=5, pady=(6, 4))
+                img_lbl.pack(padx=5, pady=(5, 3))
             else:
-                img_lbl = tk.Frame(card, bg=tint_bg, width=200, height=108)
-                img_lbl.pack(padx=5, pady=(6, 4))
+                img_lbl = tk.Frame(card, bg=tint_bg, width=200, height=102)
+                img_lbl.pack(padx=5, pady=(5, 3))
 
-            # Title row + active badge
             trow = tk.Frame(card, bg=CARD_BG)
             trow.pack(fill="x", padx=8)
             tlbl = tk.Label(trow, text=title, bg=CARD_BG, fg=TEXT_FG, font=("Segoe UI", 10, "bold"))
@@ -162,18 +157,49 @@ class WorldSwitcherApp:
                 tk.Label(trow, text="ACTIVE", bg=accent, fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=5, pady=1).pack(side="right")
 
             slbl = tk.Label(card, text=subtitle, bg=CARD_BG, fg=SUB_FG, font=("Segoe UI", 8), anchor="w")
-            slbl.pack(fill="x", padx=8, pady=(1, 6))
+            slbl.pack(fill="x", padx=8, pady=(1, 4))
 
-            # Bind click across all widgets on the card
             for w in (outer, card, img_lbl, trow, tlbl, slbl):
                 w.bind("<Button-1>", lambda _e, k=wid: self._select(k))
                 w.bind("<Double-Button-1>", lambda _e, k=wid: (self._select(k), self._apply_selected()))
 
-        # Controls bar
-        ctrl = tk.Frame(self.root, bg="#12141B", padx=22, pady=14)
+            # Preload avatar & cursor preview strip for Character-Select inspector
+            av = self._load_img(WORLDS_DIR / wid / "assets" / "avatar.png", (56, 56))
+            if av:
+                self.avatars[wid] = av
+            cs = self._load_img(WORLDS_DIR / wid / "cursors" / "preview.png", (128, 62))
+            if cs:
+                self.icon_strips[wid] = cs
+
+        # Character-Select Inspector Strip
+        insp = tk.Frame(self.root, bg=STRIP_BG, padx=16, pady=10)
+        insp.pack(fill="x", padx=22, pady=(8, 0))
+
+        self.av_lbl = tk.Label(insp, bg=STRIP_BG, bd=0)
+        self.av_lbl.pack(side="left", padx=(0, 12))
+
+        mid_insp = tk.Frame(insp, bg=STRIP_BG)
+        mid_insp.pack(side="left", fill="y")
+        tk.Label(mid_insp, textvariable=self.insp_title_var, bg=STRIP_BG, fg=TEXT_FG, font=("Segoe UI", 11, "bold"), anchor="w").pack(anchor="w")
+        tk.Label(mid_insp, textvariable=self.insp_sub_var, bg=STRIP_BG, fg=SUB_FG, font=("Segoe UI", 8), anchor="w").pack(anchor="w", pady=(2, 4))
+
+        insp_btns = tk.Frame(mid_insp, bg=STRIP_BG)
+        insp_btns.pack(anchor="w")
+        mini_btn = dict(
+            bg="#242836", fg="#EFEFF5", activebackground="#33384C", activeforeground="#FFFFFF",
+            font=("Segoe UI", 8, "bold"), relief="flat", padx=9, pady=3, cursor="hand2",
+        )
+        tk.Button(insp_btns, text="Preview Sound", command=self._preview_sound, **mini_btn).pack(side="left", padx=(0, 6))
+        tk.Button(insp_btns, text="Surprise Me (Random)", command=self._surprise_me, **mini_btn).pack(side="left")
+
+        self.cur_preview_lbl = tk.Label(insp, bg=STRIP_BG, bd=0)
+        self.cur_preview_lbl.pack(side="right", padx=(10, 0))
+
+        # Main Controls Panel
+        ctrl = tk.Frame(self.root, bg=PANEL_BG, padx=22, pady=12)
         ctrl.pack(fill="x", pady=(10, 0))
 
-        top_row = tk.Frame(ctrl, bg="#12141B")
+        top_row = tk.Frame(ctrl, bg=PANEL_BG)
         top_row.pack(fill="x")
 
         self.apply_btn = tk.Button(
@@ -185,8 +211,8 @@ class WorldSwitcherApp:
 
         tk.Checkbutton(
             top_row, text="Cursor VFX (Idle Aura + Trails + Clicks + Keys)",
-            variable=self.with_vfx, bg="#12141B", fg=TEXT_FG, selectcolor="#1E222E",
-            activebackground="#12141B", activeforeground=TEXT_FG, font=("Segoe UI", 9),
+            variable=self.with_vfx, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#1E222E",
+            activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9),
         ).pack(side="left", padx=(14, 6))
 
         self.revert_btn = tk.Button(
@@ -196,42 +222,48 @@ class WorldSwitcherApp:
         )
         self.revert_btn.pack(side="right")
 
-        # Dedicated Ambient World Particles row (mouse-independent screen atmosphere!)
+        # Ambient World Particles row
         amb_row = tk.Frame(ctrl, bg="#181B24", padx=10, pady=7)
-        amb_row.pack(fill="x", pady=(10, 0))
+        amb_row.pack(fill="x", pady=(9, 0))
 
         tk.Checkbutton(
-            amb_row, text="Ambient World Particles (Screen Atmosphere):",
+            amb_row, text="Ambient World Particles:",
             variable=self.with_ambient, bg="#181B24", fg=TEXT_FG, selectcolor="#252A38",
             activebackground="#181B24", activeforeground=TEXT_FG, font=("Segoe UI", 9, "bold"),
         ).pack(side="left")
 
-        tk.Label(
-            amb_row, textvariable=self.ambient_lbl_var, bg="#181B24", fg="#D8D6E4",
-            font=("Segoe UI", 9, "italic"),
-        ).pack(side="left", padx=(6, 12))
+        tk.Label(amb_row, textvariable=self.ambient_lbl_var, bg="#181B24", fg="#D8D6E4", font=("Segoe UI", 9, "italic")).pack(side="left", padx=(6, 12))
 
-        amb_btn_style = dict(
+        amb_btn = dict(
             bg="#232736", fg="#EFEFF5", activebackground="#31364A", activeforeground="#FFFFFF",
             font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=4, cursor="hand2",
         )
-        tk.Button(amb_row, text="Launch Selected Effects Now", command=self._launch_effects_only, **amb_btn_style).pack(side="right", padx=(6, 0))
-        tk.Button(amb_row, text="Stop All Effects", command=self._stop_vfx, **amb_btn_style).pack(side="right")
+        tk.Button(amb_row, text="Launch Selected Effects Now", command=self._launch_effects_only, **amb_btn).pack(side="right", padx=(6, 0))
+        tk.Button(amb_row, text="Stop All Effects", command=self._stop_vfx, **amb_btn).pack(side="right")
 
-        # Utility row
-        util = tk.Frame(ctrl, bg="#12141B")
+        # Utilities row
+        util = tk.Frame(ctrl, bg=PANEL_BG)
         util.pack(fill="x", pady=(9, 0))
 
         btn_style = dict(
             bg="#1B1E28", fg="#D4D2DC", activebackground="#272B38", activeforeground="#FFFFFF",
             font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=5, cursor="hand2",
         )
+        tk.Button(util, text="Day/Night Auto-Switch", command=self._open_schedule_dialog, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Open Browser Theme Folder", command=self._open_browser_folder, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Open Avatar & Wallpapers", command=self._open_assets_folder, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Import Wallpapers ZIP", command=self._import_zip, **btn_style).pack(side="left")
+        tk.Label(util, textvariable=self.sched_badge_var, bg=PANEL_BG, fg=SUB_FG, font=("Segoe UI", 8)).pack(side="right")
 
-        self.status_var = tk.StringVar(value="Hotkeys while running: Ctrl+Alt+S pause | Ctrl+Alt+A ambient | Ctrl+Alt+K key sparks | Ctrl+Alt+I idle aura | Ctrl+Alt+Q quit")
-        tk.Label(ctrl, textvariable=self.status_var, bg="#12141B", fg=SUB_FG, font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=(8, 0))
+        self.status_var = tk.StringVar(value="Tip: Right-click the System Tray icon while VFX runs to trigger World Events or toggle modes without hotkeys.")
+        tk.Label(ctrl, textvariable=self.status_var, bg=PANEL_BG, fg=SUB_FG, font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=(7, 0))
+
+    def _refresh_schedule_badge(self):
+        st = schedule_worlds.get_status()
+        if st.get("enabled"):
+            self.sched_badge_var.set(f"Auto: {st['day_world'].title()} ({st['day_time']}) / {st['night_world'].title()} ({st['night_time']})")
+        else:
+            self.sched_badge_var.set("Auto-Switch: Off")
 
     def _select(self, world_id: str):
         if self.busy:
@@ -241,12 +273,35 @@ class WorldSwitcherApp:
 
     def _highlight_selected(self):
         sel = self.selected.get()
-        accent_map = {w[0]: w[3] for w in WORLDS}
-        amb_map = {w[0]: w[5] for w in WORLDS}
+        meta = {w[0]: w for w in WORLDS}
         for wid, frame in self.card_frames.items():
-            frame.configure(bg=accent_map[wid] if wid == sel else BORDER_IDLE)
-        self.apply_btn.configure(bg=accent_map.get(sel, "#A31621"))
-        self.ambient_lbl_var.set(amb_map.get(sel, ""))
+            frame.configure(bg=meta[wid][3] if wid == sel else BORDER_IDLE)
+        w = meta[sel]
+        self.apply_btn.configure(bg=w[3])
+        self.ambient_lbl_var.set(w[5])
+        self.insp_title_var.set(f"{w[1]}  -  {w[2]}")
+        self.insp_sub_var.set(f"Ambient + Rare Event: {w[5]}")
+        if sel in self.avatars:
+            self.av_lbl.configure(image=self.avatars[sel])
+        if sel in self.icon_strips:
+            self.cur_preview_lbl.configure(image=self.icon_strips[sel])
+
+    def _preview_sound(self):
+        world = self.selected.get()
+        wav = WORLDS_DIR / world / "sounds" / "notify.wav"
+        if wav.exists():
+            winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC)
+            self.status_var.set(f"Playing {world.title()} World notification chime...")
+
+    def _surprise_me(self):
+        if self.busy:
+            return
+        cur = self.selected.get()
+        choices = [w[0] for w in WORLDS if w[0] != cur]
+        pick = random.choice(choices)
+        self._select(pick)
+        self._preview_sound()
+        self.status_var.set(f"Rolled {pick.title()} World! Click 'Activate Selected World' (or double-click the card) to enter.")
 
     def _set_busy(self, busy: bool, msg: str):
         self.busy = busy
@@ -272,7 +327,7 @@ class WorldSwitcherApp:
         world = self.selected.get()
         launch_vfx = self.with_vfx.get()
         launch_amb = self.with_ambient.get()
-        self._set_busy(True, f"Applying {world.title()} World (wallpapers, accent, icons, sounds, editors, cursors)...")
+        self._set_busy(True, f"Applying {world.title()} World (wallpapers, accent, icons, sounds, prompt, editors, cursors)...")
 
         def worker():
             py = get_python_exe(windowless=False)
@@ -283,17 +338,13 @@ class WorldSwitcherApp:
             if launch_vfx or launch_amb:
                 self._spawn_vfx_process(world, launch_vfx, launch_amb)
 
-            err = ""
-            for r in (r1, r2, r3):
-                if r.returncode != 0:
-                    err += (r.stderr or r.stdout or "") + "\n"
+            err = "".join((r.stderr or r.stdout or "") + "\n" for r in (r1, r2, r3) if r.returncode != 0)
 
             def done():
                 if err.strip():
-                    self._set_busy(False, "Finished with warnings - check details.")
+                    self._set_busy(False, "Finished with warnings.")
                     messagebox.showwarning("World Switcher Notice", err.strip()[:900])
                 else:
-                    # Close GUI automatically so 0 MB RAM stays behind!
                     self.root.destroy()
 
             self.root.after(0, done)
@@ -303,13 +354,14 @@ class WorldSwitcherApp:
     def _revert_all(self):
         if self.busy:
             return
-        if not messagebox.askyesno("Revert to Stock Windows", "Restore your original Windows wallpaper, lock screen, accent, icons, sounds, editors, PowerShell prompt, and default cursors?"):
+        if not messagebox.askyesno("Revert to Stock Windows", "Restore original Windows wallpaper, lock screen, accent, icons, sounds, editors, PowerShell prompt, cursors, and disable Day/Night Auto-Switch?"):
             return
         self._set_busy(True, "Restoring stock Windows 11 appearance...")
 
         def worker():
             py = get_python_exe(windowless=False)
             run_hidden([py, str(ENGINE_DIR / "cursor_vfx.pyw"), "--stop"])
+            run_hidden([py, str(ENGINE_DIR / "schedule_worlds.py"), "disable"])
             run_hidden([py, str(ENGINE_DIR / "cursor_manager.py"), "restore"])
             run_hidden([py, str(ENGINE_DIR / "world_extras.py"), "revert"])
             run_hidden(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "revert_world.ps1")])
@@ -329,13 +381,61 @@ class WorldSwitcherApp:
         if c_on:
             parts.append("Cursor VFX + Idle Aura + Key Sparks")
         if a_on:
-            parts.append("Ambient Particles")
-        self.status_var.set(f"Started {world.title()}: {' + '.join(parts)} (Ctrl+Alt+S pause, Ctrl+Alt+A ambient, Ctrl+Alt+Q quit).")
+            parts.append("Ambient + Rare Events")
+        self.status_var.set(f"Started {world.title()}: {' + '.join(parts)} (Tray icon active in bottom-right!).")
 
     def _stop_vfx(self):
         py = get_python_exe(windowless=False)
         run_hidden([py, str(ENGINE_DIR / "cursor_vfx.pyw"), "--stop"])
         self.status_var.set("Stopped background VFX cleanly.")
+
+    def _open_schedule_dialog(self):
+        st = schedule_worlds.get_status()
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Day / Night Auto-World Scheduler (0 MB RAM)")
+        dlg.configure(bg=PANEL_BG)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        dlg.grab_set()
+
+        ids = [w[0] for w in WORLDS]
+        day_w = tk.StringVar(value=st.get("day_world", "onepiece"))
+        day_t = tk.StringVar(value=st.get("day_time", "07:00"))
+        night_w = tk.StringVar(value=st.get("night_world", "berserk"))
+        night_t = tk.StringVar(value=st.get("night_time", "20:00"))
+
+        frm = tk.Frame(dlg, bg=PANEL_BG, padx=20, pady=16)
+        frm.pack()
+        tk.Label(frm, text="Uses Windows native Task Scheduler (0 MB RAM in background)", bg=PANEL_BG, fg=SUB_FG, font=("Segoe UI", 8)).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+
+        tk.Label(frm, text="Day World:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9, "bold")).grid(row=1, column=0, sticky="w", pady=5)
+        ttk.Combobox(frm, textvariable=day_w, values=ids, state="readonly", width=15).grid(row=1, column=1, padx=8)
+        tk.Entry(frm, textvariable=day_t, width=8, bg="#1C202B", fg=TEXT_FG, insertbackground=TEXT_FG, relief="flat").grid(row=1, column=2)
+
+        tk.Label(frm, text="Night World:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9, "bold")).grid(row=2, column=0, sticky="w", pady=5)
+        ttk.Combobox(frm, textvariable=night_w, values=ids, state="readonly", width=15).grid(row=2, column=1, padx=8)
+        tk.Entry(frm, textvariable=night_t, width=8, bg="#1C202B", fg=TEXT_FG, insertbackground=TEXT_FG, relief="flat").grid(row=2, column=2)
+
+        brow = tk.Frame(frm, bg=PANEL_BG)
+        brow.grid(row=3, column=0, columnspan=3, pady=(14, 0), sticky="e")
+
+        def do_enable():
+            try:
+                schedule_worlds.enable_schedule(day_w.get(), day_t.get().strip(), night_w.get(), night_t.get().strip())
+                self._refresh_schedule_badge()
+                self.status_var.set(f"Day/Night Auto-Switch enabled ({day_w.get()} @ {day_t.get()}, {night_w.get()} @ {night_t.get()}).")
+                dlg.destroy()
+            except Exception as e:
+                messagebox.showerror("Scheduler Error", str(e), parent=dlg)
+
+        def do_disable():
+            schedule_worlds.disable_schedule()
+            self._refresh_schedule_badge()
+            self.status_var.set("Day/Night Auto-Switch disabled.")
+            dlg.destroy()
+
+        tk.Button(brow, text="Disable Auto-Switch", command=do_disable, bg="#262836", fg="#E6DCDC", relief="flat", padx=12, pady=6, cursor="hand2").pack(side="left", padx=(0, 8))
+        tk.Button(brow, text="Save & Enable", command=do_enable, bg="#1F8A4C", fg="#FFFFFF", font=("Segoe UI", 9, "bold"), relief="flat", padx=14, pady=6, cursor="hand2").pack(side="left")
 
     def _open_browser_folder(self):
         world = self.selected.get()
@@ -351,10 +451,7 @@ class WorldSwitcherApp:
             os.startfile(str(folder))
 
     def _import_zip(self):
-        zpath = filedialog.askopenfilename(
-            title="Select Wallpapers ZIP Archive",
-            filetypes=[("ZIP archives", "*.zip"), ("All files", "*.*")],
-        )
+        zpath = filedialog.askopenfilename(title="Select Wallpapers ZIP Archive", filetypes=[("ZIP archives", "*.zip"), ("All files", "*.*")])
         if not zpath:
             return
         self._set_busy(True, f"Importing wallpapers from {Path(zpath).name}...")

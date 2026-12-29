@@ -682,21 +682,32 @@ def install_dynamic_ps_prompt():
 
     active_file_ps = str(ACTIVE_THEME_FILE).replace("'", "''")
     block = f"""{PS_FENCE_START}
+$script:__Win11WorldMap = @{{
+    berserk     = @('[ECLIPSE]',         'Red',        '// ECLIPSE TERMINAL :: BRAND OF SACRIFICE ACTIVE')
+    winter      = @('[GLACIER]',         'Cyan',       '// GLACIER TERMINAL :: HEXAGONAL FROST NOMINAL')
+    doom        = @('[LATVERIA]',        'Green',      '// LATVERIA SOVEREIGN TERMINAL :: ALL HAIL DOOM')
+    daredevil   = @('[RADAR]',           'Red',        '// HELLS KITCHEN ACOUSTIC TERMINAL :: RADAR SENSE ON')
+    tva         = @('[SACRED TIMELINE]', 'Yellow',     '// TVA TEMPAD v4.2 :: SACRED TIMELINE NOMINAL')
+    onepiece    = @('[DAWN]',            'Yellow',     '// NIKA DAWN TERMINAL :: DRUMS OF LIBERATION')
+    inscryption = @('[CABIN]',           'DarkYellow', '// LESHYS CABIN :: DRAW A CARD :: CANDLE LIT')
+}}
+if ($Host.Name -eq 'ConsoleHost' -and -not $env:WIN11_WORLD_BANNER_SHOWN) {{
+    $env:WIN11_WORLD_BANNER_SHOWN = '1'
+    $__wt = 'berserk'
+    if (Test-Path '{active_file_ps}') {{
+        $__wt = (Get-Content '{active_file_ps}' -Raw -ErrorAction SilentlyContinue).Trim().ToLower()
+    }}
+    $__wb = if ($script:__Win11WorldMap.ContainsKey($__wt)) {{ $script:__Win11WorldMap[$__wt] }} else {{ @('[WORLD]', 'Gray', '// WIN11 THEME WORLDS') }}
+    Write-Host ''
+    Write-Host ('  ' + $__wb[2]) -ForegroundColor $__wb[1]
+    Write-Host ('  ' + ('-' * $__wb[2].Length)) -ForegroundColor DarkGray
+}}
 function global:prompt {{
     $t = 'berserk'
     if (Test-Path '{active_file_ps}') {{
         $t = (Get-Content '{active_file_ps}' -Raw -ErrorAction SilentlyContinue).Trim().ToLower()
     }}
-    $badges = @{{
-        berserk     = @('[ECLIPSE]',         'Red')
-        winter      = @('[GLACIER]',         'Cyan')
-        doom        = @('[LATVERIA]',        'Green')
-        daredevil   = @('[RADAR]',           'Red')
-        tva         = @('[SACRED TIMELINE]', 'Yellow')
-        onepiece    = @('[DAWN]',            'Yellow')
-        inscryption = @('[CABIN]',           'DarkYellow')
-    }}
-    $b = if ($badges.ContainsKey($t)) {{ $badges[$t] }} else {{ @('[WORLD]', 'Gray') }}
+    $b = if ($script:__Win11WorldMap.ContainsKey($t)) {{ $script:__Win11WorldMap[$t] }} else {{ @('[WORLD]', 'Gray', '') }}
     Write-Host ($b[0] + ' ') -NoNewline -ForegroundColor $b[1]
     Write-Host (Get-Location).Path -NoNewline -ForegroundColor Gray
     return ' > '

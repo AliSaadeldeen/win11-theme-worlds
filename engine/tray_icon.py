@@ -1,0 +1,252 @@
+r"""
+Pure-stdlib Win32 System Tray Icon & Right-Click Context Menu (tray_icon.py).
+Zero third-party packages (uses ctypes + user32/shell32). Runs on a tiny hidden
+message window thread and invokes Tk callbacks safely.
+"""
+
+import ctypes
+from ctypes import wintypes
+from pathlib import Path
+import threading
+
+WM_USER = 0x0400
+WM_TRAYICON = WM_USER + 20
+WM_COMMAND = 0x0111
+WM_DESTROY = 0x0002
+WM_CLOSE = 0x0010
+WM_RBUTTONUP = 0x0205
+WM_LBUTTONDBLCLK = 0x0203
+
+NIM_ADD = 0x00000000
+NIM_MODIFY = 0x00000001
+NIM_DELETE = 0x00000002
+
+NIF_MESSAGE = 0x00000001
+NIF_ICON = 0x00000002
+NIF_TIP = 0x00000004
+
+IMAGE_ICON = 1
+LR_LOADFROMFILE = 0x0010
+LR_DEFAULTSIZE = 0x0040
+
+MF_STRING = 0x00000000
+MF_SEPARATOR = 0x00000800
+MF_CHECKED = 0x00000008
+MF_UNCHECKED = 0x00000000
+TPM_RIGHTBUTTON = 0x0002
+TPM_NONOTIFY = 0x0080
+TPM_RETURNCMD = 0x0100
+
+# Menu Command IDs
+CMD_PAUSE = 1001
+CMD_AMBIENT = 1002
+CMD_EVENT = 1003
+CMD_IDLE = 1004
+CMD_KEYS = 1005
+CMD_SWITCHER = 1006
+CMD_QUIT = 1007
+
+LRESULT = ctypes.c_ssize_t
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+
+class WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ("style", wintypes.UINT),
+        ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int),
+        ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wintypes.HINSTANCE),
+        ("hIcon", wintypes.HICON),
+        ("hCursor", wintypes.HANDLE),
+        ("hbrBackground", wintypes.HBRUSH),
+        ("lpszMenuName", wintypes.LPCWSTR),
+        ("lpszClassName", wintypes.LPCWSTR),
+    ]
+
+
+class NOTIFYICONDATAW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("hWnd", wintypes.HWND),
+        ("uID", wintypes.UINT),
+        ("uFlags", wintypes.UINT),
+        ("uCallbackMessage", wintypes.UINT),
+        ("hIcon", wintypes.HICON),
+        ("szTip", wintypes.WCHAR * 128),
+    ]
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class MSG(ctypes.Structure):
+    _fields_ = [
+        ("hwnd", wintypes.HWND),
+        ("message", wintypes.UINT),
+        ("wParam", wintypes.WPARAM),
+        ("lParam", wintypes.LPARAM),
+        ("time", wintypes.DWORD),
+        ("pt", POINT),
+    ]
+
+
+class NativeTrayIcon:
+    def __init__(self, tooltip: str, icon_path: Path | None, get_state_fn, on_command_fn):
+        self.tooltip = tooltip[:120]
+        self.icon_path = icon_path
+        self.get_state_fn = get_state_fn
+        self.on_command_fn = on_command_fn
+        self.hwnd = None
+        self.hicon = None
+        self._thread = None
+        self._stopped = False
+
+        self.u32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.s32 = ctypes.WinDLL("shell32", use_last_error=True)
+        self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._setup_sigs()
+
+    def _setup_sigs(self):
+        u, s, k = self.u32, self.s32, self.k32
+        k.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+        k.GetModuleHandleW.restype = wintypes.HMODULE
+        u.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+        u.RegisterClassW.restype = wintypes.ATOM
+        u.CreateWindowExW.argtypes = [
+            wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+        ]
+        u.CreateWindowExW.restype = wintypes.HWND
+        u.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u.DefWindowProcW.restype = LRESULT
+        u.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        u.LoadImageW.restype = wintypes.HANDLE
+        u.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR]
+        u.LoadIconW.restype = wintypes.HICON
+        u.DestroyIcon.argtypes = [wintypes.HICON]
+        u.CreatePopupMenu.restype = wintypes.HMENU
+        u.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.UINT, wintypes.LPCWSTR]
+        u.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.LPVOID]
+        u.TrackPopupMenu.restype = wintypes.BOOL
+        u.DestroyMenu.argtypes = [wintypes.HMENU]
+        u.SetForegroundWindow.argtypes = [wintypes.HWND]
+        u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u.PostQuitMessage.argtypes = [ctypes.c_int]
+        u.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
+        u.GetMessageW.argtypes = [ctypes.POINTER(MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+        u.TranslateMessage.argtypes = [ctypes.POINTER(MSG)]
+        u.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
+        u.DestroyWindow.argtypes = [wintypes.HWND]
+        s.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+        s.Shell_NotifyIconW.restype = wintypes.BOOL
+
+    def start(self):
+        self._thread = threading.Thread(target=self._run_loop, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        if self._stopped:
+            return
+        self._stopped = True
+        if self.hwnd:
+            try:
+                nid = NOTIFYICONDATAW()
+                nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+                nid.hWnd = self.hwnd
+                nid.uID = 1
+                self.s32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+                self.u32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
+            except Exception:
+                pass
+
+    def _show_menu(self):
+        st = self.get_state_fn()
+        hmenu = self.u32.CreatePopupMenu()
+        if not hmenu:
+            return
+
+        def add_chk(cid, label, checked):
+            flags = MF_STRING | (MF_CHECKED if checked else MF_UNCHECKED)
+            self.u32.AppendMenuW(hmenu, flags, cid, label)
+
+        add_chk(CMD_PAUSE, "Pause All VFX (Ctrl+Alt+S)", st.get("paused", False))
+        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+        add_chk(CMD_AMBIENT, f"Ambient: {st.get('ambient_label', 'Screen Particles')} (Ctrl+Alt+A)", st.get("ambient", False))
+        self.u32.AppendMenuW(hmenu, MF_STRING, CMD_EVENT, "Trigger World Event Now")
+        add_chk(CMD_IDLE, "Idle Cursor Aura (Ctrl+Alt+I)", st.get("idle", True))
+        add_chk(CMD_KEYS, "Typing Micro-Sparks (Ctrl+Alt+K)", st.get("keys", True))
+        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+        self.u32.AppendMenuW(hmenu, MF_STRING, CMD_SWITCHER, "Open World Switcher...")
+        self.u32.AppendMenuW(hmenu, MF_STRING, CMD_QUIT, "Quit VFX (Ctrl+Alt+Q)")
+
+        pt = POINT()
+        self.u32.GetCursorPos(ctypes.byref(pt))
+        self.u32.SetForegroundWindow(self.hwnd)
+        cmd = self.u32.TrackPopupMenu(hmenu, TPM_RIGHTBUTTON | TPM_NONOTIFY | TPM_RETURNCMD, pt.x, pt.y, 0, self.hwnd, None)
+        self.u32.DestroyMenu(hmenu)
+        if cmd:
+            self.on_command_fn(int(cmd))
+
+    def _run_loop(self):
+        hinst = self.k32.GetModuleHandleW(None)
+        cls_name = f"Win11WorldsTray_{id(self)}"
+
+        def wndproc(hwnd, msg, wp, lp):
+            if msg == WM_TRAYICON:
+                if lp == WM_RBUTTONUP:
+                    self._show_menu()
+                    return 0
+                if lp == WM_LBUTTONDBLCLK:
+                    self.on_command_fn(CMD_SWITCHER)
+                    return 0
+            elif msg == WM_CLOSE:
+                self.u32.DestroyWindow(hwnd)
+                return 0
+            elif msg == WM_DESTROY:
+                self.u32.PostQuitMessage(0)
+                return 0
+            return self.u32.DefWindowProcW(hwnd, msg, wp, lp)
+
+        # Keep strong reference to WNDPROC callback
+        self._wndproc = WNDPROC(wndproc)
+
+        wc = WNDCLASSW()
+        wc.lpfnWndProc = self._wndproc
+        wc.hInstance = hinst
+        wc.lpszClassName = cls_name
+        self.u32.RegisterClassW(ctypes.byref(wc))
+
+        self.hwnd = self.u32.CreateWindowExW(0, cls_name, "Win11WorldsTray", 0, 0, 0, 0, 0, None, None, hinst, None)
+        if not self.hwnd:
+            return
+
+        if self.icon_path and self.icon_path.exists():
+            self.hicon = self.u32.LoadImageW(None, str(self.icon_path), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+        if not self.hicon:
+            self.hicon = self.u32.LoadIconW(None, ctypes.cast(32512, wintypes.LPCWSTR))
+
+        nid = NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        nid.hWnd = self.hwnd
+        nid.uID = 1
+        nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+        nid.uCallbackMessage = WM_TRAYICON
+        nid.hIcon = self.hicon
+        nid.szTip = self.tooltip
+        self.s32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
+
+        msg = MSG()
+        while self.u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            self.u32.TranslateMessage(ctypes.byref(msg))
+            self.u32.DispatchMessageW(ctypes.byref(msg))
+
+        nid_del = NOTIFYICONDATAW()
+        nid_del.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        nid_del.hWnd = self.hwnd
+        nid_del.uID = 1
+        self.s32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid_del))
+        if self.hicon and self.icon_path and self.icon_path.exists():
+            self.u32.DestroyIcon(self.hicon)

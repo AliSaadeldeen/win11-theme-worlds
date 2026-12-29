@@ -1,0 +1,39 @@
+r"""
+Silent headless world switcher invoked by Windows Task Scheduler for Day/Night Auto-World.
+Runs completely windowless (0 MB RAM left behind once switched).
+Usage: pythonw.exe engine\switch_world_silent.pyw --world berserk
+"""
+
+from pathlib import Path
+import subprocess
+import sys
+
+ENGINE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = ENGINE_DIR.parent
+VALID = {"berserk", "winter", "doom", "daredevil", "tva", "onepiece", "inscryption"}
+
+
+def run_hidden(cmd):
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    subprocess.run(cmd, cwd=str(ROOT_DIR), startupinfo=si, capture_output=True)
+
+
+def main():
+    world = None
+    if "--world" in sys.argv:
+        idx = sys.argv.index("--world")
+        if idx + 1 < len(sys.argv):
+            world = sys.argv[idx + 1].lower()
+    if world not in VALID:
+        return
+
+    py = str(Path(sys.executable).with_name("python.exe"))
+    run_hidden([py, str(ENGINE_DIR / "cursor_vfx.pyw"), "--stop"])
+    run_hidden(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "apply_world.ps1"), "-World", world])
+    run_hidden([py, str(ENGINE_DIR / "world_extras.py"), world])
+    run_hidden([py, str(ENGINE_DIR / "cursor_manager.py"), world])
+
+
+if __name__ == "__main__":
+    main()

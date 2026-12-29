@@ -63,10 +63,18 @@ Double-click **`World_Switcher.bat`** → click any of the 7 world cards → cli
 
 ---
 
-## Optional VFX Overlay & Ambient World Particles
-The base themes use **0 MB RAM**. Inside `World_Switcher.bat`, you can independently toggle:
+## Optional VFX Overlay, Ambient World Particles & Rare World Events
+The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our Character-Select launcher with **Avatar & Cursor previews**, **Preview Sound**, **Surprise Me**, and **Day/Night Auto-Switch**), you can independently toggle:
 - **Cursor VFX**: Subtle **Idle Cursor Aura** (ON by default) + kinetic trails + **Typing Micro-Sparks** (ON by default) + live click-down/hold cursor swap + right-click & middle-click signature bursts.
-- **Ambient World Particles** *(mouse-independent full-screen atmosphere)*: Falling snowflakes (**Winter**), rising crimson embers (**Berserk**), emerald arcane motes (**Doom**), Hell's Kitchen night rain (**Daredevil**), Sacred Timeline amber ticks (**TVA**), Nika dawn clouds & Haki sparks (**One Piece**), and candle dust & sage fireflies (**Inscryption**).
+- **Ambient World Particles + Rare Cinematic World Events** *(mouse-independent full-screen atmosphere)*:
+  - **Winter**: Falling snowflakes + occasional diagonal winter wind gust
+  - **Berserk**: Rising crimson embers & ash + Eclipse upward ember surge
+  - **Doom**: Emerald arcane motes + rotating octagonal Latverian seal
+  - **Daredevil**: Hell's Kitchen night rain + triple corner radar-sense sweep
+  - **TVA**: Sacred Timeline amber ticks + branching & pruning timeline event
+  - **One Piece**: Nika dawn clouds & sparks + violet Conqueror's Haki lightning arc
+  - **Inscryption**: Candle dust & sage fireflies + blinking eerie Leshy eyes in the corner
+- **Built-In System Tray Menu (Zero Extra Processes)**: Right-click the themed icon in your Windows System Tray to pause VFX, toggle Ambient Particles / Idle Aura / Key Sparks, **Trigger a World Event on demand**, open World Switcher, or quit — no hotkeys to memorize!
 
 **Hotkeys while running:**
 - `Ctrl + Alt + S` — Pause / Resume ALL VFX instantly (gaming / PDFs)
@@ -74,6 +82,12 @@ The base themes use **0 MB RAM**. Inside `World_Switcher.bat`, you can independe
 - `Ctrl + Alt + K` — Toggle **Typing Micro-Sparks** ON / OFF (ON by default)
 - `Ctrl + Alt + I` — Toggle **Idle Cursor Aura** ON / OFF (ON by default)
 - `Ctrl + Alt + Q` — Cleanly exit the background VFX app
+
+---
+
+## Zero-RAM Day / Night Auto-World & Terminal Banner
+- **Day / Night Auto-Switch**: Click **Day/Night Auto-Switch** in `World_Switcher.bat` to pick a Day World (e.g., One Piece or Winter) and Night World (e.g., Berserk or Inscryption) — uses Windows' native Task Scheduler (`0 MB RAM`) and cleans up automatically on revert.
+- **Windows Terminal Greeting & Dynamic Prompt**: Opening a fresh PowerShell tab displays a crisp 2-line themed world banner (`// TVA TEMPAD v4.2`, `// LATVERIA SOVEREIGN TERMINAL`, `// LESHYS CABIN`, etc.) above your live colored world prompt.
 
 ---
 
