@@ -47,7 +47,7 @@ if str(ENGINE_DIR) not in sys.path:
 try:
     from tray_icon import (
         NativeTrayIcon,
-        CMD_PAUSE, CMD_AMBIENT, CMD_EVENT, CMD_IDLE, CMD_KEYS, CMD_SWITCHER, CMD_QUIT,
+        CMD_PAUSE, CMD_CURSOR_VFX, CMD_AMBIENT, CMD_EVENT, CMD_IDLE, CMD_KEYS, CMD_SWITCHER, CMD_QUIT,
     )
     HAS_TRAY = True
 except Exception:
@@ -84,6 +84,7 @@ VK_MBUTTON = 0x04
 VK_CONTROL = 0x11
 VK_MENU = 0x12
 VK_A = 0x41
+VK_C = 0x43
 VK_I = 0x49
 VK_K = 0x4B
 VK_S = 0x53
@@ -203,10 +204,10 @@ THEME_CFG = {
     },
 }
 
-MAX_PARTICLES = 56
-MAX_RINGS = 6
+MAX_PARTICLES = 64
+MAX_RINGS = 10
 MAX_SLASHES = 10
-MAX_AMBIENT = 24
+MAX_AMBIENT = 30
 
 ACTIVE_FRAME_MS = 16     # ~60 FPS during cursor trails / clicks
 AMBIENT_FRAME_MS = 33    # ~30 FPS for ultra-lightweight ambient-only / idle-aura motion
@@ -526,6 +527,7 @@ class CursorVFXOverlay:
         self.prev_rbtn = False
         self.prev_mbtn = False
         self.prev_toggle_hotkey = False
+        self.prev_cursor_hotkey = False
         self.prev_quit_hotkey = False
         self.prev_kb_hotkey = False
         self.prev_amb_hotkey = False
@@ -628,15 +630,37 @@ class CursorVFXOverlay:
     def _get_tray_state(self) -> dict:
         return {
             "paused": self.paused,
+            "cursor_vfx": self.cursor_vfx_enabled,
             "ambient": self.ambient_enabled,
             "ambient_label": self.cfg["ambient_label"],
             "idle": self.idle_aura_enabled,
             "keys": self.kb_sparks_enabled,
         }
 
+    def _toggle_cursor_vfx(self):
+        self.cursor_vfx_enabled = not self.cursor_vfx_enabled
+        if self.cursor_vfx_enabled:
+            if not self.self_test and self.swapper is None:
+                self.swapper = LiveClickCursorSwapper(self.user32, self.theme)
+            self.last_mx, self.last_my = self._get_cursor_local()
+            self._show_toast(f"{self.cfg['label']} · CURSOR VFX ON  (Ctrl+Alt+C)", self.cfg["toast_fg"], 1.3)
+        else:
+            if self.swapper:
+                self.swapper.set_pressed(False)
+            self._clear_hold_seal()
+            for p in self.particles:
+                self.canvas.delete(p.cid)
+            self.particles.clear()
+            for s in self.slashes:
+                self.canvas.delete(s.cid)
+            self.slashes.clear()
+            self._show_toast(f"{self.cfg['label']} · CURSOR VFX OFF  (Ctrl+Alt+C)", self.cfg["toast_fg"], 1.3)
+
     def _handle_tray_cmd(self, cmd: int):
         if cmd == CMD_PAUSE:
             self._toggle_pause()
+        elif cmd == CMD_CURSOR_VFX:
+            self._toggle_cursor_vfx()
         elif cmd == CMD_AMBIENT:
             self._toggle_ambient()
         elif cmd == CMD_EVENT:
@@ -676,82 +700,168 @@ class CursorVFXOverlay:
             self.next_event_t = time.perf_counter() + random.uniform(14.0, 26.0)
             self._show_toast(f"AMBIENT · {self.cfg['ambient_label']}  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.5)
 
-    # --- RARE CINEMATIC WORLD EVENTS ---
+    # --- RARE CINEMATIC WORLD EVENTS (UNMISTAKABLE FULL-IMMERSION MOMENTS) ---
     def _trigger_world_event(self):
         self._ensure_visible()
         self._raise_topmost()
         pw = self.user32.GetSystemMetrics(0)
         ph = self.user32.GetSystemMetrics(1)
-        x_right = (pw - self.vx) - 110
-        y_top = (0 - self.vy) + 95
+        # Choose a dramatic, clearly visible position in the upper-right / mid-right third
+        cx = (pw - self.vx) - random.randint(210, 340)
+        cy = (0 - self.vy) + random.randint(155, 270)
 
-        if self.theme == "inscryption":
-            # Two eerie glowing candle-amber Leshy eyes blink once in the upper-right corner!
+        if self.theme == "berserk":
+            # THE ECLIPSE AWAKENING & BEAST OF DARKNESS:
+            # A large burning Brand of Sacrifice + Eclipse solar ring + glowing Beast of Darkness wolf-eyes & fangs!
             cids = []
-            for dx in (-26, 26):
-                ex, ey = x_right + dx, y_top
-                cids.append(self.canvas.create_oval(ex - 11, ey - 6, ex + 11, ey + 6, fill="#E08E45", outline="#FFE0AD", width=1))
-                cids.append(self.canvas.create_oval(ex - 3, ey - 4, ex + 3, ey + 4, fill="#120D0A", outline=""))
-            self.events.append(WorldEventEffect("leshy_eyes", cids, x_right, y_top, life=2.1))
+            # 1. Dark Solar Eclipse corona ring behind the Brand
+            er = 86.0
+            cids.append(self.canvas.create_oval(cx - er, cy - er, cx + er, cy + er, outline="#A31621", width=4))
+            cids.append(self.canvas.create_oval(cx - er + 4, cy - er + 4, cx + er - 4, cy + er - 4, outline="#FF384B", width=2))
+            # 2. Large blazing Brand of Sacrifice centerpiece (s = 46px)
+            s = 44.0
+            cids.extend([
+                self.canvas.create_line(cx, cy - s * 1.55, cx, cy + s * 1.55, fill="#FF3044", width=4),
+                self.canvas.create_line(cx - s * 0.68, cy - s * 1.32, cx, cy - s * 0.58, fill="#FF3044", width=4),
+                self.canvas.create_line(cx + s * 0.68, cy - s * 1.32, cx, cy - s * 0.58, fill="#FF3044", width=4),
+                self.canvas.create_polygon(
+                    cx, cy - s * 0.90, cx + s * 0.78, cy - s * 0.14,
+                    cx, cy + s * 0.40, cx - s * 0.78, cy - s * 0.14,
+                    outline="#FF384B", fill="", width=3,
+                ),
+                self.canvas.create_polygon(
+                    cx, cy + s * 0.26, cx + s * 0.62, cy + s * 0.88,
+                    cx, cy + s * 1.48, cx - s * 0.62, cy + s * 0.88,
+                    outline="#FF384B", fill="", width=3,
+                ),
+            ])
+            # 3. Menacing Beast of Darkness jagged wolf-eyes & fangs flanking the Eclipse!
+            l_eye = [cx - 118, cy - 34, cx - 72, cy - 18, cx - 96, cy - 8]
+            r_eye = [cx + 118, cy - 34, cx + 72, cy - 18, cx + 96, cy - 8]
+            cids.append(self.canvas.create_polygon(*l_eye, fill="#FF3044", outline="#FFD6DA", width=2))
+            cids.append(self.canvas.create_polygon(*r_eye, fill="#FF3044", outline="#FFD6DA", width=2))
+            # Jagged spectral beast jaw fangs underneath
+            fangs = [
+                cx - 98, cy + 56, cx - 74, cy + 92, cx - 50, cy + 64,
+                cx - 24, cy + 102, cx, cy + 70, cx + 24, cy + 102,
+                cx + 50, cy + 64, cx + 74, cy + 92, cx + 98, cy + 56,
+            ]
+            cids.append(self.canvas.create_line(*fangs, fill="#D61F32", width=3, joinstyle=tk.MITER))
+            self.events.append(WorldEventEffect("berserk_awakening", cids, cx, cy, life=3.2))
+            # Burst of crimson embers erupting outward
+            for i in range(16):
+                ang = (i / 16.0) * math.tau + random.uniform(-0.15, 0.15)
+                spd = random.uniform(55, 145)
+                self._spawn_particle(cx, cy, math.cos(ang) * spd, math.sin(ang) * spd - 30, random.uniform(2.8, 5.0), random.uniform(0.9, 1.6), secondary=(i % 3 == 0))
 
         elif self.theme == "winter":
-            # Soft 2.2s diagonal winter wind gust sweeping snowflakes sideways + flurry
-            self.wind_gust_until = time.perf_counter() + 2.2
-            for _ in range(6):
+            # GLACIAL AURORA RIBBON + ROTATING FROST MANDALA + BLIZZARD GUST!
+            self.wind_gust_until = time.perf_counter() + 3.0
+            cids = []
+            # Sweeping glacial aurora arc across upper-right sky
+            a_pts1 = [cx - 220, cy - 30, cx - 90, cy - 75, cx + 50, cy - 42, cx + 190, cy - 82]
+            a_pts2 = [cx - 200, cy - 12, cx - 70, cy - 52, cx + 70, cy - 22, cx + 200, cy - 60]
+            cids.append(self.canvas.create_line(*a_pts1, fill="#6ECBFF", width=5, smooth=True))
+            cids.append(self.canvas.create_line(*a_pts2, fill="#FFFFFF", width=2, smooth=True))
+            # Large rotating 6-point crystalline frost mandala
+            r = 56.0
+            for k in range(6):
+                ang = math.radians(k * 60)
+                cids.append(self.canvas.create_line(cx, cy, cx + math.cos(ang) * r, cy + math.sin(ang) * r, fill="#E6F5FF", width=2))
+            hex_pts = []
+            for k in range(6):
+                ang = math.radians(k * 60)
+                hex_pts.extend((cx + math.cos(ang) * (r * 0.52), cy + math.sin(ang) * (r * 0.52)))
+            cids.append(self.canvas.create_polygon(*hex_pts, outline="#FFFFFF", fill="", width=2))
+            self.events.append(WorldEventEffect("winter_aurora", cids, cx, cy, life=3.2, extra={"r": r}))
+            for _ in range(10):
                 self._spawn_ambient_item(preseed=False)
                 if self.ambient:
-                    self.ambient[-1].vx += 78.0
+                    self.ambient[-1].vx += 95.0
 
         elif self.theme == "daredevil":
-            # Triple quiet concentric crimson radar-sense waves sweeping from upper-right corner
-            for delay_ms, max_r in ((0, 125.0), (160, 165.0), (320, 205.0)):
+            # FULL-SCREEN RADAR SENSE SONAR SWEEP (5 giant concentric waves + targeting crosshair!)
+            for idx_w, (delay_ms, max_r) in enumerate(((0, 180.0), (140, 260.0), (280, 340.0), (420, 420.0), (560, 500.0))):
                 def spawn_wave(mr=max_r):
                     if not self.running or self.paused:
                         return
                     self._ensure_visible()
-                    rid = self.canvas.create_oval(x_right - 8, y_top - 8, x_right + 8, y_top + 8, outline="#FF5A5F", width=2)
-                    self.rings.append(ShockRing(rid, [], float(x_right), float(y_top), max_r=mr, life=0.85, ramp=self.cfg["ring_ramp"]))
+                    rid = self.canvas.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#FF5A5F", width=3)
+                    self.rings.append(ShockRing(rid, [], float(cx), float(cy), max_r=mr, life=1.15, ramp=self.cfg["ring_ramp"]))
                 self.root.after(delay_ms, spawn_wave)
+            # Crisp glowing radar origin crosshair
+            cids = [
+                self.canvas.create_line(cx - 42, cy, cx + 42, cy, fill="#FF5A5F", width=2),
+                self.canvas.create_line(cx, cy - 42, cx, cy + 42, fill="#FF5A5F", width=2),
+                self.canvas.create_oval(cx - 14, cy - 14, cx + 14, cy + 14, outline="#FFFFFF", width=2),
+            ]
+            self.events.append(WorldEventEffect("dd_beacon", cids, cx, cy, life=1.9))
 
         elif self.theme == "tva":
-            # Glowing golden Sacred Timeline thread splits into a red-amber branch & prunes itself
-            x0, x1 = x_right - 140, x_right + 70
-            line_main = self.canvas.create_line(x0, y_top, x1, y_top, fill="#F4C95D", width=2)
-            branch = self.canvas.create_line(x0 + 60, y_top, x0 + 115, y_top - 32, x0 + 165, y_top - 38, fill="#FF7043", width=2)
-            node = self.canvas.create_oval(x0 + 56, y_top - 4, x0 + 64, y_top + 4, fill="#FAF0D7", outline="#D48B28")
-            self.events.append(WorldEventEffect("tva_branch", [line_main, branch, node], x0 + 60, y_top, life=1.8))
+            # NEXUS EVENT DETECTED - WIDE SACRED TIMELINE SPLITS INTO RED BRANCH & PRUNES!
+            x0, x1 = cx - 260, cx + 220
+            cids = [
+                self.canvas.create_line(x0, cy - 64, x1, cy - 64, fill="#A31621", width=1, dash=(6, 6)),  # Red threshold line
+                self.canvas.create_line(x0, cy, x1, cy, fill="#F4C95D", width=4),                         # Main Sacred Timeline
+                self.canvas.create_line(x0 + 140, cy, x0 + 240, cy - 42, x0 + 340, cy - 58, x0 + 410, cy - 72, fill="#FF5252", width=3),  # Rogue branch
+                self.canvas.create_oval(x0 + 132, cy - 8, x0 + 148, cy + 8, fill="#FAF0D7", outline="#D48B28", width=2),
+                self.canvas.create_text(x0 + 270, cy - 82, text="NEXUS EVENT // PRUNING", fill="#F4C95D", font=("Consolas", 9, "bold")),
+            ]
+            self.events.append(WorldEventEffect("tva_branch", cids, x0 + 140, cy, life=3.0))
 
         elif self.theme == "onepiece":
-            # Quick violet & white Conqueror's Haki lightning arc flicker near upper-right
-            pts = [x_right - 55, y_top - 30, x_right - 22, y_top - 8, x_right - 36, y_top + 12, x_right + 12, y_top + 38, x_right + 44, y_top + 22]
-            bolt1 = self.canvas.create_line(*pts, fill="#9B5DE5", width=4, joinstyle=tk.MITER)
-            bolt2 = self.canvas.create_line(*pts, fill="#FFFFFF", width=2, joinstyle=tk.MITER)
-            self.events.append(WorldEventEffect("haki_bolt", [bolt1, bolt2], x_right, y_top, life=0.42))
-            for _ in range(5):
-                self._spawn_particle(x_right, y_top, random.uniform(-65, 65), random.uniform(-65, 65), 3.6, 0.55, secondary=True)
+            # GEAR 5 CONQUEROR'S HAKI CLASH: Dramatic jagged violet-white lightning + Nika sun shockwave!
+            pts1 = [cx - 150, cy - 65, cx - 70, cy - 15, cx - 95, cy + 25, cx + 10, cy + 62, cx + 85, cy + 12, cx + 165, cy + 58]
+            pts2 = [cx - 40, cy - 110, cx - 10, cy - 35, cx + 35, cy - 52, cx + 15, cy + 35, cx + 65, cy + 105]
+            cids = [
+                self.canvas.create_line(*pts1, fill="#9B5DE5", width=6, joinstyle=tk.MITER),
+                self.canvas.create_line(*pts1, fill="#FFFFFF", width=2, joinstyle=tk.MITER),
+                self.canvas.create_line(*pts2, fill="#F5B700", width=5, joinstyle=tk.MITER),
+                self.canvas.create_line(*pts2, fill="#FFFFFF", width=2, joinstyle=tk.MITER),
+            ]
+            self.events.append(WorldEventEffect("haki_bolt", cids, cx, cy, life=0.85))
+            rid = self.canvas.create_oval(cx - 12, cy - 12, cx + 12, cy + 12, outline="#F5B700", width=4)
+            self.rings.append(ShockRing(rid, [], float(cx), float(cy), max_r=150.0, life=0.75, ramp=self.cfg["ring_ramp"]))
+            for i in range(14):
+                ang = (i / 14.0) * math.tau
+                spd = random.uniform(70, 155)
+                self._spawn_particle(cx, cy, math.cos(ang) * spd, math.sin(ang) * spd, random.uniform(3.4, 5.8), random.uniform(0.6, 1.1), secondary=(i % 2 == 0))
 
         elif self.theme == "doom":
-            # Faint rotating emerald octagonal Latverian arcane sigil near upper-right
-            r = 34.0
-            pts = []
+            # SOVEREIGN ARCANE CITADEL SIGIL: Large counter-rotating double-octagonal magic circle + emerald visor core!
+            r1, r2 = 78.0, 52.0
+            p1, p2 = [], []
             for k in range(8):
-                a = math.radians(k * 45)
-                pts.extend((x_right + math.cos(a) * r, y_top + math.sin(a) * r))
-            poly = self.canvas.create_polygon(*pts, outline="#2ECC71", fill="", width=2)
-            slit = self.canvas.create_line(x_right, y_top - 18, x_right, y_top + 18, fill="#A8FFD0", width=2)
-            self.events.append(WorldEventEffect("doom_seal", [poly, slit], x_right, y_top, life=2.2, extra={"r": r}))
+                a1, a2 = math.radians(k * 45), math.radians(22.5 + k * 45)
+                p1.extend((cx + math.cos(a1) * r1, cy + math.sin(a1) * r1))
+                p2.extend((cx + math.cos(a2) * r2, cy + math.sin(a2) * r2))
+            cids = [
+                self.canvas.create_polygon(*p1, outline="#2ECC71", fill="", width=3),
+                self.canvas.create_polygon(*p2, outline="#B8C2BC", fill="", width=2),
+                self.canvas.create_oval(cx - r1 * 1.12, cy - r1 * 1.12, cx + r1 * 1.12, cy + r1 * 1.12, outline="#1F8A4C", width=2),
+                # Doom glowing emerald visor slits in the center!
+                self.canvas.create_polygon(cx - 28, cy - 6, cx - 8, cy - 2, cx - 22, cy + 7, fill="#A8FFD0", outline="#2ECC71"),
+                self.canvas.create_polygon(cx + 28, cy - 6, cx + 8, cy - 2, cx + 22, cy + 7, fill="#A8FFD0", outline="#2ECC71"),
+            ]
+            self.events.append(WorldEventEffect("doom_seal", cids, cx, cy, life=3.2, extra={"r1": r1, "r2": r2}))
+            for i in range(12):
+                ang = (i / 12.0) * math.tau
+                self._spawn_particle(cx, cy, math.cos(ang) * 75, math.sin(ang) * 75 - 20, 3.6, 0.9, secondary=(i % 3 == 0))
 
-        else:
-            # Berserk: Quiet dramatic crimson Eclipse upward ember surge from bottom-right edge
-            bx = (pw - self.vx) - 180
-            by = (ph - self.vy) - 16
-            for _ in range(12):
-                self._spawn_particle(
-                    bx + random.uniform(-70, 70), by + random.uniform(-10, 10),
-                    random.uniform(-22, 22), random.uniform(-125, -55),
-                    random.uniform(2.6, 4.6), random.uniform(0.95, 1.55),
-                    secondary=(random.random() < 0.35),
-                )
+        elif self.theme == "inscryption":
+            # LESHY AWAKENS IN THE SHADOWS: Large glowing spiral amber eyes blinking + spectral etched-bone card!
+            cids = []
+            for dx in (-48, 48):
+                ex, ey = cx + dx, cy - 26
+                cids.append(self.canvas.create_oval(ex - 24, ey - 13, ex + 24, ey + 13, fill="#E08E45", outline="#FFE0AD", width=2))
+                cids.append(self.canvas.create_oval(ex - 11, ey - 9, ex + 11, ey + 9, outline="#5C705E", fill="", width=2))
+                cids.append(self.canvas.create_oval(ex - 5, ey - 6, ex + 5, ey + 6, fill="#120D0A", outline=""))
+            # Spectral etched-bone card materializing below Leshy's gaze
+            cw, ch = 36, 52
+            card_y = cy + 62
+            cids.append(self.canvas.create_rectangle(cx - cw, card_y - ch, cx + cw, card_y + ch, outline="#D8CCB8", fill="#18120E", width=2))
+            cids.append(self.canvas.create_polygon(cx - 20, card_y, cx, card_y - 14, cx + 20, card_y, cx, card_y + 14, outline="#E08E45", fill="", width=2))
+            self.events.append(WorldEventEffect("leshy_eyes", cids, cx, cy - 26, life=3.4))
 
     def _update_hold_seal(self, mx: int, my: int, dt: float):
         self._ensure_visible()
@@ -837,69 +947,95 @@ class CursorVFXOverlay:
             # Berserk & Doom: calm rising ember / arcane mote off cursor tip
             self._spawn_particle(ox, oy, random.uniform(-10, 10), random.uniform(-26, -10), random.uniform(1.9, 3.2), random.uniform(0.65, 1.05), secondary=(random.random() < 0.35))
 
-    # --- TIER 3: Full-Screen Ambient World Particles (Mouse-Independent) ---
+    # --- TIER 3: Full-Screen Ambient World Particles (Full-Height Lifespan & Distinct Shapes) ---
     def _spawn_ambient_item(self, preseed: bool = False):
         if len(self.ambient) >= MAX_AMBIENT:
             return
         self._ensure_visible()
-        ramp = self.cfg["primary_ramp"] if random.random() < 0.68 else self.cfg["secondary_ramp"]
+        ramp = self.cfg["primary_ramp"] if random.random() < 0.65 else self.cfg["secondary_ramp"]
 
         if self.theme == "winter":
-            # Gentle falling 4-point snowflakes from top across full screen
+            # Multi-depth falling 4-point snowflakes traversing full screen top -> bottom
             x = random.uniform(0, self.vw)
-            y = random.uniform(0, self.vh) if preseed else random.uniform(-20, -4)
-            sz = random.uniform(3.0, 6.2)
-            vx, vy = random.uniform(-12, 12), random.uniform(28, 62)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(-24, -4)
+            sz = random.uniform(3.2, 6.8)
+            vx, vy = random.uniform(-14, 14), random.uniform(44, 88)
             cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=False)
-            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(7.0, 13.0), kind, ramp, sway_amp=22.0))
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), kind, ramp, sway_amp=26.0))
 
         elif self.theme == "daredevil":
-            # Diagonal night rain streaks falling cleanly across the screen
-            x = random.uniform(0, self.vw + 160)
+            # Angled Hell's Kitchen night rain + occasional crimson sonar splash near bottom!
+            if random.random() < 0.14 and len(self.rings) < MAX_RINGS:
+                rx, ry = random.uniform(80, self.vw - 80), random.uniform(self.vh - 140, self.vh - 25)
+                rid = self.canvas.create_oval(rx - 4, ry - 4, rx + 4, ry + 4, outline="#C81D25", width=1)
+                self.rings.append(ShockRing(rid, [], rx, ry, max_r=38.0, life=0.65, ramp=self.cfg["rclick_ramp"]))
+            x = random.uniform(0, self.vw + 200)
             y = random.uniform(0, self.vh) if preseed else random.uniform(-60, -10)
-            length = random.uniform(16, 32)
-            col = "#4A4652" if random.random() < 0.72 else "#A82028"
+            length = random.uniform(18, 36)
+            col = "#504A58" if random.random() < 0.70 else "#C81D25"
             cid = self.canvas.create_line(x, y, x - length * 0.25, y + length, fill=col, width=1)
-            self.ambient.append(AmbientItem(cid, x, y, -95.0, 380.0, length, random.uniform(1.8, 3.4), "rain", (col, col), sway_amp=0.0))
+            self.ambient.append(AmbientItem(cid, x, y, -110.0, 440.0, length, random.uniform(2.6, 4.0), "rain", (col, col), sway_amp=0.0))
 
         elif self.theme == "tva":
-            # Vintage golden-amber timeline dust & crisp horizontal glitch ticks
-            x = random.uniform(20, self.vw - 20)
-            y = random.uniform(20, self.vh - 20)
-            sz = random.uniform(2.5, 5.5)
-            vx = random.uniform(18, 52) * random.choice((-1, 1))
-            vy = random.uniform(-6, 6)
-            cid, kind = self._create_shape(x, y, sz, ramp[1], secondary=(random.random() < 0.5))
-            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(1.6, 3.8), "tick", ramp, sway_amp=3.0))
+            # Streaming golden-amber Sacred Timeline telemetry bars gliding cleanly left -> right
+            x = random.uniform(0, self.vw) if preseed else random.uniform(-40, -6)
+            y = random.uniform(40, self.vh - 40)
+            sz = random.uniform(3.2, 6.2)
+            vx, vy = random.uniform(55, 115), random.uniform(-4, 4)
+            cid, kind = self._create_shape(x, y, sz, ramp[1], secondary=(random.random() < 0.45))
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), "tick", ramp, sway_amp=2.0))
 
         elif self.theme == "onepiece":
-            # Drifting Nika parchment cloud puffs, golden dawn glints & occasional violet Haki spark
-            x = random.uniform(0, self.vw)
-            y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 10, self.vh + 10)
+            # Stylized Nika cloud wisps, golden dawn glints & tiny violet Haki sparks drifting full-screen
+            x = random.uniform(0, self.vw) if preseed else random.uniform(-20, self.vw * 0.85)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 15, self.vh + 10)
             sec = random.random() < 0.30
-            sz = random.uniform(3.2, 6.2)
-            vx, vy = random.uniform(14, 38), random.uniform(-34, -14)
+            sz = random.uniform(3.8, 7.2)
+            vx, vy = random.uniform(24, 58), random.uniform(-62, -32)
             cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=sec)
-            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(6.0, 12.0), kind, ramp, sway_amp=16.0))
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), kind, ramp, sway_amp=22.0))
 
         elif self.theme == "inscryption":
-            # Slow drifting warm candle dust motes & eerie sage-green cabin fireflies
+            # Full-height drifting warm candlelit dust, amber embers & glowing sage fireflies
             x = random.uniform(0, self.vw)
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 15, self.vh + 10)
-            sec = random.random() < 0.35
-            sz = random.uniform(2.0, 3.8)
-            vx, vy = random.uniform(-10, 10), random.uniform(-24, -8)
-            cid, kind = self._create_shape(x, y, sz, ramp[1], secondary=sec)
-            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(6.0, 12.0), kind, ramp, sway_amp=18.0))
+            sec = random.random() < 0.38
+            sz = random.uniform(2.4, 4.5)
+            vx, vy = random.uniform(-16, 16), random.uniform(-58, -28)
+            cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=sec)
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(16.0, 26.0), kind, ramp, sway_amp=24.0))
 
-        else:
-            # Berserk (crimson Eclipse embers) & Doom (Latverian emerald arcane motes) rising upward!
+        elif self.theme == "doom":
+            # Rising Latverian emerald plasma diamonds & hollow arcane mini-octagons traveling full-height!
             x = random.uniform(0, self.vw)
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 12, self.vh + 10)
-            sz = random.uniform(2.2, 4.4)
-            vx, vy = random.uniform(-14, 14), random.uniform(-52, -22)
-            cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=(random.random() < 0.35))
-            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(5.5, 11.0), kind, ramp, sway_amp=18.0))
+            sz = random.uniform(3.4, 6.4)
+            vx, vy = random.uniform(-18, 18), random.uniform(-95, -52)
+            if random.random() < 0.35:
+                pts = []
+                for k in range(8):
+                    a = math.radians(k * 45)
+                    pts.extend((x + math.cos(a) * sz, y + math.sin(a) * sz))
+                cid = self.canvas.create_polygon(*pts, outline="#2ECC71", fill="", width=1)
+                kind = "sonar_ring"
+            else:
+                cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=(random.random() < 0.35))
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(13.0, 22.0), kind, ramp, sway_amp=22.0))
+
+        else:
+            # Berserk: Jagged crimson Eclipse embers & tumbling ash shards rising ALL THE WAY to the top!
+            x = random.uniform(0, self.vw)
+            y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 12, self.vh + 10)
+            sz = random.uniform(3.0, 6.0)
+            vx, vy = random.uniform(-24, 24), random.uniform(-125, -68)
+            if random.random() < 0.55:
+                # Sharp jagged Eclipse ember / cinder shard (NOT a plain dot!)
+                pts = (x, y - sz * 1.4, x + sz * 0.75, y - sz * 0.2, x + sz * 0.35, y + sz * 1.1, x - sz * 0.65, y + sz * 0.4)
+                cid = self.canvas.create_polygon(*pts, fill=ramp[0], outline="")
+                kind = "ember"
+            else:
+                cid, kind = self._create_shape(x, y, sz * 0.85, ramp[0], secondary=True)
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(12.0, 20.0), kind, ramp, sway_amp=28.0))
 
     def _spawn_slash(self, x1: float, y1: float, x2: float, y2: float):
         self._ensure_visible()
@@ -1063,6 +1199,11 @@ class CursorVFXOverlay:
             self._toggle_ambient()
         self.prev_amb_hotkey = amb_combo
 
+        cur_combo = ctrl and alt and self._key_down(VK_C)
+        if cur_combo and not self.prev_cursor_hotkey:
+            self._toggle_cursor_vfx()
+        self.prev_cursor_hotkey = cur_combo
+
         kb_combo = ctrl and alt and self._key_down(VK_K)
         if kb_combo and not self.prev_kb_hotkey:
             self.kb_sparks_enabled = not self.kb_sparks_enabled
@@ -1184,39 +1325,92 @@ class CursorVFXOverlay:
                     self.canvas.delete(cid)
                 continue
             t = ev.age / ev.life
-            if ev.kind == "leshy_eyes":
-                # Smooth blink around t in [0.42, 0.56], fade out after 0.78
-                if 0.42 < t < 0.56:
-                    ey_h = 1.0
-                elif t > 0.78:
-                    ey_h = max(1.0, 6.0 * (1.0 - (t - 0.78) / 0.22))
-                else:
-                    ey_h = 6.0
-                for idx_eye, dx in enumerate((-26, 26)):
-                    ex, ey = ev.cx + dx, ev.cy
-                    self.canvas.coords(ev.cids[idx_eye * 2], ex - 11, ey - ey_h, ex + 11, ey + ey_h)
-                    pr = min(3.5, ey_h * 0.7)
-                    self.canvas.coords(ev.cids[idx_eye * 2 + 1], ex - pr, ey - pr, ex + pr, ey + pr)
-            elif ev.kind == "doom_seal":
-                ang = ev.age * 1.4
-                r = ev.extra.get("r", 34.0)
-                pts = []
-                for k in range(8):
-                    a = ang + k * (math.pi / 4.0)
-                    pts.extend((ev.cx + math.cos(a) * r, ev.cy + math.sin(a) * r))
-                self.canvas.coords(ev.cids[0], *pts)
+            if ev.kind == "berserk_awakening":
+                # Menacing pulse -> fade through deep crimson -> ash!
+                col = self.cfg["ring_ramp"][min(4, int(max(0.0, (t - 0.35) / 0.65) * 5))] if t > 0.35 else ("#FF384B" if int(ev.age * 10) % 2 == 0 else "#D61F32")
+                for cid in ev.cids:
+                    ct = self.canvas.type(cid)
+                    if ct in ("oval", "polygon"):
+                        # Keep eyes filled crimson, rings/brand outlined
+                        if self.canvas.itemcget(cid, "fill"):
+                            self.canvas.itemconfigure(cid, fill=col, outline=col)
+                        else:
+                            self.canvas.itemconfigure(cid, outline=col)
+                    else:
+                        self.canvas.itemconfigure(cid, fill=col)
+            elif ev.kind == "winter_aurora":
+                # Rotate inner frost mandala + gentle shimmer on aurora arc
+                ang = ev.age * 0.9
+                r = ev.extra.get("r", 56.0)
+                for k in range(6):
+                    a = ang + k * (math.pi / 3.0)
+                    self.canvas.coords(ev.cids[2 + k], ev.cx, ev.cy, ev.cx + math.cos(a) * r, ev.cy + math.sin(a) * r)
+                hpts = []
+                for k in range(6):
+                    a = ang + k * (math.pi / 3.0)
+                    hpts.extend((ev.cx + math.cos(a) * (r * 0.52), ev.cy + math.sin(a) * (r * 0.52)))
+                self.canvas.coords(ev.cids[8], *hpts)
+                if t > 0.65:
+                    col = self.cfg["ring_ramp"][min(4, int(((t - 0.65) / 0.35) * 5))]
+                    for cid in ev.cids:
+                        if self.canvas.type(cid) == "polygon":
+                            self.canvas.itemconfigure(cid, outline=col)
+                        else:
+                            self.canvas.itemconfigure(cid, fill=col)
+            elif ev.kind == "dd_beacon":
                 col = self.cfg["ring_ramp"][min(4, int(t * 5))]
-                self.canvas.itemconfigure(ev.cids[0], outline=col)
-                self.canvas.itemconfigure(ev.cids[1], fill=col)
+                for cid in ev.cids:
+                    if self.canvas.type(cid) == "oval":
+                        self.canvas.itemconfigure(cid, outline=col)
+                    else:
+                        self.canvas.itemconfigure(cid, fill=col)
+            elif ev.kind == "leshy_eyes":
+                # Haunting blink around t in [0.40, 0.54], slow vanish after 0.78
+                if 0.40 < t < 0.54:
+                    ey_h = 1.5
+                elif t > 0.78:
+                    ey_h = max(1.0, 13.0 * (1.0 - (t - 0.78) / 0.22))
+                else:
+                    ey_h = 13.0
+                for idx_eye, dx in enumerate((-48, 48)):
+                    ex, ey = ev.cx + dx, ev.cy
+                    self.canvas.coords(ev.cids[idx_eye * 3], ex - 24, ey - ey_h, ex + 24, ey + ey_h)
+                    sr_y = min(9.0, ey_h * 0.75)
+                    self.canvas.coords(ev.cids[idx_eye * 3 + 1], ex - 11, ey - sr_y, ex + 11, ey + sr_y)
+                    pr_y = min(6.0, ey_h * 0.55)
+                    self.canvas.coords(ev.cids[idx_eye * 3 + 2], ex - 5, ey - pr_y, ex + 5, ey + pr_y)
+                if t > 0.75:
+                    col = self.cfg["ring_ramp"][min(4, int(((t - 0.75) / 0.25) * 5))]
+                    self.canvas.itemconfigure(ev.cids[6], outline=col)
+                    self.canvas.itemconfigure(ev.cids[7], outline=col)
+            elif ev.kind == "doom_seal":
+                ang = ev.age * 1.15
+                r1, r2 = ev.extra.get("r1", 78.0), ev.extra.get("r2", 52.0)
+                p1, p2 = [], []
+                for k in range(8):
+                    a1, a2 = ang + k * (math.pi / 4.0), -ang * 1.3 + k * (math.pi / 4.0)
+                    p1.extend((ev.cx + math.cos(a1) * r1, ev.cy + math.sin(a1) * r1))
+                    p2.extend((ev.cx + math.cos(a2) * r2, ev.cy + math.sin(a2) * r2))
+                self.canvas.coords(ev.cids[0], *p1)
+                self.canvas.coords(ev.cids[1], *p2)
+                if t > 0.65:
+                    col = self.cfg["ring_ramp"][min(4, int(((t - 0.65) / 0.35) * 5))]
+                    for cid in ev.cids[:3]:
+                        self.canvas.itemconfigure(cid, outline=col)
+                    for cid in ev.cids[3:]:
+                        self.canvas.itemconfigure(cid, fill=col, outline=col)
             elif ev.kind == "tva_branch":
-                if t > 0.55:
-                    # Prune branch cleanly!
-                    self.canvas.itemconfigure(ev.cids[1], fill="#42280A")
-                if t > 0.72:
-                    col = self.cfg["ring_ramp"][min(4, int(t * 5))]
-                    self.canvas.itemconfigure(ev.cids[0], fill=col)
+                if 0.45 < t < 0.62:
+                    # Flash rogue branch red/gold before pruning!
+                    self.canvas.itemconfigure(ev.cids[2], fill="#FAF0D7" if int(ev.age * 18) % 2 == 0 else "#FF5252")
+                elif t >= 0.62:
+                    self.canvas.itemconfigure(ev.cids[2], state="hidden")
+                if t > 0.78:
+                    col = self.cfg["ring_ramp"][min(4, int(((t - 0.78) / 0.22) * 5))]
+                    self.canvas.itemconfigure(ev.cids[1], fill=col)
+                    self.canvas.itemconfigure(ev.cids[4], fill=col)
             elif ev.kind == "haki_bolt":
-                vis = "normal" if (int(ev.age * 28) % 2 == 0) else "hidden"
+                vis = "normal" if (int(ev.age * 24) % 2 == 0) else "hidden"
                 for cid in ev.cids:
                     self.canvas.itemconfigure(cid, state=vis)
             alive_ev.append(ev)

@@ -34,13 +34,13 @@ except Exception:
     HAS_PIL = False
 
 WORLDS = [
-    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",    "#A31621", "#141016", "Rising Crimson Embers + Eclipse Surge"),
-    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",      "#3898D6", "#0D1826", "Falling Snowflakes + Winter Wind Gust"),
-    ("doom",        "Doom World",        "Latveria & Arcane Chevron",       "#1F8A4C", "#101914", "Emerald Arcane Motes + Rotating Seal"),
-    ("daredevil",   "Daredevil World",   "Hell's Kitchen & Radar Sense",    "#C81D25", "#170F12", "Night Rain + Corner Radar Sweep"),
-    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton", "#D48B28", "#1C1712", "Amber Timeline Ticks + Branch Prune"),
-    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",     "#F5B700", "#1A1B2E", "Nika Clouds + Conqueror's Haki Arc"),
-    ("inscryption", "Inscryption World", "Cabin Noir & Carved Bone Quill",  "#E08E45", "#1B140F", "Candle Dust + Blinking Leshy Eyes"),
+    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",    "#A31621", "#141016", "Eclipse Ash + Beast of Darkness Awakening"),
+    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",      "#3898D6", "#0D1826", "Full-Screen Snow + Aurora & Frost Mandala"),
+    ("doom",        "Doom World",        "Latveria & Arcane Chevron",       "#1F8A4C", "#101914", "Emerald Octagons + Sovereign Arcane Sigil"),
+    ("daredevil",   "Daredevil World",   "Hell's Kitchen & Radar Sense",    "#C81D25", "#170F12", "Night Rain + Full-Screen Radar Sweep"),
+    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton", "#D48B28", "#1C1712", "Timeline Stream + Nexus Branch & Prune"),
+    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",     "#F5B700", "#1A1B2E", "Nika Clouds + Conqueror's Haki Clash"),
+    ("inscryption", "Inscryption World", "Cabin Noir & Carved Bone Quill",  "#E08E45", "#1B140F", "Candle Dust + Leshy Eyes & Spectral Card"),
 ]
 
 BG = "#0D0E12"
