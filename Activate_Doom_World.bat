@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 echo ============================================================
-echo   ACTIVATING FULL DOOM WORLD (LATVERIA — ZERO-BLOAT THEME)
+echo   ACTIVATING FULL DOOM WORLD (LATVERIA - ZERO-BLOAT THEME)
 echo ============================================================
 python "engine\cursor_vfx.pyw" --stop
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0DoomTheme\apply_doom_theme.ps1"

@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 echo ============================================================
-echo   ACTIVATING FULL TVA WORLD (SACRED TIMELINE — ZERO-BLOAT)
+echo   ACTIVATING FULL TVA WORLD (SACRED TIMELINE - ZERO-BLOAT)
 echo ============================================================
 python "engine\cursor_vfx.pyw" --stop
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0TVATheme\apply_tva_theme.ps1"

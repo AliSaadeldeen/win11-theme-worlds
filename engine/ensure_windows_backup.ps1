@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Ensures the current machine's original stock Windows 11 appearance is backed up ONCE
   to BerserkTheme\backup_state.json before ANY world theme modifies the system.
@@ -40,7 +40,7 @@ function Get-CurrentLockScreenPath {
     return $null
 }
 
-Write-Host "First run detected — backing up your stock Windows 11 appearance to backup_state.json..." -ForegroundColor Cyan
+Write-Host "First run detected - backing up your stock Windows 11 appearance to backup_state.json..." -ForegroundColor Cyan
 
 $colorsMap = @{}
 if (Test-Path $RegColors) {

@@ -3,7 +3,7 @@
   Zero-bloat, 100% native & reversible Berserk Windows 11 Theme Applier.
   Saves your current Windows state to backup_state.json first (never overwrites an existing backup),
   then applies Dark Mode, deep crimson (#A31621) accent, Berserk desktop & lock screen wallpapers,
-  and custom Recycle Bin & This PC icons — zero background processes.
+  and custom Recycle Bin & This PC icons - zero background processes.
 #>
 
 $ErrorActionPreference = 'Stop'

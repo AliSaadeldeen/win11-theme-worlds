@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 echo ============================================================
-echo   ACTIVATING FULL DAREDEVIL WORLD (RADAR SENSE — ZERO-BLOAT)
+echo   ACTIVATING FULL DAREDEVIL WORLD (RADAR SENSE - ZERO-BLOAT)
 echo ============================================================
 python "engine\cursor_vfx.pyw" --stop
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0DaredevilTheme\apply_daredevil_theme.ps1"
