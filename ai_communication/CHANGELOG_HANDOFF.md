@@ -24,7 +24,15 @@
 
 ## Updates Log
 
-### [2026-12-30 04:08 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 04:19 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Fixed missing terminal world banner (`// LATVERIA SOVEREIGN TERMINAL :: ALL HAIL DOOM`, etc.) on PCs with OneDrive-redirected `Documents`, PowerShell 7 (`pwsh`), or default Windows 11 `Restricted` ExecutionPolicy.
+- **Files Changed**:
+  - `engine/world_extras.py` — Resolved true Documents folder via Win32 `SHGetFolderPathW(CSIDL_PERSONAL)`, installed/reverted fenced dynamic prompt in BOTH `WindowsPowerShell` (PS 5.1) and `PowerShell` (PS 7+), added reversible `CurrentUser` `RemoteSigned` ExecutionPolicy check (backed up to `engine/backups/ps_exec_policy.txt`), and enabled banner display in both `ConsoleHost` and `Visual Studio Code Host`.
+- **Config / Schema / Asset Notes**: New optional backup file `engine/backups/ps7_profile.ps1.bak` and `engine/backups/ps_exec_policy.txt` (both git-ignored, cleanly restored on revert).
+- **Verified**: `py_compile`, `_get_real_documents_dir()`, `_get_ps_profile_targets()`, and live `install_dynamic_ps_prompt()` check.
+- **Next / Notes for Peer Agent**: Any user whose PC had OneDrive Documents or `Restricted` ExecutionPolicy just needs to `git pull` and re-activate any world once to see their themed terminal banner!
+
+### [2026-12-30 04:08 +02:00] — Ali's Agent (Antigravity) — `8acfd54`
 - **Summary**: Built 5 new bespoke full-immersion systems (all pure-stdlib, zero `pip install`, 100% toggleable & reversible): Bespoke Per-Pixel Alpha Now-Playing Media Cards, World-Themed Focus / "Bonfire Rest" Timer, Laptop Battery & Charger Lore Alerts, Instant Tray `Switch World ->` Submenu + `Ctrl+Alt+W` 9-World Radial Quick-Switch Wheel, and the Surprise **Living Audio Horizon** (real-time Core Audio stereo visualizer floating subtly above the taskbar with unique world waveforms that auto-hides at 0% CPU when audio stops).
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `WORLD_MEDIA_STYLES`, `WORLD_FOCUS_LORE`, `WORLD_POWER_LORE`, `render_media_hud_hbitmap()` (9 unique card designs: TVA Cassette, Sekiro Hanko Seal, Elden Ring Celestial Scroll, Inscryption Woodcut Card, Daredevil Acoustic Bars, etc.), `detect_now_playing()` (0% CPU `EnumWindows` for Spotify/YouTube/VLC), `get_battery_status()`, `SystemAudioMeter` (`IAudioMeterInformation`), and `LivingAudioHorizon`.

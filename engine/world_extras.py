@@ -31,9 +31,34 @@ WORLDS_DIR = ROOT_DIR / "worlds"
 BACKUPS_DIR = ENGINE_DIR / "backups"
 EXTRAS_BACKUP_FILE = BACKUPS_DIR / "backup_extras.json"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
-PS_PROFILE_PATH = Path.home() / "Documents" / "WindowsPowerShell" / "Microsoft.PowerShell_profile.ps1"
 PS_FENCE_START = "# >>> WIN11-THEME-WORLDS PROMPT >>>"
 PS_FENCE_END = "# <<< WIN11-THEME-WORLDS PROMPT <<<"
+
+
+def _get_real_documents_dir() -> Path:
+    """Resolve real Windows Documents folder (handles OneDrive redirection automatically!)."""
+    try:
+        buf = ctypes.create_unicode_buffer(260)
+        # CSIDL_PERSONAL = 5
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:
+            p = Path(buf.value)
+            if p.exists():
+                return p
+    except Exception:
+        pass
+    return Path.home() / "Documents"
+
+
+def _get_ps_profile_targets() -> list[tuple[Path, Path]]:
+    """Return list of (profile_path, backup_path) for BOTH Windows PowerShell 5.1 and PowerShell 7+."""
+    docs = _get_real_documents_dir()
+    return [
+        (docs / "WindowsPowerShell" / "Microsoft.PowerShell_profile.ps1", BACKUPS_DIR / "ps_profile.ps1.bak"),
+        (docs / "PowerShell" / "Microsoft.PowerShell_profile.ps1", BACKUPS_DIR / "ps7_profile.ps1.bak"),
+    ]
+
+
+PS_PROFILE_PATH = _get_real_documents_dir() / "WindowsPowerShell" / "Microsoft.PowerShell_profile.ps1"
 
 SOUND_EVENTS = [
     ("AppEvents\\Schemes\\Apps\\.Default\\Notification.Default", "notify.wav"),
@@ -770,22 +795,55 @@ def notify_shell():
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
 
 
+def _ensure_ps_execution_policy():
+    """Ensure CurrentUser PowerShell ExecutionPolicy allows local profile scripts (zero admin, 100% reversible)."""
+    ep_bak = BACKUPS_DIR / "ps_exec_policy.txt"
+    try:
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        r_eff = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Get-ExecutionPolicy"],
+            startupinfo=si, capture_output=True, text=True, timeout=8,
+        )
+        eff = (r_eff.stdout or "").strip()
+        if eff in ("Restricted", "AllSigned", ""):
+            if not ep_bak.exists():
+                r_cu = subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", "Get-ExecutionPolicy -Scope CurrentUser"],
+                    startupinfo=si, capture_output=True, text=True, timeout=8,
+                )
+                BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+                ep_bak.write_text((r_cu.stdout or "Undefined").strip(), encoding="utf-8")
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force"],
+                startupinfo=si, capture_output=True, text=True, timeout=8,
+            )
+            print("Enabled PowerShell CurrentUser RemoteSigned policy so terminal banner loads cleanly.")
+    except Exception:
+        pass
+
+
+def _revert_ps_execution_policy():
+    ep_bak = BACKUPS_DIR / "ps_exec_policy.txt"
+    if not ep_bak.exists():
+        return
+    try:
+        orig = ep_bak.read_text(encoding="utf-8", errors="ignore").strip() or "Undefined"
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", f"Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy {orig} -Force"],
+            startupinfo=si, capture_output=True, text=True, timeout=8,
+        )
+        ep_bak.unlink(missing_ok=True)
+        print(f"Restored PowerShell CurrentUser ExecutionPolicy to '{orig}'.")
+    except Exception:
+        pass
+
+
 def install_dynamic_ps_prompt():
-    """Install a lightweight, dynamic PowerShell prompt that reflects the active world (0 MB RAM)."""
-    PS_PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    ps_bak = BACKUPS_DIR / "ps_profile.ps1.bak"
-    if not ps_bak.exists():
-        BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
-        if PS_PROFILE_PATH.exists():
-            shutil.copy2(PS_PROFILE_PATH, ps_bak)
-        else:
-            ps_bak.write_text("", encoding="utf-8")
-
-    existing = PS_PROFILE_PATH.read_text(encoding="utf-8", errors="ignore") if PS_PROFILE_PATH.exists() else ""
-    # Strip any previous fenced block cleanly
-    pattern = re.compile(re.escape(PS_FENCE_START) + r".*?" + re.escape(PS_FENCE_END) + r"\r?\n?", re.DOTALL)
-    cleaned = re.sub(pattern, "", existing).rstrip()
-
+    """Install a lightweight, dynamic PowerShell prompt in BOTH PS 5.1 & PS 7+ profiles (handles OneDrive Documents + Restricted policy!)."""
+    _ensure_ps_execution_policy()
     active_file_ps = str(ACTIVE_THEME_FILE).replace("'", "''")
     block = f"""{PS_FENCE_START}
 $script:__Win11WorldMap = @{{
@@ -799,7 +857,7 @@ $script:__Win11WorldMap = @{{
     sekiro      = @('[ASHINA]',          'Magenta',    '// ASHINA TEMPLE TERMINAL :: SHADOWS DIE TWICE')
     eldenring   = @('[GRACE]',           'Cyan',       '// SIOFRA STARLIGHT :: SITE OF GRACE DISCOVERED')
 }}
-if ($Host.Name -eq 'ConsoleHost' -and -not $env:WIN11_WORLD_BANNER_SHOWN) {{
+if ($Host.Name -in @('ConsoleHost', 'Visual Studio Code Host') -and -not $env:WIN11_WORLD_BANNER_SHOWN) {{
     $env:WIN11_WORLD_BANNER_SHOWN = '1'
     $__wt = 'berserk'
     if (Test-Path '{active_file_ps}') {{
@@ -822,28 +880,44 @@ function global:prompt {{
 }}
 {PS_FENCE_END}
 """
-    final_txt = (cleaned + "\n\n" + block) if cleaned else block
-    PS_PROFILE_PATH.write_text(final_txt, encoding="utf-8")
-    print("Updated dynamic World PowerShell prompt.")
+    pattern = re.compile(re.escape(PS_FENCE_START) + r".*?" + re.escape(PS_FENCE_END) + r"\r?\n?", re.DOTALL)
+    BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+    for prof_path, bak_path in _get_ps_profile_targets():
+        try:
+            prof_path.parent.mkdir(parents=True, exist_ok=True)
+            if not bak_path.exists():
+                if prof_path.exists():
+                    shutil.copy2(prof_path, bak_path)
+                else:
+                    bak_path.write_text("", encoding="utf-8")
+            existing = prof_path.read_text(encoding="utf-8", errors="ignore") if prof_path.exists() else ""
+            cleaned = re.sub(pattern, "", existing).rstrip()
+            final_txt = (cleaned + "\n\n" + block) if cleaned else block
+            prof_path.write_text(final_txt, encoding="utf-8")
+        except Exception as e:
+            print(f"Skipped profile {prof_path}: {e}")
+    print("Updated dynamic World PowerShell prompts (PS 5.1 & PS 7+).")
 
 
 def revert_dynamic_ps_prompt():
-    ps_bak = BACKUPS_DIR / "ps_profile.ps1.bak"
-    if ps_bak.exists():
-        content = ps_bak.read_text(encoding="utf-8", errors="ignore")
-        if content.strip():
-            PS_PROFILE_PATH.write_text(content, encoding="utf-8")
-        elif PS_PROFILE_PATH.exists():
-            PS_PROFILE_PATH.unlink(missing_ok=True)
-        print("Restored original PowerShell profile.")
-    elif PS_PROFILE_PATH.exists():
-        existing = PS_PROFILE_PATH.read_text(encoding="utf-8", errors="ignore")
-        pattern = re.compile(re.escape(PS_FENCE_START) + r".*?" + re.escape(PS_FENCE_END) + r"\r?\n?", re.DOTALL)
-        cleaned = re.sub(pattern, "", existing).strip()
-        if cleaned:
-            PS_PROFILE_PATH.write_text(cleaned + "\n", encoding="utf-8")
-        else:
-            PS_PROFILE_PATH.unlink(missing_ok=True)
+    pattern = re.compile(re.escape(PS_FENCE_START) + r".*?" + re.escape(PS_FENCE_END) + r"\r?\n?", re.DOTALL)
+    for prof_path, bak_path in _get_ps_profile_targets():
+        if bak_path.exists():
+            content = bak_path.read_text(encoding="utf-8", errors="ignore")
+            if content.strip():
+                prof_path.parent.mkdir(parents=True, exist_ok=True)
+                prof_path.write_text(content, encoding="utf-8")
+            elif prof_path.exists():
+                prof_path.unlink(missing_ok=True)
+            print(f"Restored original PowerShell profile ({prof_path.parent.name}).")
+        elif prof_path.exists():
+            existing = prof_path.read_text(encoding="utf-8", errors="ignore")
+            cleaned = re.sub(pattern, "", existing).strip()
+            if cleaned:
+                prof_path.write_text(cleaned + "\n", encoding="utf-8")
+            else:
+                prof_path.unlink(missing_ok=True)
+    _revert_ps_execution_policy()
 
 
 def main():
