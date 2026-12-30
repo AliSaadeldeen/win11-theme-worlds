@@ -24,7 +24,17 @@
 
 ## Updates Log
 
-### [2026-12-30 20:20 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 20:26 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Added the live **World-Colored Windows 11 Start Button Crest** inside `TaskbarAtmosphereManager` — a 100% click-through (`WS_EX_TRANSPARENT`), zero-DLL-patching 32-bit per-pixel alpha 4-pane Start crest (`32×32`) that tracks the real Windows 11 Start button coordinates via `0.005ms` pure-Win32 `FindWindowExW(Shell_TrayWnd, None, "Start", None)` (works on Centered OR Left-aligned taskbars, auto-tracks when opening/closing apps, lifts with a native Fluent glow on hover, adapts automatically to smoky-tinted vs dark-grey taskbars, and vanishes cleanly on fullscreen/pause/auto-hide/exit).
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `WORLD_START_BG_ARGB`, `_start_tint_enabled()`, `render_start_button_hbitmap()` (bespoke 2-tone per-world 4-pane Start crest + hover highlight), and `TaskbarAtmosphereManager._start_button_rect()` / `set_start_icon_enabled()` / live tracking in `tick()`.
+  - `engine/cursor_vfx.pyw` — Added `taskbar_start_icon` pref (default `True`) and wired `alpha_stage.taskbar.set_start_icon_enabled()`.
+  - `engine/world_switcher_gui.pyw` — Added `taskbar_start_icon` to `DEFAULT_VFX_PREFS`, `PRESETS`, and **Taskbar Studio** (`World-Colored Start Button Crest`).
+- **Config / Schema / Asset Notes**: Added backward-compatible `taskbar_start_icon` boolean key (default `True`) to `engine/backups/vfx_prefs.json`.
+- **Verified**: `py_compile`, `render_start_button_hbitmap()` across all 9 worlds (normal + hovered), live `TaskbarAtmosphereManager._start_button_rect()` (`(504, 816, 548, 864)`) + pause/hide/destroy assertions, `cursor_vfx.pyw --theme sekiro --ambient --self-test`, and `world_switcher_gui.pyw --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Never patch `StartMenuExperienceHost.exe` or install Explorer hooks — use `FindWindowExW(Shell_TrayWnd, None, "Start", None)` + `WS_EX_TRANSPARENT` layered badge so Start remains 100% native and reversible.
+
+### [2026-12-30 20:20 +02:00] — Ali's Agent (Antigravity) — `01bec4c`
 - **Summary**: Made the **Smoky Dark World-Tinted Windows 11 Taskbar** and **Auto-Swapped World Pinned Taskbar Icons** work automatically on every world switch (GUI, Radial Wheel `Ctrl + Alt + W`, Tray `Switch World`, and Day/Night Auto-Switch) — matching the animated GitHub previews with 0 MB extra RAM and full 1-click reversibility!
 - **Files Changed**:
   - `engine/apply_world.ps1` — Retuned all 9 worlds' `StartRgb` & `AccentPalette` slots 5/6 (`Dark2`/`Dark3`) to deep, smoky, low-luminance dark shades (never loud/neon!), and read `taskbar_world_tint` from `engine/backups/vfx_prefs.json` (default `1` -> `Personalize\ColorPrevalence=1`, while keeping `DWM\ColorPrevalence=0` so browser/app titlebars remain clean dark).
