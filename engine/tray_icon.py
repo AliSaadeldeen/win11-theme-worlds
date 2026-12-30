@@ -13,6 +13,7 @@ import time
 WM_USER = 0x0400
 WM_TRAYICON = WM_USER + 20
 WM_VOL_KEY = WM_USER + 22
+WM_SCROLL_EVT = WM_USER + 23
 WM_TIMER = 0x0113
 WM_DEVICECHANGE = 0x0219
 DBT_DEVICEARRIVAL = 0x8000
@@ -25,7 +26,9 @@ WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
 WM_SYSKEYUP = 0x0105
+WM_MOUSEWHEEL = 0x020A
 WH_KEYBOARD_LL = 13
+WH_MOUSE_LL = 14
 VK_VOLUME_MUTE = 0xAD
 VK_VOLUME_DOWN = 0xAE
 VK_VOLUME_UP = 0xAF
@@ -92,11 +95,18 @@ CMD_FOCUS_50 = 1032
 CMD_FOCUS_5 = 1033
 CMD_FOCUS_CANCEL = 1034
 CMD_BRIGHTNESS_HUD = 1035
+CMD_SCROLL_VFX = 1036
+CMD_CIRCLE_VORTEX = 1037
+CMD_TASKBAR_GLASS = 1038
+CMD_TASKBAR_RIM = 1039
+CMD_TASKBAR_TELEMETRY = 1040
 CMD_SESSION_UNLOCK = 1098
 CMD_USB_ARRIVED = 1099
 CMD_VOL_UP = 1101
 CMD_VOL_DOWN = 1102
 CMD_VOL_MUTE = 1103
+CMD_SCROLL_UP = 1104
+CMD_SCROLL_DOWN = 1105
 CMD_SWITCH_BASE = 1200  # 1200..1208 -> instant Switch World submenu
 WORLD_IDS = ("berserk", "winter", "doom", "daredevil", "tva", "onepiece", "inscryption", "sekiro", "eldenring")
 WORLD_LABELS = (
@@ -115,6 +125,16 @@ class KBDLLHOOKSTRUCT(ctypes.Structure):
     _fields_ = [
         ("vkCode", wintypes.DWORD),
         ("scanCode", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("pt", wintypes.POINT),
+        ("mouseData", wintypes.DWORD),
         ("flags", wintypes.DWORD),
         ("time", wintypes.DWORD),
         ("dwExtraInfo", ctypes.c_size_t),
@@ -173,6 +193,9 @@ class NativeTrayIcon:
         self.hwnd = None
         self.hicon = None
         self.hhook = None
+        self._mouse_hook_proc = None
+        self.hmhook = None
+        self._last_scroll_t = 0.0
         self.added_ok = False
         self._thread = None
         self._stopped = False
@@ -304,13 +327,20 @@ class NativeTrayIcon:
         add_chk(h_typ, CMD_KEYS, "Power-Mode Typing & Combos (Ctrl+Alt+K)", st.get("keys", True))
         add_chk(h_typ, CMD_KEY_FOLEY, "Quiet Keystroke Foley", st.get("key_foley", False))
         add_chk(h_typ, CMD_IDLE, "Idle Cursor Aura (Ctrl+Alt+I)", st.get("idle", True))
+        add_chk(h_typ, CMD_SCROLL_VFX, "Lore Scroll-Wheel Trail VFX", st.get("scroll_vfx", True))
         add_chk(h_typ, CMD_SHAKE, "Shake-to-Awaken Mouse Surge", st.get("shake", True))
+        add_chk(h_typ, CMD_CIRCLE_VORTEX, "Circle Gesture -> World Portal Vortex", st.get("circle_vortex", True))
         add_chk(h_typ, CMD_MICRO_ECHOES, "Copy & Screenshot Micro-Echoes", st.get("micro_echoes", True))
         self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_typ), "Typing & Interactions")
 
         # 5. HUDs & Audio -> Submenu
         h_hud = self.u32.CreatePopupMenu()
         add_chk(h_hud, CMD_MUTE_ALL_AUDIO, "Mute All VFX Sounds (Master)", st.get("mute_all_audio", False))
+        self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
+        tglass = st.get("taskbar_glass", "dynamic").title()
+        self.u32.AppendMenuW(h_hud, MF_STRING, CMD_TASKBAR_GLASS, f"Taskbar Glass: {tglass}  (Click to Cycle)")
+        add_chk(h_hud, CMD_TASKBAR_RIM, "Taskbar Luminous World Rim", st.get("taskbar_rim", True))
+        add_chk(h_hud, CMD_TASKBAR_TELEMETRY, "Taskbar Lore Telemetry Pill", st.get("taskbar_telemetry", True))
         self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
         add_chk(h_hud, CMD_VOL_HUD, "Themed Volume Bar HUD", st.get("vol_hud", True))
         add_chk(h_hud, CMD_BRIGHTNESS_HUD, "Themed Brightness Bar HUD", st.get("brightness_hud", True))
@@ -394,6 +424,9 @@ class NativeTrayIcon:
                 elif wp == VK_VOLUME_MUTE:
                     self.on_command_fn(CMD_VOL_MUTE)
                 return 0
+            elif msg == WM_SCROLL_EVT:
+                self.on_command_fn(CMD_SCROLL_UP if wp else CMD_SCROLL_DOWN)
+                return 0
             elif wm_taskbar_created and msg == wm_taskbar_created:
                 # Explorer / Taskbar restarted (e.g. after switching worlds) -> re-register tray icon!
                 self._ensure_tray_icon()
@@ -467,11 +500,29 @@ class NativeTrayIcon:
         self._kbd_hook_proc = HOOKPROC(ll_kbd_proc)
         self.hhook = self.u32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kbd_hook_proc, None, 0)
 
+        # Ultra-lightweight pass-through scroll wheel hook (never blocks scrolling; throttled >= 45ms!)
+        def ll_mouse_proc(nCode, wParam, lParam):
+            if nCode == 0 and wParam == WM_MOUSEWHEEL and lParam:
+                now_m = time.perf_counter()
+                if (now_m - self._last_scroll_t) >= 0.045:
+                    ms = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                    delta = ctypes.c_short((ms.mouseData >> 16) & 0xFFFF).value
+                    if delta != 0:
+                        self._last_scroll_t = now_m
+                        self.u32.PostMessageW(self.hwnd, WM_SCROLL_EVT, 1 if delta > 0 else 0, 0)
+            return self.u32.CallNextHookEx(self.hmhook, nCode, wParam, lParam)
+
+        self._mouse_hook_proc = HOOKPROC(ll_mouse_proc)
+        self.hmhook = self.u32.SetWindowsHookExW(WH_MOUSE_LL, self._mouse_hook_proc, None, 0)
+
         msg = MSG()
         while self.u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             self.u32.TranslateMessage(ctypes.byref(msg))
             self.u32.DispatchMessageW(ctypes.byref(msg))
 
+        if self.hmhook:
+            self.u32.UnhookWindowsHookEx(self.hmhook)
+            self.hmhook = None
         if self.hhook:
             self.u32.UnhookWindowsHookEx(self.hhook)
             self.hhook = None

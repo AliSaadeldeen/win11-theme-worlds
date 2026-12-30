@@ -56,12 +56,14 @@ try:
         CMD_PAUSE, CMD_CURSOR_VFX, CMD_AMBIENT, CMD_INTENSITY,
         CMD_EVENTS_TOGGLE, CMD_EVENT_SOUND, CMD_EVENT,
         CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE,
-        CMD_VOL_HUD, CMD_BRIGHTNESS_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
+        CMD_VOL_HUD, CMD_BRIGHTNESS_HUD, CMD_SCROLL_VFX, CMD_CIRCLE_VORTEX,
+        CMD_TASKBAR_GLASS, CMD_TASKBAR_RIM, CMD_TASKBAR_TELEMETRY,
+        CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
         CMD_MEDIA_HUD, CMD_BATTERY_HUD, CMD_AUDIO_HORIZON, CMD_WORLD_WHEEL,
         CMD_DESKTOP_CLOCK, CMD_STUDY_MODE, CMD_KEY_FOLEY, CMD_MICRO_ECHOES, CMD_MUTE_ALL_AUDIO,
         CMD_UNLOCK_GREETING, CMD_WEATHER_CLOCK, CMD_DAILY_RHYTHM, CMD_HOURLY_CHIME, CMD_SESSION_UNLOCK,
         CMD_FOCUS_25, CMD_FOCUS_50, CMD_FOCUS_5, CMD_FOCUS_CANCEL,
-        CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE, CMD_SWITCH_BASE, WORLD_IDS,
+        CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE, CMD_SCROLL_UP, CMD_SCROLL_DOWN, CMD_SWITCH_BASE, WORLD_IDS,
         CMD_SWITCHER, CMD_QUIT,
     )
     HAS_TRAY = True
@@ -287,6 +289,11 @@ DEFAULT_PREFS = {
     "autopause": True,
     "vol_hud": True,
     "brightness_hud": True,
+    "scroll_vfx": True,
+    "circle_vortex": True,
+    "taskbar_glass": "dynamic",
+    "taskbar_rim": True,
+    "taskbar_telemetry": True,
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
@@ -313,9 +320,13 @@ def load_vfx_prefs() -> dict:
             if isinstance(data, dict):
                 if data.get("intensity") in INTENSITY_CFG:
                     prefs["intensity"] = data["intensity"]
+                if data.get("taskbar_glass") in ("off", "clear", "acrylic", "dynamic"):
+                    prefs["taskbar_glass"] = data["taskbar_glass"]
                 for k in (
                     "events_auto", "event_sound", "shake", "autopause",
-                    "vol_hud", "brightness_hud", "action_banners", "corner_frame", "ambient_audio",
+                    "vol_hud", "brightness_hud", "scroll_vfx", "circle_vortex",
+                    "taskbar_rim", "taskbar_telemetry",
+                    "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
                     "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
@@ -601,6 +612,11 @@ class CursorVFXOverlay:
         self.autopause_enabled = prefs["autopause"]
         self.vol_hud_enabled = prefs["vol_hud"]
         self.brightness_hud_enabled = prefs["brightness_hud"]
+        self.scroll_vfx_enabled = prefs["scroll_vfx"]
+        self.circle_vortex_enabled = prefs["circle_vortex"]
+        self.taskbar_glass_mode = prefs["taskbar_glass"]
+        self.taskbar_rim_enabled = prefs["taskbar_rim"]
+        self.taskbar_telemetry_enabled = prefs["taskbar_telemetry"]
         self.action_banners_enabled = prefs["action_banners"]
         self.corner_frame_enabled = prefs["corner_frame"]
         self.ambient_audio_enabled = prefs["ambient_audio"]
@@ -714,11 +730,13 @@ class CursorVFXOverlay:
         self.last_topmost_t = now
         self.last_fs_check_t = now
 
-        # Shake-to-Awaken gesture state
+        # Shake-to-Awaken gesture state + Circular Vortex gesture state
         self.shake_dir = 0
         self.shake_anchor_x = self.last_mx
         self.shake_flips: list[float] = []
         self.last_shake_t = 0.0
+        self.circle_pts: list[tuple[float, float, float]] = []
+        self.last_circle_t = 0.0
 
         # Pure-stdlib Win32 System Tray Icon (zero extra processes; thread-safe queue -> main Tk thread!)
         self.tray_cmd_q: queue.SimpleQueue[int] = queue.SimpleQueue()
@@ -772,6 +790,10 @@ class CursorVFXOverlay:
             self.alpha_stage.horizon.set_enabled(True)
         if self.alpha_stage and self.desktop_clock_enabled and not self.self_test:
             self.alpha_stage.set_desktop_clock(True)
+        if self.alpha_stage and not self.self_test:
+            self.alpha_stage.taskbar.set_glass_mode(self.taskbar_glass_mode)
+            self.alpha_stage.taskbar.set_rim_enabled(self.taskbar_rim_enabled)
+            self.alpha_stage.taskbar.set_telemetry_enabled(self.taskbar_telemetry_enabled)
         if self.weather_clock_enabled and HAS_ALPHA and not self.self_test:
             self._trigger_weather_refresh()
         if self.ambient_audio_enabled and not self.self_test:
@@ -862,6 +884,11 @@ class CursorVFXOverlay:
             "autopause": self.autopause_enabled,
             "vol_hud": self.vol_hud_enabled,
             "brightness_hud": self.brightness_hud_enabled,
+            "scroll_vfx": self.scroll_vfx_enabled,
+            "circle_vortex": self.circle_vortex_enabled,
+            "taskbar_glass": self.taskbar_glass_mode,
+            "taskbar_rim": self.taskbar_rim_enabled,
+            "taskbar_telemetry": self.taskbar_telemetry_enabled,
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
@@ -932,6 +959,11 @@ class CursorVFXOverlay:
             "event_sound": self.event_sound_enabled,
             "vol_hud": self.vol_hud_enabled,
             "brightness_hud": self.brightness_hud_enabled,
+            "scroll_vfx": self.scroll_vfx_enabled,
+            "circle_vortex": self.circle_vortex_enabled,
+            "taskbar_glass": self.taskbar_glass_mode,
+            "taskbar_rim": self.taskbar_rim_enabled,
+            "taskbar_telemetry": self.taskbar_telemetry_enabled,
             "media_hud": self.media_hud_enabled,
             "battery_hud": self.battery_hud_enabled,
             "audio_horizon": self.audio_horizon_enabled,
@@ -1088,6 +1120,38 @@ class CursorVFXOverlay:
             self.brightness_hud_enabled = not self.brightness_hud_enabled
             self._persist_prefs()
             self._show_toast(f"{self.cfg['label']} · BRIGHTNESS BAR HUD {'ON' if self.brightness_hud_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_SCROLL_VFX:
+            self.scroll_vfx_enabled = not self.scroll_vfx_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · LORE SCROLL VFX {'ON' if self.scroll_vfx_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_CIRCLE_VORTEX:
+            self.circle_vortex_enabled = not self.circle_vortex_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · CIRCLE PORTAL VORTEX {'ON' if self.circle_vortex_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_TASKBAR_GLASS:
+            modes = ("off", "dynamic", "acrylic", "clear")
+            nxt = modes[(modes.index(self.taskbar_glass_mode) + 1) % len(modes)] if self.taskbar_glass_mode in modes else "dynamic"
+            self.taskbar_glass_mode = nxt
+            if self.alpha_stage:
+                self.alpha_stage.taskbar.set_glass_mode(nxt)
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · TASKBAR GLASS: {nxt.upper()}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_TASKBAR_RIM:
+            self.taskbar_rim_enabled = not self.taskbar_rim_enabled
+            if self.alpha_stage:
+                self.alpha_stage.taskbar.set_rim_enabled(self.taskbar_rim_enabled)
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · TASKBAR WORLD RIM {'ON' if self.taskbar_rim_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_TASKBAR_TELEMETRY:
+            self.taskbar_telemetry_enabled = not self.taskbar_telemetry_enabled
+            if self.alpha_stage:
+                self.alpha_stage.taskbar.set_telemetry_enabled(self.taskbar_telemetry_enabled)
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · TASKBAR TELEMETRY {'ON' if self.taskbar_telemetry_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd in (CMD_SCROLL_UP, CMD_SCROLL_DOWN):
+            if self.scroll_vfx_enabled and self.cursor_vfx_enabled and not self.paused and not self.fullscreen_paused and not self.in_study_app:
+                mx, my = self._get_cursor_local()
+                self._spawn_scroll_vfx(mx, my, up=(cmd == CMD_SCROLL_UP))
         elif cmd == CMD_ACTION_BANNERS:
             self.action_banners_enabled = not self.action_banners_enabled
             self._persist_prefs()
@@ -1216,6 +1280,7 @@ class CursorVFXOverlay:
                 self.alpha_stage.clear_transient()
                 self.alpha_stage.set_corners_hidden(True)
                 self.alpha_stage.horizon.set_paused(True)
+                self.alpha_stage.taskbar.set_paused(True)
             self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · PAUSED  (Ctrl+Alt+S)", "#FF5E6C", 1.3)
         else:
@@ -1224,6 +1289,7 @@ class CursorVFXOverlay:
                 if self.corner_frame_enabled:
                     self.alpha_stage.set_corners_hidden(False)
                 self.alpha_stage.horizon.set_paused(False)
+                self.alpha_stage.taskbar.set_paused(False)
             self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · RESUMED", self.cfg["toast_fg"], 1.1)
 
@@ -1317,20 +1383,26 @@ class CursorVFXOverlay:
             self.events.append(WorldEventEffect("shake_spin_oct", cids, cx, cy, life=1.0, extra={"r1": r1, "r2": r2}))
 
         elif self.theme == "daredevil":
-            # Triple concentric radar sense ping waves right from the cursor
-            for delay_ms, mr in ((0, 72.0), (110, 118.0), (220, 165.0)):
-                def _ping(rad=mr, x=cx, y=cy):
-                    if not self.running or self.paused:
-                        return
-                    self._ensure_visible()
-                    rid = self.canvas.create_oval(x - 8, y - 8, x + 8, y + 8, outline="#FF5A5F", width=3)
-                    self.rings.append(ShockRing(rid, [], x, y, max_r=rad, life=0.60, ramp=self.cfg["ring_ramp"]))
-                self.root.after(delay_ms, _ping)
+            # Upgraded 360° Hell's Kitchen Infrared Radar Sweep: rotating sonar beam + topographic contour rings + rooftop blips!
+            r_out = 96.0
             cids = [
-                self.canvas.create_line(cx - 28, cy, cx + 28, cy, fill="#FFFFFF", width=2),
-                self.canvas.create_line(cx, cy - 28, cx, cy + 28, fill="#FFFFFF", width=2),
+                self.canvas.create_oval(cx - r_out, cy - r_out * 0.72, cx + r_out, cy + r_out * 0.72, outline="#C81D25", width=2),
+                self.canvas.create_oval(cx - r_out * 0.62, cy - r_out * 0.44, cx + r_out * 0.62, cy + r_out * 0.44, outline="#FF5A5F", width=1.5),
+                self.canvas.create_oval(cx - r_out * 0.28, cy - r_out * 0.20, cx + r_out * 0.28, cy + r_out * 0.20, outline="#FF8A8E", width=1.5),
+                self.canvas.create_line(cx, cy, cx + r_out, cy, fill="#FF5A5F", width=3),
+                self.canvas.create_line(cx, cy, cx + r_out * 0.85, cy - 18, fill="#C81D25", width=1.5),
             ]
-            self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.65))
+            # 6 topographic infrared echo blips scattered around radar contour
+            blips = []
+            for k in range(6):
+                ba = k * (math.tau / 6.0) + random.uniform(-0.25, 0.25)
+                bd = random.uniform(34.0, r_out * 0.86)
+                bx, by = cx + math.cos(ba) * bd, cy + math.sin(ba) * bd * 0.72
+                blips.append((bx, by, ba))
+                cids.append(self.canvas.create_oval(bx - 3, by - 3, bx + 3, by + 3, fill="#FF5A5F", outline="#FFFFFF", width=1))
+            self.events.append(WorldEventEffect("dd_radar_sweep", cids, cx, cy, life=1.05, extra={"r": r_out, "blips": blips}))
+            rid = self.canvas.create_oval(cx - 8, cy - 8, cx + 8, cy + 8, outline="#FF5A5F", width=2)
+            self.rings.append(ShockRing(rid, [], cx, cy, max_r=126.0, life=0.65, ramp=self.cfg["ring_ramp"]))
 
         elif self.theme == "tva":
             # Mini glowing golden-amber TVA Time Door frame around cursor
@@ -1400,6 +1472,289 @@ class CursorVFXOverlay:
                 random.uniform(3.0, 5.2), random.uniform(0.45, 0.78),
                 secondary=(i % 2 == 0),
             )
+
+    # --- LORE-ACCURATE DIRECTIONAL SCROLL-WHEEL VFX (Completely distinct from normal move trails!) ---
+    def _spawn_scroll_vfx(self, mx: int, my: int, up: bool):
+        self._ensure_visible()
+        self._raise_topmost()
+        cx, cy = float(mx), float(my)
+        sgn = 1.0 if up else -1.0  # Wake trails opposite the scroll motion!
+        cids = []
+
+        if self.theme == "berserk":
+            # Dragonslayer steel cleave arc + heavy crimson iron sparks
+            ox = random.uniform(-16, 16)
+            pts = [cx + ox - 12, cy - sgn * 8, cx + ox, cy + sgn * 10, cx + ox + 12, cy + sgn * 24]
+            cids.append(self.canvas.create_line(*pts, fill="#E6ECF2", width=2.5, smooth=True))
+            cids.append(self.canvas.create_line(cx + ox - 8, cy, cx + ox + 8, cy + sgn * 18, fill="#FF384B", width=1.8))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.34, extra={"vy": sgn * 72.0}))
+            for _ in range(3):
+                self._spawn_particle(cx + random.uniform(-12, 12), cy, random.uniform(-28, 28), sgn * random.uniform(55, 110), random.uniform(2.0, 3.4), 0.36, secondary=(random.random() < 0.5))
+
+        elif self.theme == "winter":
+            # Tiny 6-point glacial crystal snowflake + curling aurora-cyan draft ribbon
+            r = random.uniform(7.0, 10.5)
+            ox = random.uniform(-14, 14)
+            for k in range(3):
+                a = k * (math.pi / 3.0)
+                cids.append(self.canvas.create_line(cx + ox - math.cos(a) * r, cy - math.sin(a) * r, cx + ox + math.cos(a) * r, cy + math.sin(a) * r, fill="#8CF6FA", width=1.5))
+            cids.append(self.canvas.create_line(cx + ox - 10, cy, cx + ox + 4, cy + sgn * 14, cx + ox - 6, cy + sgn * 28, fill="#FFFFFF", width=1.3, smooth=True))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.44, extra={"vy": sgn * 58.0}))
+
+        elif self.theme == "doom":
+            # Stepping miniature Latverian octagonal emerald rune tablet
+            r = 10.0
+            ox = random.uniform(-16, 16)
+            pts = []
+            for k in range(8):
+                a = k * (math.pi / 4.0) + math.pi / 8.0
+                pts.extend((cx + ox + math.cos(a) * r, cy + math.sin(a) * r))
+            cids.append(self.canvas.create_polygon(*pts, outline="#2ECC71", fill="", width=1.8))
+            cids.append(self.canvas.create_line(cx + ox - 6, cy + sgn * 13, cx + ox + 6, cy + sgn * 13, fill="#B8C2BC", width=1.5))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.38, extra={"vy": sgn * 64.0}))
+
+        elif self.theme == "daredevil":
+            # Directional half-arc infrared acoustic echo wavelets bouncing off scroll direction!
+            start_ang = 200 if up else 20
+            for r, col in ((14.0, "#FF5A5F"), (24.0, "#C81D25")):
+                cids.append(self.canvas.create_arc(cx - r, cy - r, cx + r, cy + r, start=start_ang, extent=140, style=tk.ARC, outline=col, width=2))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.36, extra={"vy": sgn * 52.0}))
+
+        elif self.theme == "tva":
+            # Retro golden-amber Sacred Timeline film-sprocket ticks & horizontal branch ruler!
+            ox = random.uniform(-18, 18)
+            cids.append(self.canvas.create_line(cx + ox - 16, cy, cx + ox + 16, cy, fill="#F4C95D", width=2))
+            cids.append(self.canvas.create_rectangle(cx + ox - 14, cy + sgn * 8, cx + ox - 8, cy + sgn * 13, outline="#D48B28", fill="#F4C95D"))
+            cids.append(self.canvas.create_rectangle(cx + ox + 8, cy + sgn * 8, cx + ox + 14, cy + sgn * 13, outline="#D48B28", fill="#F4C95D"))
+            cids.append(self.canvas.create_line(cx + ox, cy, cx + ox + 9, cy + sgn * 16, fill="#FAF0D7", width=1.5))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.40, extra={"vy": sgn * 68.0}))
+
+        elif self.theme == "onepiece":
+            # Bouncy Gear 5 ivory cloud poofs + tiny golden-violet Haki curl!
+            ox = random.uniform(-16, 16)
+            for dx, dy, rad in ((-7, 0, 5.5), (0, -3, 7.0), (7, 0, 5.5)):
+                cids.append(self.canvas.create_oval(cx + ox + dx - rad, cy + dy - rad, cx + ox + dx + rad, cy + dy + rad, outline="#F4F1EA", fill="#F4F1EA", width=1))
+            cids.append(self.canvas.create_line(cx + ox - 6, cy + sgn * 10, cx + ox + 6, cy + sgn * 18, cx + ox - 4, cy + sgn * 25, fill="#9B5DE5", width=2, smooth=True))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.42, extra={"vy": sgn * 62.0}))
+
+        elif self.theme == "inscryption":
+            # Riffled miniature aged-bone cabin card flicking out with sage Leshy dust!
+            ox = random.uniform(-16, 16)
+            tilt = 4.0 if up else -4.0
+            pts = [cx + ox - 7 + tilt, cy - 10, cx + ox + 7 + tilt, cy - 10, cx + ox + 7 - tilt, cy + 10, cx + ox - 7 - tilt, cy + 10]
+            cids.append(self.canvas.create_polygon(*pts, outline="#EFE6D4", fill="#151412", width=1.8))
+            cids.append(self.canvas.create_oval(cx + ox - 2.5, cy - 2.5, cx + ox + 2.5, cy + 2.5, outline="#6B9E78", fill="#6B9E78"))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.44, extra={"vy": sgn * 54.0}))
+
+        elif self.theme == "sekiro":
+            # Flowing sumi-e crimson-ink calligraphy whip + fluttering pink sakura petal!
+            ox = random.uniform(-14, 14)
+            cids.append(self.canvas.create_line(cx + ox - 10, cy - sgn * 6, cx + ox + 6, cy + sgn * 10, cx + ox - 4, cy + sgn * 26, fill="#E0463A", width=3, smooth=True))
+            cids.append(self.canvas.create_oval(cx + ox + 6, cy + sgn * 6, cx + ox + 15, cy + sgn * 12, fill="#F4B8C4", outline="#FFF0F4"))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.42, extra={"vy": sgn * 66.0}))
+
+        elif self.theme == "eldenring":
+            # Drifting golden Guidance of Grace filament + Siofra cerulean starlight speck!
+            ox = random.uniform(-16, 16)
+            cids.append(self.canvas.create_line(cx + ox - 6, cy - sgn * 6, cx + ox + 8, cy + sgn * 12, cx + ox - 2, cy + sgn * 28, fill="#E8C97A", width=2.2, smooth=True))
+            cids.append(self.canvas.create_polygon(cx + ox, cy - 4, cx + ox + 4, cy, cx + ox, cy + 4, cx + ox - 4, cy, fill="#7FD8BE", outline="#FFF4CC"))
+            self.events.append(WorldEventEffect("scroll_fade", cids, cx, cy, life=0.45, extra={"vy": sgn * 56.0}))
+
+    # --- CIRCULAR MOUSE GESTURE -> BESPOKE WORLD PORTAL / VORTEX SUMMON! ---
+    def _check_mouse_circle(self, mx: int, my: int, now: float):
+        if (now - self.last_circle_t) < 3.4:
+            return
+        self.circle_pts.append((float(mx), float(my), now))
+        # Keep a 0.72s sliding window of cursor positions
+        cutoff = now - 0.72
+        self.circle_pts = [p for p in self.circle_pts if p[2] >= cutoff]
+        if len(self.circle_pts) < 12:
+            return
+
+        # Compute centroid & average radius of recent loop
+        xs = [p[0] for p in self.circle_pts]
+        ys = [p[1] for p in self.circle_pts]
+        cx = sum(xs) / len(xs)
+        cy = sum(ys) / len(ys)
+        radii = [math.hypot(x - cx, y - cy) for x, y in zip(xs, ys)]
+        mean_r = sum(radii) / len(radii)
+        if mean_r < 28.0 or mean_r > 240.0:
+            return
+        # Ensure reasonably circular (reject straight lines / tight zig-zag shakes!)
+        rad_spread = sum(abs(r - mean_r) for r in radii) / len(radii)
+        if rad_spread > mean_r * 0.48:
+            return
+
+        # Accumulate signed angular winding around centroid
+        total_ang = 0.0
+        prev_a = math.atan2(ys[0] - cy, xs[0] - cx)
+        for x, y in zip(xs[1:], ys[1:]):
+            a = math.atan2(y - cy, x - cx)
+            da = a - prev_a
+            while da > math.pi:
+                da -= math.tau
+            while da < -math.pi:
+                da += math.tau
+            total_ang += da
+            prev_a = a
+
+        # Full intentional circle (~315 deg+) unleashes the world's circular portal phenomenon!
+        if abs(total_ang) >= 5.50:
+            self.circle_pts.clear()
+            self.last_circle_t = now
+            self.shake_flips.clear()
+            self._trigger_circle_vortex(cx, cy, max(54.0, min(96.0, mean_r * 1.1)))
+
+    def _trigger_circle_vortex(self, cx: float, cy: float, r: float = 68.0):
+        self._ensure_visible()
+        self._raise_topmost()
+        self._play_event_sound()
+
+        if self.theme == "berserk":
+            # THE ECLIPSE CRIMSON VORTEX: pitch-obsidian sun core + blazing double crimson corona + orbiting Brand flares!
+            cids = [
+                self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#FF384B", width=3),
+                self.canvas.create_oval(cx - r * 0.72, cy - r * 0.72, cx + r * 0.72, cy + r * 0.72, outline="#A31621", fill="#0B090D", width=3),
+            ]
+            for k in range(8):
+                a = k * (math.tau / 8.0)
+                cids.append(self.canvas.create_line(cx + math.cos(a) * r * 0.72, cy + math.sin(a) * r * 0.72, cx + math.cos(a) * r * 1.25, cy + math.sin(a) * r * 1.25, fill="#FF384B", width=2.5))
+            # Glowing crimson Brand inside Eclipse core
+            s = r * 0.34
+            cids.extend([
+                self.canvas.create_line(cx, cy - s * 1.2, cx, cy + s * 1.2, fill="#FF384B", width=2.5),
+                self.canvas.create_polygon(cx, cy - s * 0.7, cx + s * 0.55, cy - s * 0.1, cx, cy + s * 0.35, cx - s * 0.55, cy - s * 0.1, outline="#FF8C94", fill="", width=2),
+            ])
+            self.events.append(WorldEventEffect("vortex_eclipse", cids, cx, cy, life=1.55, extra={"r": r}))
+
+        elif self.theme == "winter":
+            # ABSOLUTE ZERO GLACIAL MANDALA: twin counter-rotating 6-fold snow crystals + aurora ice rings!
+            cids = [
+                self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#4EE0E8", width=2.5),
+                self.canvas.create_oval(cx - r * 0.62, cy - r * 0.62, cx + r * 0.62, cy + r * 0.62, outline="#FFFFFF", width=2),
+            ]
+            h1, h2 = [], []
+            for k in range(6):
+                a1, a2 = k * (math.pi / 3.0), k * (math.pi / 3.0) + math.pi / 6.0
+                h1.extend((cx + math.cos(a1) * r * 0.92, cy + math.sin(a1) * r * 0.92))
+                h2.extend((cx + math.cos(a2) * r * 0.64, cy + math.sin(a2) * r * 0.64))
+            cids.append(self.canvas.create_polygon(*h1, outline="#8CF6FA", fill="", width=2.2))
+            cids.append(self.canvas.create_polygon(*h2, outline="#6ECBFF", fill="", width=2))
+            for k in range(6):
+                a = k * (math.pi / 3.0)
+                cids.append(self.canvas.create_line(cx, cy, cx + math.cos(a) * r, cy + math.sin(a) * r, fill="#FFFFFF", width=1.6))
+            self.events.append(WorldEventEffect("vortex_mandala", cids, cx, cy, life=1.55, extra={"r": r}))
+
+        elif self.theme == "doom":
+            # LATVERIAN TIME-PLATFORM ARCANE SEAL: triple counter-rotating emerald octagrams + sovereign star!
+            cids = [
+                self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#2ECC71", width=3),
+                self.canvas.create_oval(cx - r * 0.55, cy - r * 0.55, cx + r * 0.55, cy + r * 0.55, outline="#B8C2BC", width=2),
+            ]
+            p1, p2, star = [], [], []
+            for k in range(8):
+                a1, a2 = k * (math.pi / 4.0), k * (math.pi / 4.0) + math.pi / 8.0
+                p1.extend((cx + math.cos(a1) * r * 0.94, cy + math.sin(a1) * r * 0.94))
+                p2.extend((cx + math.cos(a2) * r * 0.72, cy + math.sin(a2) * r * 0.72))
+                sr = r * (0.50 if k % 2 == 0 else 0.24)
+                star.extend((cx + math.cos(a1) * sr, cy + math.sin(a1) * sr))
+            cids.append(self.canvas.create_polygon(*p1, outline="#2ECC71", fill="", width=2.4))
+            cids.append(self.canvas.create_polygon(*p2, outline="#1F8A4C", fill="", width=2))
+            cids.append(self.canvas.create_polygon(*star, outline="#E6F4EC", fill="", width=1.8))
+            self.events.append(WorldEventEffect("vortex_doom", cids, cx, cy, life=1.60, extra={"r": r}))
+
+        elif self.theme == "daredevil":
+            # 360° HELL'S KITCHEN SONAR DOME: spherical radar meridians + sweeping infrared scan + rooftop echo pings!
+            cids = [
+                self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#FF5A5F", width=2.5),
+                self.canvas.create_oval(cx - r * 0.65, cy - r, cx + r * 0.65, cy + r, outline="#C81D25", width=1.6),
+                self.canvas.create_oval(cx - r, cy - r * 0.55, cx + r, cy + r * 0.55, outline="#C81D25", width=1.6),
+                self.canvas.create_line(cx, cy, cx + r, cy, fill="#FFFFFF", width=2.5),
+                self.canvas.create_line(cx, cy, cx - r, cy, fill="#FF5A5F", width=1.8),
+            ]
+            for k in range(8):
+                a = k * (math.tau / 8.0)
+                bx, by = cx + math.cos(a) * r * 0.78, cy + math.sin(a) * r * 0.78
+                cids.append(self.canvas.create_oval(bx - 3, by - 3, bx + 3, by + 3, fill="#FF5A5F", outline="#FFFFFF"))
+            self.events.append(WorldEventEffect("vortex_sonar", cids, cx, cy, life=1.50, extra={"r": r}))
+
+        elif self.theme == "tva":
+            # TVA GOLDEN TIMEDOOR PORTAL OPENING! Iconic glowing amber rectangular portal + CRT scanlines + timeline sparks!
+            dw, dh = r * 0.68, r * 1.15
+            cids = [
+                self.canvas.create_rectangle(cx - dw, cy - dh, cx + dw, cy + dh, outline="#F4C95D", fill="#241708", width=4),
+                self.canvas.create_rectangle(cx - dw + 7, cy - dh + 7, cx + dw - 7, cy + dh - 7, outline="#D48B28", fill="", width=2),
+            ]
+            # 7 horizontal CRT portal energy scanlines inside the Timedoor
+            for k in range(7):
+                sy = cy - dh + 14 + k * ((dh * 2 - 28) / 6.0)
+                cids.append(self.canvas.create_line(cx - dw + 10, sy, cx + dw - 10, sy, fill="#FAF0D7" if k % 2 == 0 else "#F4C95D", width=1.5))
+            self.events.append(WorldEventEffect("vortex_timedoor", cids, cx, cy, life=1.60, extra={"dw": dw, "dh": dh}))
+
+        elif self.theme == "onepiece":
+            # GEAR 5 DRUM-CLOUD & CONQUEROR'S HAKI STORM! Swirling ring of cartoon clouds + violet-gold Haki lightning!
+            cids = []
+            for k in range(10):
+                a = k * (math.tau / 10.0)
+                px, py = cx + math.cos(a) * r * 0.84, cy + math.sin(a) * r * 0.84
+                cr = r * 0.24
+                cids.append(self.canvas.create_oval(px - cr, py - cr, px + cr, py + cr, outline="#F4F1EA", fill="#F4F1EA", width=1))
+            # 3 cracking Conqueror's Haki lightning bolts spiraling inside
+            for k in range(3):
+                a = k * (math.tau / 3.0)
+                pts = [cx, cy, cx + math.cos(a + 0.3) * r * 0.45, cy + math.sin(a + 0.3) * r * 0.45, cx + math.cos(a - 0.15) * r * 0.85, cy + math.sin(a - 0.15) * r * 0.85]
+                cids.append(self.canvas.create_line(*pts, fill="#9B5DE5" if k % 2 == 0 else "#F5B700", width=3.5))
+            self.events.append(WorldEventEffect("vortex_nika", cids, cx, cy, life=1.45, extra={"r": r}))
+
+        elif self.theme == "inscryption":
+            # LESHY'S RITUAL SACRIFICE CIRCLE: carved bone circle + glowing dual sage-green Leshy eyes + orbiting bone cards!
+            cids = [
+                self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#D8CCB8", fill="#14110E", width=2.5),
+                self.canvas.create_oval(cx - r * 0.78, cy - r * 0.78, cx + r * 0.78, cy + r * 0.78, outline="#E08E45", fill="", width=1.6),
+                # Dual haunting sage-green spiral Leshy eyes peering out of the ritual circle!
+                self.canvas.create_oval(cx - 26, cy - 9, cx - 6, cy + 9, outline="#8CF0A8", fill="#5E9E72", width=2),
+                self.canvas.create_oval(cx + 6, cy - 9, cx + 26, cy + 9, outline="#8CF0A8", fill="#5E9E72", width=2),
+                self.canvas.create_oval(cx - 19, cy - 4, cx - 13, cy + 4, fill="#0D0C0A", outline="#D8CCB8"),
+                self.canvas.create_oval(cx + 13, cy - 4, cx + 19, cy + 4, fill="#0D0C0A", outline="#D8CCB8"),
+            ]
+            # 4 orbiting miniature bone cards
+            for k in range(4):
+                a = k * (math.pi / 2.0)
+                kx, ky = cx + math.cos(a) * r * 0.88, cy + math.sin(a) * r * 0.88
+                cids.append(self.canvas.create_rectangle(kx - 7, ky - 10, kx + 7, ky + 10, outline="#EFE6D4", fill="#1A1714", width=1.8))
+            self.events.append(WorldEventEffect("vortex_leshy", cids, cx, cy, life=1.65, extra={"r": r}))
+
+        elif self.theme == "sekiro":
+            # MORTAL BLADE CRIMSON-INK SPIRAL: sweeping sumi-e black & vermilion blade vortex + sakura burst!
+            cids = [
+                self.canvas.create_arc(cx - r, cy - r, cx + r, cy + r, start=0, extent=255, style=tk.ARC, outline="#E0463A", width=5),
+                self.canvas.create_arc(cx - r * 0.78, cy - r * 0.78, cx + r * 0.78, cy + r * 0.78, start=120, extent=240, style=tk.ARC, outline="#18151A", width=6),
+                self.canvas.create_arc(cx - r * 0.56, cy - r * 0.56, cx + r * 0.56, cy + r * 0.56, start=240, extent=220, style=tk.ARC, outline="#FFE49E", width=3),
+                self.canvas.create_arc(cx - r * 0.90, cy - r * 0.90, cx + r * 0.90, cy + r * 0.90, start=45, extent=160, style=tk.ARC, outline="#F4B8C4", width=2.5),
+            ]
+            self.events.append(WorldEventEffect("vortex_mortal", cids, cx, cy, life=1.45, extra={"r": r}))
+
+        elif self.theme == "eldenring":
+            # SHATTERED ELDEN RING & RANNI'S DARK MOON SIGN: interlocking golden Great Rune arcs + cerulean Dark Moon halo!
+            cids = [
+                self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#7FD8BE", width=2.2),
+                self.canvas.create_oval(cx - r * 0.60, cy - r * 0.85, cx + r * 0.60, cy + r * 0.35, outline="#E8C97A", width=3),
+                self.canvas.create_oval(cx - r * 0.68, cy - r * 0.30, cx + r * 0.32, cy + r * 0.70, outline="#E8C97A", width=2.5),
+                self.canvas.create_oval(cx - r * 0.32, cy - r * 0.30, cx + r * 0.68, cy + r * 0.70, outline="#E8C97A", width=2.5),
+                self.canvas.create_line(cx, cy - r * 1.12, cx, cy + r * 1.12, fill="#FFF4CC", width=3),
+                self.canvas.create_arc(cx - r * 0.95, cy + r * 0.15, cx + r * 0.95, cy + r * 1.05, start=200, extent=140, style=tk.ARC, outline="#E8C97A", width=3),
+            ]
+            self.events.append(WorldEventEffect("vortex_elden", cids, cx, cy, life=1.65, extra={"r": r}))
+
+        # Swirling tangential energy particles orbiting out of the summoned portal!
+        for i in range(18):
+            ang = (i / 18.0) * math.tau
+            px = cx + math.cos(ang) * (r * 0.65)
+            py = cy + math.sin(ang) * (r * 0.65)
+            # Tangential swirl velocity + gentle outward drift
+            tang = ang + math.pi * 0.42
+            spd = random.uniform(62.0, 128.0)
+            self._spawn_particle(px, py, math.cos(tang) * spd, math.sin(tang) * spd, random.uniform(2.8, 5.0), random.uniform(0.55, 0.95), secondary=(i % 2 == 0))
 
     def _update_hold_seal(self, mx: int, my: int, dt: float):
         self._ensure_visible()
@@ -2061,6 +2416,151 @@ class CursorVFXOverlay:
                 self.canvas.coords(ev.cids[1], *p2)
                 self.canvas.itemconfigure(ev.cids[0], outline=col)
                 self.canvas.itemconfigure(ev.cids[1], outline=col)
+            elif ev.kind == "dd_radar_sweep":
+                # Smooth 360° infrared sonar scan sweep + flickering rooftop echo dots!
+                r = ev.extra.get("r", 96.0)
+                ang = ev.age * 7.2
+                self.canvas.coords(ev.cids[3], ev.cx, ev.cy, ev.cx + math.cos(ang) * r, ev.cy + math.sin(ang) * r * 0.72)
+                self.canvas.coords(ev.cids[4], ev.cx, ev.cy, ev.cx + math.cos(ang - 0.28) * r * 0.92, ev.cy + math.sin(ang - 0.28) * r * 0.66)
+                col = self.cfg["ring_ramp"][min(4, int(t * 5))]
+                for cid in ev.cids[:3]:
+                    self.canvas.itemconfigure(cid, outline=col)
+                for cid in ev.cids[5:]:
+                    vis = "normal" if (int(ev.age * 16 + cid) % 3 != 0 and t < 0.85) else "hidden"
+                    self.canvas.itemconfigure(cid, state=vis)
+            elif ev.kind == "scroll_fade":
+                vy = ev.extra.get("vy", 60.0)
+                dy = vy * dt
+                col = self.cfg["ring_ramp"][min(4, int(t * 5))]
+                for cid in ev.cids:
+                    self.canvas.move(cid, 0, dy)
+                    if t > 0.55:
+                        ct = self.canvas.type(cid)
+                        if ct in ("oval", "polygon", "rectangle", "arc"):
+                            self.canvas.itemconfigure(cid, outline=col)
+                        else:
+                            self.canvas.itemconfigure(cid, fill=col)
+            elif ev.kind == "vortex_eclipse":
+                r = ev.extra.get("r", 68.0) * (0.85 + 0.30 * math.sin(min(1.0, t * 1.4) * math.pi * 0.5))
+                ang = ev.age * 2.4
+                col = self.cfg["ring_ramp"][min(4, int(max(0.0, (t - 0.45) / 0.55) * 5))] if t > 0.45 else "#FF384B"
+                self.canvas.coords(ev.cids[0], ev.cx - r, ev.cy - r, ev.cx + r, ev.cy + r)
+                self.canvas.itemconfigure(ev.cids[0], outline=col)
+                for k in range(8):
+                    a = ang + k * (math.tau / 8.0)
+                    fl = r * (1.12 + 0.18 * math.sin(ev.age * 10 + k))
+                    self.canvas.coords(ev.cids[2 + k], ev.cx + math.cos(a) * r * 0.72, ev.cy + math.sin(a) * r * 0.72, ev.cx + math.cos(a) * fl, ev.cy + math.sin(a) * fl)
+                    self.canvas.itemconfigure(ev.cids[2 + k], fill=col)
+                if t > 0.70:
+                    self.canvas.itemconfigure(ev.cids[1], outline=col, fill="")
+            elif ev.kind == "vortex_mandala":
+                r = ev.extra.get("r", 68.0) * (0.82 + 0.36 * t)
+                ang = ev.age * 2.2
+                col = self.cfg["ring_ramp"][min(4, int(max(0.0, (t - 0.5) / 0.5) * 5))] if t > 0.5 else "#8CF6FA"
+                h1, h2 = [], []
+                for k in range(6):
+                    a1, a2 = ang + k * (math.pi / 3.0), -ang * 1.3 + k * (math.pi / 3.0)
+                    h1.extend((ev.cx + math.cos(a1) * r * 0.92, ev.cy + math.sin(a1) * r * 0.92))
+                    h2.extend((ev.cx + math.cos(a2) * r * 0.64, ev.cy + math.sin(a2) * r * 0.64))
+                    self.canvas.coords(ev.cids[4 + k], ev.cx, ev.cy, ev.cx + math.cos(a1) * r, ev.cy + math.sin(a1) * r)
+                    self.canvas.itemconfigure(ev.cids[4 + k], fill=col)
+                self.canvas.coords(ev.cids[2], *h1)
+                self.canvas.coords(ev.cids[3], *h2)
+                for cid in ev.cids[:4]:
+                    self.canvas.itemconfigure(cid, outline=col)
+            elif ev.kind == "vortex_doom":
+                r = ev.extra.get("r", 68.0) * (0.88 + 0.24 * t)
+                ang = ev.age * 2.6
+                col = self.cfg["ring_ramp"][min(4, int(max(0.0, (t - 0.55) / 0.45) * 5))] if t > 0.55 else "#2ECC71"
+                p1, p2, star = [], [], []
+                for k in range(8):
+                    a1, a2 = ang + k * (math.pi / 4.0), -ang * 1.5 + k * (math.pi / 4.0)
+                    p1.extend((ev.cx + math.cos(a1) * r * 0.94, ev.cy + math.sin(a1) * r * 0.94))
+                    p2.extend((ev.cx + math.cos(a2) * r * 0.72, ev.cy + math.sin(a2) * r * 0.72))
+                    sr = r * (0.50 if k % 2 == 0 else 0.24)
+                    star.extend((ev.cx + math.cos(ang * 2 + k * math.pi / 4.0) * sr, ev.cy + math.sin(ang * 2 + k * math.pi / 4.0) * sr))
+                self.canvas.coords(ev.cids[2], *p1)
+                self.canvas.coords(ev.cids[3], *p2)
+                self.canvas.coords(ev.cids[4], *star)
+                for cid in ev.cids:
+                    self.canvas.itemconfigure(cid, outline=col)
+            elif ev.kind == "vortex_sonar":
+                r = ev.extra.get("r", 68.0) * (0.85 + 0.35 * t)
+                ang = ev.age * 5.8
+                col = self.cfg["ring_ramp"][min(4, int(max(0.0, (t - 0.45) / 0.55) * 5))] if t > 0.45 else "#FF5A5F"
+                self.canvas.coords(ev.cids[0], ev.cx - r, ev.cy - r, ev.cx + r, ev.cy + r)
+                self.canvas.coords(ev.cids[3], ev.cx, ev.cy, ev.cx + math.cos(ang) * r, ev.cy + math.sin(ang) * r)
+                self.canvas.coords(ev.cids[4], ev.cx, ev.cy, ev.cx - math.cos(ang) * r, ev.cy - math.sin(ang) * r)
+                for cid in ev.cids[:3]:
+                    self.canvas.itemconfigure(cid, outline=col)
+                for cid in ev.cids[5:]:
+                    self.canvas.itemconfigure(cid, state="normal" if int(ev.age * 14 + cid) % 2 == 0 else "hidden")
+            elif ev.kind == "vortex_timedoor":
+                # Smooth TVA Timedoor horizontal slice-open -> glow -> slice-shut!
+                dw = ev.extra.get("dw", 46.0)
+                dh = ev.extra.get("dh", 78.0)
+                open_u = min(1.0, t / 0.22) if t < 0.72 else max(0.02, (1.0 - t) / 0.28)
+                cur_w = max(2.0, dw * open_u)
+                self.canvas.coords(ev.cids[0], ev.cx - cur_w, ev.cy - dh, ev.cx + cur_w, ev.cy + dh)
+                iw = max(1.0, cur_w - 6.0)
+                self.canvas.coords(ev.cids[1], ev.cx - iw, ev.cy - dh + 6, ev.cx + iw, ev.cy + dh - 6)
+                for k, cid in enumerate(ev.cids[2:]):
+                    sy = ev.cy - dh + 14 + k * ((dh * 2 - 28) / 6.0) + math.sin(ev.age * 12 + k) * 2.5
+                    self.canvas.coords(cid, ev.cx - iw + 2, sy, ev.cx + iw - 2, sy)
+                    self.canvas.itemconfigure(cid, state="normal" if (open_u > 0.25 and int(ev.age * 18 + k) % 3 != 0) else "hidden")
+            elif ev.kind == "vortex_nika":
+                r = ev.extra.get("r", 68.0) * (0.85 + 0.30 * t)
+                ang = ev.age * 3.0
+                for k in range(10):
+                    a = ang + k * (math.tau / 10.0)
+                    px, py = ev.cx + math.cos(a) * r * 0.84, ev.cy + math.sin(a) * r * 0.84
+                    cr = r * 0.24 * max(0.2, 1.0 - max(0.0, (t - 0.55) / 0.45))
+                    self.canvas.coords(ev.cids[k], px - cr, py - cr, px + cr, py + cr)
+                for idx_b, cid in enumerate(ev.cids[10:]):
+                    a = -ang * 1.4 + idx_b * (math.tau / 3.0)
+                    jag = math.sin(ev.age * 24 + idx_b) * 0.35
+                    self.canvas.coords(cid, ev.cx, ev.cy, ev.cx + math.cos(a + jag) * r * 0.48, ev.cy + math.sin(a + jag) * r * 0.48, ev.cx + math.cos(a - jag) * r * 0.86, ev.cy + math.sin(a - jag) * r * 0.86)
+                    self.canvas.itemconfigure(cid, state="normal" if int(ev.age * 20 + idx_b) % 2 == 0 else "hidden")
+            elif ev.kind == "vortex_leshy":
+                r = ev.extra.get("r", 68.0)
+                ang = ev.age * 1.8
+                for k in range(4):
+                    a = ang + k * (math.pi / 2.0)
+                    kx, ky = ev.cx + math.cos(a) * r * 0.88, ev.cy + math.sin(a) * r * 0.88
+                    self.canvas.coords(ev.cids[6 + k], kx - 7, ky - 10, kx + 7, ky + 10)
+                # Eerie Leshy blink around mid-life
+                ey_h = 1.5 if (0.44 < t < 0.56) else (9.0 * max(0.1, 1.0 - max(0.0, (t - 0.72) / 0.28)))
+                self.canvas.coords(ev.cids[2], ev.cx - 26, ev.cy - ey_h, ev.cx - 6, ev.cy + ey_h)
+                self.canvas.coords(ev.cids[3], ev.cx + 6, ev.cy - ey_h, ev.cx + 26, ev.cy + ey_h)
+                if t > 0.70:
+                    col = self.cfg["ring_ramp"][min(4, int(((t - 0.70) / 0.30) * 5))]
+                    self.canvas.itemconfigure(ev.cids[0], outline=col, fill="")
+                    self.canvas.itemconfigure(ev.cids[1], outline=col)
+            elif ev.kind == "vortex_mortal":
+                # Rapid sumi-e Crimson Mortal Blade spin!
+                spin = ev.age * 320.0
+                col = self.cfg["ring_ramp"][min(4, int(max(0.0, (t - 0.5) / 0.5) * 5))] if t > 0.5 else None
+                self.canvas.itemconfigure(ev.cids[0], start=(spin % 360))
+                self.canvas.itemconfigure(ev.cids[1], start=((120 - spin * 1.25) % 360))
+                self.canvas.itemconfigure(ev.cids[2], start=((240 + spin * 1.6) % 360))
+                self.canvas.itemconfigure(ev.cids[3], start=((45 - spin * 0.9) % 360))
+                if col:
+                    for cid in ev.cids:
+                        self.canvas.itemconfigure(cid, outline=col)
+            elif ev.kind == "vortex_elden":
+                # Gently expanding, luminous Elden Ring & Dark Moon convergence!
+                sc = 0.86 + 0.22 * math.sin(min(1.0, t * 1.3) * math.pi * 0.5)
+                r = ev.extra.get("r", 68.0) * sc
+                self.canvas.coords(ev.cids[0], ev.cx - r, ev.cy - r, ev.cx + r, ev.cy + r)
+                self.canvas.coords(ev.cids[4], ev.cx, ev.cy - r * 1.12, ev.cx, ev.cy + r * 1.12)
+                if t > 0.60:
+                    col = self.cfg["ring_ramp"][min(4, int(((t - 0.60) / 0.40) * 5))]
+                    for cid in ev.cids:
+                        ct = self.canvas.type(cid)
+                        if ct in ("oval", "arc"):
+                            self.canvas.itemconfigure(cid, outline=col)
+                        else:
+                            self.canvas.itemconfigure(cid, fill=col)
             alive_ev.append(ev)
         self.events = alive_ev
 
@@ -2102,6 +2602,7 @@ class CursorVFXOverlay:
                     self.alpha_stage.clear_transient()
                     self.alpha_stage.set_corners_hidden(True)
                     self.alpha_stage.horizon.set_paused(True)
+                    self.alpha_stage.taskbar.set_paused(True)
                 self._sync_ambient_audio()
                 self._ensure_hidden()
             elif not fs_busy and self.fullscreen_paused:
@@ -2111,6 +2612,7 @@ class CursorVFXOverlay:
                     if self.corner_frame_enabled:
                         self.alpha_stage.set_corners_hidden(False)
                     self.alpha_stage.horizon.set_paused(False)
+                    self.alpha_stage.taskbar.set_paused(False)
                 self._sync_ambient_audio()
                 if self.ambient_enabled and not self.paused:
                     for _ in range(min(6, INTENSITY_CFG[self.intensity]["max_amb"])):
@@ -2200,6 +2702,8 @@ class CursorVFXOverlay:
                     self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
                     if self.shake_enabled:
                         self._check_mouse_shake(mx, my, now)
+                    if self.circle_vortex_enabled:
+                        self._check_mouse_circle(mx, my, now)
                     self.last_mx, self.last_my = mx, my
                     self.last_spawn_t = now
                     self.last_move_t = now
@@ -2377,7 +2881,8 @@ class CursorVFXOverlay:
                     self._raise_topmost()
                     self.last_topmost_t = now
 
-        if self.alpha_stage and (self.alpha_stage.has_active_anims() or (self.audio_horizon_enabled and not effective_paused)):
+        tb_active = (self.taskbar_glass_mode != "off" or self.taskbar_rim_enabled or self.taskbar_telemetry_enabled) and not effective_paused
+        if self.alpha_stage and (self.alpha_stage.has_active_anims() or (self.audio_horizon_enabled and not effective_paused) or tb_active):
             self.alpha_stage.tick(now, dt)
 
         has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.hold_ids or self.toast_ids)
@@ -2407,9 +2912,11 @@ class CursorVFXOverlay:
         self.root.after(140, lambda: self._spawn_idle_aura_mote(cx, cy))
         self.root.after(180, lambda: self._spawn_trail(cx - 40, cy - 20, cx, cy, 45.0))
         self.root.after(220, lambda: self._trigger_shake_surge(cx - 60, cy))
-        self.root.after(270, lambda: self._spawn_left_click_burst(cx, cy))
-        self.root.after(330, lambda: self._spawn_middle_click_flourish(cx + 25, cy))
-        self.root.after(700, self._clean_exit)
+        self.root.after(250, lambda: self._spawn_scroll_vfx(cx + 40, cy, up=True))
+        self.root.after(280, lambda: self._trigger_circle_vortex(cx, cy, 66.0))
+        self.root.after(320, lambda: self._spawn_left_click_burst(cx, cy))
+        self.root.after(360, lambda: self._spawn_middle_click_flourish(cx + 25, cy))
+        self.root.after(750, self._clean_exit)
 
     def _clean_exit(self):
         if not self.running:

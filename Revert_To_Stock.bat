@@ -7,6 +7,7 @@ python "engine\cursor_vfx.pyw" --stop
 python "engine\schedule_worlds.py" disable
 python "engine\cursor_manager.py" restore
 python "engine\world_extras.py" revert
+python "engine\taskbar_studio.py" revert
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0engine\revert_world.ps1"
 echo.
 echo [DONE] Stock Windows 11 appearance, sounds, editors, prompt, schedule, and cursors restored!

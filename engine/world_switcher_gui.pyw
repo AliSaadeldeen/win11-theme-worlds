@@ -35,6 +35,11 @@ DEFAULT_VFX_PREFS = {
     "autopause": True,
     "vol_hud": True,
     "brightness_hud": True,
+    "scroll_vfx": True,
+    "circle_vortex": True,
+    "taskbar_glass": "dynamic",
+    "taskbar_rim": True,
+    "taskbar_telemetry": True,
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
@@ -56,7 +61,9 @@ PRESETS = {
     "minimal": {
         "intensity": "whisper",
         "events_auto": False, "event_sound": False, "shake": False, "autopause": True,
-        "vol_hud": True, "brightness_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
+        "vol_hud": True, "brightness_hud": True, "scroll_vfx": False, "circle_vortex": False,
+        "taskbar_glass": "dynamic", "taskbar_rim": True, "taskbar_telemetry": False,
+        "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": False,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False, "mute_all_audio": False,
         "unlock_greeting": True, "weather_clock": True, "daily_rhythm": False, "hourly_chime": False,
@@ -64,7 +71,9 @@ PRESETS = {
     "balanced": {
         "intensity": "balanced",
         "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
-        "vol_hud": True, "brightness_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
+        "vol_hud": True, "brightness_hud": True, "scroll_vfx": True, "circle_vortex": True,
+        "taskbar_glass": "dynamic", "taskbar_rim": True, "taskbar_telemetry": True,
+        "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
         "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
@@ -72,7 +81,9 @@ PRESETS = {
     "full": {
         "intensity": "storm",
         "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
-        "vol_hud": True, "brightness_hud": True, "action_banners": True, "corner_frame": True, "ambient_audio": False,
+        "vol_hud": True, "brightness_hud": True, "scroll_vfx": True, "circle_vortex": True,
+        "taskbar_glass": "acrylic", "taskbar_rim": True, "taskbar_telemetry": True,
+        "action_banners": True, "corner_frame": True, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
         "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
@@ -88,9 +99,13 @@ def load_vfx_prefs() -> dict:
             if isinstance(data, dict):
                 if data.get("intensity") in ("whisper", "balanced", "storm"):
                     prefs["intensity"] = data["intensity"]
+                if data.get("taskbar_glass") in ("off", "clear", "acrylic", "dynamic"):
+                    prefs["taskbar_glass"] = data["taskbar_glass"]
                 for k in (
                     "events_auto", "event_sound", "shake", "autopause",
-                    "vol_hud", "brightness_hud", "action_banners", "corner_frame", "ambient_audio",
+                    "vol_hud", "brightness_hud", "scroll_vfx", "circle_vortex",
+                    "taskbar_rim", "taskbar_telemetry",
+                    "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
                     "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
@@ -145,6 +160,7 @@ def apply_win11_dark_titlebar(win, caption_hex: str = "#0D0E12", border_hex: str
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 import schedule_worlds
+import taskbar_studio
 
 try:
     from PIL import Image, ImageTk
@@ -207,6 +223,11 @@ class WorldSwitcherApp:
         self.autopause_var = tk.BooleanVar(value=prefs["autopause"])
         self.vol_hud_var = tk.BooleanVar(value=prefs["vol_hud"])
         self.brightness_hud_var = tk.BooleanVar(value=prefs["brightness_hud"])
+        self.scroll_vfx_var = tk.BooleanVar(value=prefs["scroll_vfx"])
+        self.circle_vortex_var = tk.BooleanVar(value=prefs["circle_vortex"])
+        self.taskbar_glass_var = tk.StringVar(value=prefs["taskbar_glass"])
+        self.taskbar_rim_var = tk.BooleanVar(value=prefs["taskbar_rim"])
+        self.taskbar_telemetry_var = tk.BooleanVar(value=prefs["taskbar_telemetry"])
         self.action_banners_var = tk.BooleanVar(value=prefs["action_banners"])
         self.corner_frame_var = tk.BooleanVar(value=prefs["corner_frame"])
         self.ambient_audio_var = tk.BooleanVar(value=prefs["ambient_audio"])
@@ -480,10 +501,11 @@ class WorldSwitcherApp:
             bg="#1B1E28", fg="#D4D2DC", activebackground="#272B38", activeforeground="#FFFFFF",
             font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=5, cursor="hand2",
         )
+        tk.Button(util, text="Taskbar Studio", command=self._open_taskbar_studio, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Day/Night Auto-Switch", command=self._open_schedule_dialog, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Browser Theme", command=self._open_browser_folder, **btn_style).pack(side="left", padx=(0, 6))
-        tk.Button(util, text="Telegram & App Themes", command=self._open_app_themes_folder, **btn_style).pack(side="left", padx=(0, 6))
-        tk.Button(util, text="Avatar & Wallpapers", command=self._open_assets_folder, **btn_style).pack(side="left", padx=(0, 6))
+        tk.Button(util, text="Telegram & Apps", command=self._open_app_themes_folder, **btn_style).pack(side="left", padx=(0, 6))
+        tk.Button(util, text="Wallpapers", command=self._open_assets_folder, **btn_style).pack(side="left", padx=(0, 6))
         tk.Button(util, text="Import ZIP", command=self._import_zip, **btn_style).pack(side="left")
         tk.Label(util, textvariable=self.sched_badge_var, bg=PANEL_BG, fg=SUB_FG, font=("Segoe UI", 8)).pack(side="right")
 
@@ -511,6 +533,10 @@ class WorldSwitcherApp:
             "autopause": self.autopause_var,
             "vol_hud": self.vol_hud_var,
             "brightness_hud": self.brightness_hud_var,
+            "scroll_vfx": self.scroll_vfx_var,
+            "circle_vortex": self.circle_vortex_var,
+            "taskbar_rim": self.taskbar_rim_var,
+            "taskbar_telemetry": self.taskbar_telemetry_var,
             "action_banners": self.action_banners_var,
             "corner_frame": self.corner_frame_var,
             "ambient_audio": self.ambient_audio_var,
@@ -533,6 +559,8 @@ class WorldSwitcherApp:
         if not p:
             return
         self.intensity_var.set(p["intensity"])
+        if "taskbar_glass" in p:
+            self.taskbar_glass_var.set(p["taskbar_glass"])
         for k, var in self._all_toggle_vars().items():
             if k in p:
                 var.set(p[k])
@@ -548,7 +576,10 @@ class WorldSwitcherApp:
 
     def _save_studio_prefs(self):
         if not self.self_test:
-            data = {"intensity": self.intensity_var.get()}
+            data = {
+                "intensity": self.intensity_var.get(),
+                "taskbar_glass": self.taskbar_glass_var.get(),
+            }
             for k, var in self._all_toggle_vars().items():
                 data[k] = var.get()
             save_vfx_prefs(data)
@@ -569,7 +600,11 @@ class WorldSwitcherApp:
             else:
                 btn.configure(bg="#1E212C", fg="#B8B6C4")
         # Highlight matching preset pill if current toggles match a preset exactly
-        cur_map = {"intensity": cur, **{k: v.get() for k, v in self._all_toggle_vars().items()}}
+        cur_map = {
+            "intensity": cur,
+            "taskbar_glass": self.taskbar_glass_var.get(),
+            **{k: v.get() for k, v in self._all_toggle_vars().items()},
+        }
         for pid, btn in self.preset_btns.items():
             if PRESETS.get(pid) == cur_map:
                 btn.configure(bg=accent, fg="#FFFFFF")
@@ -601,14 +636,18 @@ class WorldSwitcherApp:
             ]),
             ("Typing & Sound Controls", [
                 ("Mute ALL VFX Sounds (Master Switch)", self.mute_all_audio_var),
+                ("Lore Scroll-Wheel Trail VFX", self.scroll_vfx_var),
                 ("Shake-to-Awaken Mouse Power Surge", self.shake_var),
+                ("Circle Gesture -> World Portal Vortex", self.circle_vortex_var),
                 ("Copy (Ctrl+C) & Screenshot Echoes", self.micro_echoes_var),
                 ("Optional Top-of-the-Hour Soft Chime", self.hourly_chime_var),
                 ("Optional Keystroke Foley (Off by Default)", self.key_foley_var),
                 ("Optional Event Sound Cues", self.event_sound_var),
                 ("Optional Looping Ambient Soundscape", self.ambient_audio_var),
             ]),
-            ("Live Desktop HUDs", [
+            ("Live Desktop & Taskbar HUDs", [
+                ("Taskbar Luminous World Rim", self.taskbar_rim_var),
+                ("Taskbar Lore Telemetry Pill", self.taskbar_telemetry_var),
                 ("Themed Volume Bar HUD (No Win11 OSD)", self.vol_hud_var),
                 ("Themed Screen Brightness Bar HUD", self.brightness_hud_var),
                 ("Now-Playing Media Card (Spotify/YT)", self.media_hud_var),
@@ -768,6 +807,7 @@ class WorldSwitcherApp:
             run_hidden([py, str(ENGINE_DIR / "schedule_worlds.py"), "disable"])
             run_hidden([py, str(ENGINE_DIR / "cursor_manager.py"), "restore"])
             run_hidden([py, str(ENGINE_DIR / "world_extras.py"), "revert"])
+            run_hidden([py, str(ENGINE_DIR / "taskbar_studio.py"), "revert"])
             run_hidden(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "revert_world.ps1")])
             self.root.after(0, lambda: (messagebox.showinfo("Restored", "Stock Windows 11 settings restored cleanly!"), self.root.destroy()))
 
@@ -841,6 +881,91 @@ class WorldSwitcherApp:
 
         tk.Button(brow, text="Disable Auto-Switch", command=do_disable, bg="#262836", fg="#E6DCDC", relief="flat", padx=12, pady=6, cursor="hand2").pack(side="left", padx=(0, 8))
         tk.Button(brow, text="Save & Enable", command=do_enable, bg="#1F8A4C", fg="#FFFFFF", font=("Segoe UI", 9, "bold"), relief="flat", padx=14, pady=6, cursor="hand2").pack(side="left")
+
+    def _open_taskbar_studio(self):
+        """100% Reversible Windows 11 Taskbar Studio: Live Glass/Rim/Telemetry + Pinned World Icons + Native Layout."""
+        world = self.selected.get()
+        accent = {w[0]: w[3] for w in WORLDS}.get(world, "#A31621")
+        cur_lay = taskbar_studio.get_current_layout()
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Taskbar Studio - World Glass, Icons & Layout (1-Click Reversible)")
+        dlg.configure(bg=PANEL_BG)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        dlg.grab_set()
+        apply_win11_dark_titlebar(dlg, PANEL_BG)
+
+        body = tk.Frame(dlg, bg=PANEL_BG, padx=20, pady=16)
+        body.pack()
+
+        # Section 1: Live VFX Taskbar Styling (applies while VFX runs, instant revert on stop)
+        tk.Label(body, text="1. Live World Taskbar Styling (Pure Win32 + Per-Pixel Alpha)", bg=PANEL_BG, fg=accent, font=("Segoe UI", 9, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        tk.Label(body, text="Taskbar Glass Style:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=3)
+        glass_cb = ttk.Combobox(body, textvariable=self.taskbar_glass_var, values=("dynamic", "acrylic", "clear", "off"), state="readonly", width=16)
+        glass_cb.grid(row=1, column=1, sticky="w", padx=(10, 0), pady=3)
+        glass_cb.bind("<<ComboboxSelected>>", lambda _e: (self._save_studio_prefs(), self._refresh_intensity_pills()))
+
+        tk.Checkbutton(body, text="Living Luminous World Taskbar Rim (top edge aura)", variable=self.taskbar_rim_var, command=lambda: (self._save_studio_prefs(), self._refresh_intensity_pills()), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=2, column=0, columnspan=2, sticky="w", pady=2)
+        tk.Checkbutton(body, text="Bespoke Lore Telemetry Pill (left taskbar zone: Strain/Chill/Reactor/Posture)", variable=self.taskbar_telemetry_var, command=lambda: (self._save_studio_prefs(), self._refresh_intensity_pills()), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 10))
+
+        # Section 2: Custom World-Themed Pinned Taskbar Icons (backed up automatically!)
+        tk.Label(body, text=f"2. Pinned Taskbar App Icons ({world.title()} World Set - Auto-Backed Up)", bg=PANEL_BG, fg=accent, font=("Segoe UI", 9, "bold")).grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 6))
+        ic_row = tk.Frame(body, bg=PANEL_BG)
+        ic_row.grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 10))
+
+        def do_theme_icons():
+            n, msg = taskbar_studio.apply_pinned_icons(world, refresh_explorer=True)
+            self.status_var.set(msg)
+            messagebox.showinfo("Pinned Icons", msg, parent=dlg)
+
+        def do_restore_icons():
+            n, msg = taskbar_studio.restore_pinned_icons(refresh_explorer=True)
+            self.status_var.set(msg)
+            messagebox.showinfo("Pinned Icons", msg, parent=dlg)
+
+        tk.Button(ic_row, text=f"Theme Pinned Icons ({world.title()})", command=do_theme_icons, bg=accent, fg="#FFFFFF", font=("Segoe UI", 8, "bold"), relief="flat", padx=12, pady=6, cursor="hand2").pack(side="left", padx=(0, 8))
+        tk.Button(ic_row, text="Restore Stock Pinned Icons", command=do_restore_icons, bg="#262836", fg="#E6DCDC", font=("Segoe UI", 8, "bold"), relief="flat", padx=12, pady=6, cursor="hand2").pack(side="left")
+
+        # Section 3: Native Win11 Taskbar Layout (0 MB RAM, backed up & restored by Revert_To_Stock.bat)
+        tk.Label(body, text="3. Native Windows 11 Taskbar Layout (0 MB RAM, Auto-Backed Up)", bg=PANEL_BG, fg=accent, font=("Segoe UI", 9, "bold")).grid(row=6, column=0, columnspan=2, sticky="w", pady=(4, 6))
+        align_var = tk.StringVar(value="Center" if cur_lay["align"] == 1 else "Left")
+        search_map = {0: "Hidden", 1: "Icon Only", 2: "Search Pill"}
+        search_rev = {"Hidden": 0, "Icon Only": 1, "Search Pill": 2}
+        search_var = tk.StringVar(value=search_map.get(cur_lay["search"], "Icon Only"))
+        tv_var = tk.BooleanVar(value=bool(cur_lay["task_view"]))
+        wid_var = tk.BooleanVar(value=bool(cur_lay["widgets"]))
+        ah_var = tk.BooleanVar(value=bool(cur_lay["autohide"]))
+
+        tk.Label(body, text="Icon Alignment:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=7, column=0, sticky="w", pady=2)
+        ttk.Combobox(body, textvariable=align_var, values=("Center", "Left"), state="readonly", width=16).grid(row=7, column=1, sticky="w", padx=(10, 0), pady=2)
+        tk.Label(body, text="Search Box:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=8, column=0, sticky="w", pady=2)
+        ttk.Combobox(body, textvariable=search_var, values=("Hidden", "Icon Only", "Search Pill"), state="readonly", width=16).grid(row=8, column=1, sticky="w", padx=(10, 0), pady=2)
+
+        tk.Checkbutton(body, text="Show Task View Button", variable=tv_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=9, column=0, sticky="w", pady=2)
+        tk.Checkbutton(body, text="Show Widgets Button", variable=wid_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=9, column=1, sticky="w", padx=(10, 0), pady=2)
+        tk.Checkbutton(body, text="Cinematic Auto-Hide Taskbar (instant)", variable=ah_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=10, column=0, columnspan=2, sticky="w", pady=(2, 10))
+
+        foot = tk.Frame(body, bg=PANEL_BG)
+        foot.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+
+        def do_apply_layout():
+            taskbar_studio.apply_layout(
+                align=1 if align_var.get() == "Center" else 0,
+                search=search_rev.get(search_var.get(), 0),
+                task_view=1 if tv_var.get() else 0,
+                widgets=1 if wid_var.get() else 0,
+                autohide=ah_var.get(),
+            )
+            self.status_var.set("Applied native Windows 11 taskbar layout (backed up safely for 1-click revert).")
+
+        def do_restore_layout():
+            ok = taskbar_studio.restore_layout()
+            self.status_var.set("Restored stock Windows 11 taskbar layout." if ok else "Taskbar layout is already stock.")
+
+        tk.Button(foot, text="Apply Native Layout", command=do_apply_layout, bg="#1F8A4C", fg="#FFFFFF", font=("Segoe UI", 8, "bold"), relief="flat", padx=12, pady=6, cursor="hand2").pack(side="left", padx=(0, 8))
+        tk.Button(foot, text="Restore Stock Layout", command=do_restore_layout, bg="#262836", fg="#E6DCDC", font=("Segoe UI", 8, "bold"), relief="flat", padx=12, pady=6, cursor="hand2").pack(side="left")
+        tk.Button(foot, text="Done", command=dlg.destroy, bg="#2B3042", fg="#FFFFFF", font=("Segoe UI", 8, "bold"), relief="flat", padx=14, pady=6, cursor="hand2").pack(side="right")
 
     def _open_browser_folder(self):
         world = self.selected.get()

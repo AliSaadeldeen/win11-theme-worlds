@@ -1202,6 +1202,7 @@ class AlphaStageManager:
         self.clock_last_min = ""
         self.clock_visible_now = False
         self.horizon = LivingAudioHorizon(theme)
+        self.taskbar = TaskbarAtmosphereManager(theme)
 
     def _screen_size(self) -> tuple[int, int]:
         u = get_rt().u32
@@ -1424,6 +1425,7 @@ class AlphaStageManager:
             if not self._step_anim(self.combo_anim, now):
                 self.combo_anim = None
         self.horizon.tick(now, dt)
+        self.taskbar.tick(now)
 
     def clear_transient(self):
         for a in self.anims:
@@ -1447,6 +1449,7 @@ class AlphaStageManager:
         self.set_corner_frame(False)
         self.set_desktop_clock(False)
         self.horizon.destroy()
+        self.taskbar.destroy()
 
 
 # =============================================================================
@@ -1979,3 +1982,437 @@ def get_clipboard_image_seq() -> tuple[int, bool]:
         return seq, has_img
     except Exception:
         return 0, False
+
+
+# =============================================================================
+#  LIVE TASKBAR ATMOSPHERE ENGINE (WORLD GLASS, BESPOKE RIM & LORE TELEMETRY)
+# =============================================================================
+# ABGR (0xAABBGGRR) tints for Win32 SetWindowCompositionAttribute
+WORLD_TASKBAR_TINTS = {
+    "berserk":     (0x9812090F, 0xEC10080D),  # Obsidian-Crimson
+    "winter":      (0x92241409, 0xEC1E1108),  # Midnight Glacier Frost
+    "doom":        (0x98121B11, 0xEC0F160E),  # Latverian Emerald-Slate
+    "daredevil":   (0xA2110A0D, 0xF00D090B),  # Hell's Kitchen Asphalt
+    "tva":         (0x9C0E141B, 0xEC0C1117),  # Smoked Mahogany-Amber
+    "onepiece":    (0x96301B18, 0xEC291815),  # Twilight Indigo
+    "inscryption": (0x9E10151A, 0xEC0E1317),  # Dark Cabin Walnut
+    "sekiro":      (0x9C151114, 0xEC120F12),  # Sumi-e Charcoal
+    "eldenring":   (0x9422190A, 0xEC1D1509),  # Siofra Teal-Indigo
+}
+
+# Bespoke lore telemetry labels: (cpu_label, ram_label, glyph_kind)
+WORLD_TELEMETRY_LORE = {
+    "berserk":     ("STRAIN",  "VESSEL", "brand"),
+    "winter":      ("CHILL",   "FROST",  "hex"),
+    "doom":        ("REACTOR", "CORE",   "oct"),
+    "daredevil":   ("PULSE",   "FOCUS",  "ecg"),
+    "tva":         ("BRANCH",  "LOAD",   "crt"),
+    "onepiece":    ("HAKI",    "BOUNTY", "sun"),
+    "inscryption": ("BONES",   "BLOOD",  "card"),
+    "sekiro":      ("POSTURE", "VITAL",  "hanko"),
+    "eldenring":   ("MIND",    "VIGOR",  "grace"),
+}
+
+
+class _ACCENT_POLICY(ctypes.Structure):
+    _fields_ = [
+        ("AccentState", ctypes.c_int),
+        ("AccentFlags", ctypes.c_int),
+        ("GradientColor", ctypes.c_uint32),
+        ("AnimationId", ctypes.c_int),
+    ]
+
+
+class _WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
+    _fields_ = [
+        ("Attribute", ctypes.c_int),
+        ("Data", ctypes.POINTER(_ACCENT_POLICY)),
+        ("SizeOfData", ctypes.c_size_t),
+    ]
+
+
+class _FILETIME(ctypes.Structure):
+    _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+
+class _MEMORYSTATUSEX(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", wintypes.DWORD),
+        ("dwMemoryLoad", wintypes.DWORD),
+        ("ullTotalPhys", ctypes.c_uint64),
+        ("ullAvailPhys", ctypes.c_uint64),
+        ("ullTotalPageFile", ctypes.c_uint64),
+        ("ullAvailPageFile", ctypes.c_uint64),
+        ("ullTotalVirtual", ctypes.c_uint64),
+        ("ullAvailVirtual", ctypes.c_uint64),
+        ("ullAvailExtendedVirtual", ctypes.c_uint64),
+    ]
+
+
+def render_taskbar_rim_hbitmap(world: str, width: int) -> tuple[int, int, int]:
+    """Render a bespoke 6px-tall per-pixel alpha luminous world rim hugging the top edge of the taskbar."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    w = max(200, int(width))
+    h = 6
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = st["accent"]
+    ac2 = st["accent2"]
+    ac_zero = ac & 0x00FFFFFF
+    ac2_zero = ac2 & 0x00FFFFFF
+    ac_soft = (ac & 0x00FFFFFF) | 0x99000000
+
+    # Feathered symmetrical base seam
+    _fill_hgrad(gfx, 0, 3, w * 0.5, 2.0, ac2_zero, ac)
+    _fill_hgrad(gfx, w * 0.5, 3, w * 0.5, 2.0, ac, ac2_zero)
+    # Soft glow halo line above seam
+    _fill_hgrad(gfx, w * 0.12, 2, w * 0.38, 1.0, ac_zero, ac_soft)
+    _fill_hgrad(gfx, w * 0.50, 2, w * 0.38, 1.0, ac_soft, ac_zero)
+
+    p_ac = ctypes.c_void_p(0)
+    p_ac2 = ctypes.c_void_p(0)
+    br_ac = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(ac, 1.2, 2, ctypes.byref(p_ac))
+    rt.gp.GdipCreatePen1((ac2 & 0x00FFFFFF) | 0xCC000000, 1.0, 2, ctypes.byref(p_ac2))
+    rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br_ac))
+
+    mid = w * 0.5
+    if world == "tva":
+        # Sacred Timeline CRT millimeter ruler hash ticks!
+        for x in range(60, w - 60, 28):
+            th = 5 if (x % 112 == 0) else 3
+            rt.gp.GdipDrawLine(gfx, p_ac if th == 5 else p_ac2, float(x), float(5 - th), float(x), 5.0)
+    elif world == "eldenring":
+        # Twin luminous Golden Grace diamond flares flanking center
+        for dx in (-180, 0, 180):
+            cx = mid + dx
+            rt.gp.GdipFillEllipse(gfx, br_ac, cx - 3.5, 1.0, 7.0, 4.0)
+    elif world == "sekiro":
+        # Tapered vermilion & sakura brushstroke center slash
+        _fill_hgrad(gfx, mid - 260, 1, 260, 3.0, ac_zero, ac)
+        _fill_hgrad(gfx, mid, 1, 260, 3.0, ac, ac2_zero)
+    elif world == "doom":
+        # Armored Latverian notched emerald brackets at edges and center
+        for x in (40, w - 64, int(mid - 140), int(mid + 120)):
+            rt.gp.GdipFillRectangle(gfx, br_ac, float(x), 1.0, 22.0, 3.0)
+    elif world == "daredevil":
+        # Subtle acoustic sonar blips along the crimson seam
+        for x in range(120, w - 120, 96):
+            rt.gp.GdipFillEllipse(gfx, br_ac, float(x) - 2.0, 1.5, 4.0, 3.0)
+    elif world == "winter":
+        # Crystalline frosted glint nodes along the glacial seam
+        for x in range(140, w - 140, 140):
+            rt.gp.GdipDrawLine(gfx, p_ac, float(x) - 4, 3.0, float(x) + 4, 3.0)
+            rt.gp.GdipDrawLine(gfx, p_ac2, float(x), 0.5, float(x), 5.5)
+    elif world == "berserk":
+        # Intense crimson Eclipse core flare at center
+        _fill_hgrad(gfx, mid - 120, 1, 120, 3.0, ac_zero, 0xFFFF384B)
+        _fill_hgrad(gfx, mid, 1, 120, 3.0, 0xFFFF384B, ac_zero)
+    elif world == "onepiece":
+        # Golden dawn crest nodes with Haki violet under-seam
+        _fill_hgrad(gfx, mid - 220, 4, 220, 2.0, ac2_zero, ac2)
+        _fill_hgrad(gfx, mid, 4, 220, 2.0, ac2, ac2_zero)
+    elif world == "inscryption":
+        # Etched woodcut corner notches + warm amber pips
+        for x in (28, w - 34, int(mid - 200), int(mid + 194)):
+            rt.gp.GdipFillRectangle(gfx, br_ac, float(x), 1.0, 6.0, 4.0)
+
+    rt.gp.GdipDeletePen(p_ac)
+    rt.gp.GdipDeletePen(p_ac2)
+    rt.gp.GdipDeleteBrush(br_ac)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_taskbar_telemetry_hbitmap(world: str, cpu_pct: int, ram_pct: int) -> tuple[int, int, int]:
+    """Render a sleek 236x30 per-pixel alpha lore-themed telemetry pill for the empty left taskbar zone."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    c_lbl, r_lbl, gkind = WORLD_TELEMETRY_LORE.get(world, ("LOAD", "MEM", "oct"))
+    w, h = 236, 30
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = st["accent"]
+    ac2 = st["accent2"]
+    bg = (st["bg"] & 0x00FFFFFF) | 0xA8000000
+    bg_zero = bg & 0x00FFFFFF
+
+    # Subtle feathered dark pill backdrop (blends naturally into Clear or Acrylic taskbar!)
+    br_bg = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br_bg))
+    rt.gp.GdipFillRectangle(gfx, br_bg, 4, 3, w - 42, h - 6)
+    rt.gp.GdipDeleteBrush(br_bg)
+    _fill_hgrad(gfx, w - 39, 3, 35, h - 6, bg, bg_zero)
+    _fill_hgrad(gfx, 4, 3, w - 18, 1.5, ac, ac & 0x00FFFFFF)
+
+    p_ac = ctypes.c_void_p(0)
+    br_ac = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(ac, 1.4, 2, ctypes.byref(p_ac))
+    rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br_ac))
+
+    # Mini bespoke emblem on left
+    if gkind == "ecg":
+        rt.gp.GdipDrawLine(gfx, p_ac, 10, 15, 14, 15)
+        rt.gp.GdipDrawLine(gfx, p_ac, 14, 15, 17, 8)
+        rt.gp.GdipDrawLine(gfx, p_ac, 17, 8, 20, 22)
+        rt.gp.GdipDrawLine(gfx, p_ac, 20, 22, 23, 15)
+        rt.gp.GdipDrawLine(gfx, p_ac, 23, 15, 27, 15)
+    elif gkind == "hanko":
+        rt.gp.GdipFillRectangle(gfx, br_ac, 12, 9, 12, 12)
+    elif gkind == "card":
+        rt.gp.GdipDrawRectangle(gfx, p_ac, 13, 7, 10, 16)
+        rt.gp.GdipFillEllipse(gfx, br_ac, 16, 13, 4, 4)
+    elif gkind == "brand":
+        rt.gp.GdipDrawLine(gfx, p_ac, 18, 7, 18, 23)
+        rt.gp.GdipDrawLine(gfx, p_ac, 13, 12, 23, 18)
+        rt.gp.GdipDrawLine(gfx, p_ac, 23, 12, 13, 18)
+    else:
+        rt.gp.GdipDrawEllipse(gfx, p_ac, 12, 9, 12, 12)
+        rt.gp.GdipFillEllipse(gfx, br_ac, 16, 13, 4, 4)
+
+    rt.gp.GdipDeletePen(p_ac)
+    rt.gp.GdipDeleteBrush(br_ac)
+
+    f_tel = "Consolas" if world in ("tva", "doom", "daredevil") else "Segoe UI"
+    txt = f"{c_lbl} {cpu_pct:02d}%   \u00b7   {r_lbl} {ram_pct:02d}%"
+    _draw_gp_text(gfx, txt, f_tel, 8.0, FontStyleBold, st["text"], GpRectF(32, 6, w - 38, 18), align=StringAlignmentNear)
+
+    # Tiny micro-load bar underneath text
+    frac = max(0.05, min(1.0, max(cpu_pct, ram_pct) / 100.0))
+    _fill_hgrad(gfx, 32, 23, (w - 64) * frac, 2.0, ac2, ac)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+class TaskbarAtmosphereManager:
+    """Pure-stdlib live Taskbar Glass (SWCA), Luminous World Rim, and Lore Telemetry Pill."""
+    def __init__(self, theme: str):
+        self.theme = theme
+        self.glass_mode = "off"   # "off" | "clear" | "acrylic" | "dynamic"
+        self.rim_enabled = False
+        self.telemetry_enabled = False
+        self.paused = False
+
+        self.rim_win: AlphaLayeredWindow | None = None
+        self.rim_width = 0
+        self.tel_win: AlphaLayeredWindow | None = None
+        self.last_glass_t = 0.0
+        self.last_tel_t = 0.0
+        self.last_rim_t = 0.0
+        self._prev_cpu: tuple[int, int, int] | None = None
+        self._swca = None
+        try:
+            u32 = get_rt().u32
+            fn = getattr(u32, "SetWindowCompositionAttribute", None)
+            if fn:
+                fn.argtypes = [wintypes.HWND, ctypes.POINTER(_WINDOWCOMPOSITIONATTRIBDATA)]
+                fn.restype = wintypes.BOOL
+                self._swca = fn
+        except Exception:
+            pass
+
+    def _find_taskbars(self) -> list[wintypes.HWND]:
+        u32 = get_rt().u32
+        hwnds = []
+        h = u32.FindWindowW("Shell_TrayWnd", None)
+        if h:
+            hwnds.append(h)
+        h2 = u32.FindWindowExW(None, None, "Shell_SecondaryTrayWnd", None)
+        while h2:
+            hwnds.append(h2)
+            h2 = u32.FindWindowExW(None, h2, "Shell_SecondaryTrayWnd", None)
+        return hwnds
+
+    def _apply_swca(self, state: int, flags: int, color: int):
+        if not self._swca:
+            return
+        for h in self._find_taskbars():
+            try:
+                pol = _ACCENT_POLICY(state, flags, color, 0)
+                data = _WINDOWCOMPOSITIONATTRIBDATA(19, ctypes.pointer(pol), ctypes.sizeof(pol))
+                self._swca(h, ctypes.byref(data))
+            except Exception:
+                pass
+
+    def _is_any_maximized(self) -> bool:
+        try:
+            u32 = get_rt().u32
+            fg = u32.GetForegroundWindow()
+            if not fg:
+                return False
+            cls_buf = ctypes.create_unicode_buffer(64)
+            u32.GetClassNameW(fg, cls_buf, 64)
+            if cls_buf.value in ("Progman", "WorkerW", "Shell_TrayWnd"):
+                return False
+            return bool(u32.IsZoomed(fg))
+        except Exception:
+            return False
+
+    def _taskbar_rect(self) -> tuple[int, int, int, int] | None:
+        try:
+            u32 = get_rt().u32
+            h = u32.FindWindowW("Shell_TrayWnd", None)
+            if not h or not u32.IsWindowVisible(h):
+                return None
+            rc = RECT()
+            if not u32.GetWindowRect(h, ctypes.byref(rc)):
+                return None
+            sh = u32.GetSystemMetrics(1)
+            # If auto-hidden off-screen at bottom, treat as hidden
+            if rc.top >= sh - 4 or (rc.bottom - rc.top) < 16:
+                return None
+            return int(rc.left), int(rc.top), int(rc.right), int(rc.bottom)
+        except Exception:
+            return None
+
+    def _is_taskbar_centered(self) -> bool:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as k:
+                val, _t = winreg.QueryValueEx(k, "TaskbarAl")
+                return int(val) == 1
+        except Exception:
+            return True
+
+    def _sample_cpu_ram(self) -> tuple[int, int]:
+        cpu_pct = 0
+        ram_pct = 0
+        try:
+            k32 = get_rt().k32
+            idle, kern, usr = _FILETIME(), _FILETIME(), _FILETIME()
+            if k32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(usr)):
+                i_v = (idle.dwHighDateTime << 32) | idle.dwLowDateTime
+                k_v = (kern.dwHighDateTime << 32) | kern.dwLowDateTime
+                u_v = (usr.dwHighDateTime << 32) | usr.dwLowDateTime
+                if self._prev_cpu is not None:
+                    di = i_v - self._prev_cpu[0]
+                    dk = k_v - self._prev_cpu[1]
+                    du = u_v - self._prev_cpu[2]
+                    tot = dk + du
+                    if tot > 0:
+                        cpu_pct = max(0, min(99, int(round(100.0 * (tot - di) / tot))))
+                self._prev_cpu = (i_v, k_v, u_v)
+        except Exception:
+            pass
+        try:
+            ms = _MEMORYSTATUSEX()
+            ms.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+            if get_rt().k32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+                ram_pct = max(0, min(99, int(ms.dwMemoryLoad)))
+        except Exception:
+            pass
+        return cpu_pct, ram_pct
+
+    def set_glass_mode(self, mode: str):
+        mode = mode if mode in ("off", "clear", "acrylic", "dynamic") else "off"
+        self.glass_mode = mode
+        if mode == "off":
+            self._apply_swca(0, 0, 0)
+        else:
+            self.last_glass_t = 0.0
+
+    def set_rim_enabled(self, enabled: bool):
+        self.rim_enabled = bool(enabled)
+        if not self.rim_enabled and self.rim_win:
+            self.rim_win.destroy()
+            self.rim_win = None
+            self.rim_width = 0
+        else:
+            self.last_rim_t = 0.0
+
+    def set_telemetry_enabled(self, enabled: bool):
+        self.telemetry_enabled = bool(enabled)
+        if not self.telemetry_enabled and self.tel_win:
+            self.tel_win.destroy()
+            self.tel_win = None
+        else:
+            self.last_tel_t = 0.0
+
+    def set_paused(self, paused: bool):
+        if paused == self.paused:
+            return
+        self.paused = paused
+        if paused:
+            if self.glass_mode != "off":
+                self._apply_swca(0, 0, 0)
+            if self.rim_win:
+                self.rim_win.hide()
+            if self.tel_win:
+                self.tel_win.hide()
+        else:
+            self.last_glass_t = 0.0
+            self.last_rim_t = 0.0
+            self.last_tel_t = 0.0
+
+    def tick(self, now: float):
+        if self.paused:
+            return
+
+        # 1. Taskbar Glass composition refresh (every 0.45s, < 0.03ms)
+        if self.glass_mode != "off" and (now - self.last_glass_t) >= 0.45:
+            self.last_glass_t = now
+            acr_col, sol_col = WORLD_TASKBAR_TINTS.get(self.theme, (0x98121216, 0xEC101014))
+            if self.glass_mode == "clear":
+                self._apply_swca(2, 2, 0x01000000)  # ACCENT_ENABLE_TRANSPARENTGRADIENT (crystal clear!)
+            elif self.glass_mode == "acrylic":
+                self._apply_swca(4, 2, acr_col)     # ACCENT_ENABLE_ACRYLICBLURBEHIND (world frosted glass!)
+            else:  # dynamic
+                if self._is_any_maximized():
+                    self._apply_swca(1, 2, sol_col)  # ACCENT_ENABLE_GRADIENT (crisp dark solid when maximized)
+                else:
+                    self._apply_swca(4, 2, acr_col)  # World frosted glass on desktop/windowed
+
+        # 2. Living World Taskbar Rim (checked every 0.8s, 0% CPU when static!)
+        if self.rim_enabled and (now - self.last_rim_t) >= 0.8:
+            self.last_rim_t = now
+            rc = self._taskbar_rect()
+            if not rc:
+                if self.rim_win:
+                    self.rim_win.hide()
+            else:
+                l, t, r, _b = rc
+                rw = r - l
+                if self.rim_win is None or self.rim_width != rw:
+                    if self.rim_win is None:
+                        self.rim_win = AlphaLayeredWindow()
+                    hb, iw, ih = render_taskbar_rim_hbitmap(self.theme, rw)
+                    if hb:
+                        self.rim_width = rw
+                        self.rim_win.set_bitmap(hb, iw, ih, l, max(0, t - 3), alpha=225)
+                else:
+                    self.rim_win.update(alpha=225, x=l, y=max(0, t - 3))
+
+        # 3. Bespoke Lore Taskbar Telemetry Pill (updated every 2.0s, auto-hides if left-aligned or auto-hidden!)
+        if self.telemetry_enabled and (now - self.last_tel_t) >= 2.0:
+            self.last_tel_t = now
+            rc = self._taskbar_rect()
+            if not rc or not self._is_taskbar_centered():
+                if self.tel_win:
+                    self.tel_win.hide()
+            else:
+                l, t, _r, b = rc
+                cpu_p, ram_p = self._sample_cpu_ram()
+                hb, iw, ih = render_taskbar_telemetry_hbitmap(self.theme, cpu_p, ram_p)
+                if hb:
+                    if self.tel_win is None:
+                        self.tel_win = AlphaLayeredWindow()
+                    ty = t + max(2, ((b - t) - ih) // 2)
+                    # Tucked cleanly on the left empty zone (leaving room for Widgets button if enabled)
+                    self.tel_win.set_bitmap(hb, iw, ih, l + 134, ty, alpha=232)
+
+    def destroy(self):
+        if self.glass_mode != "off":
+            self._apply_swca(0, 0, 0)
+        if self.rim_win:
+            self.rim_win.destroy()
+            self.rim_win = None
+        if self.tel_win:
+            self.tel_win.destroy()
+            self.tel_win = None

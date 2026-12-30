@@ -238,41 +238,154 @@ def paste_alpha(dst: Image.Image, src: Image.Image, xy: tuple[int, int], opacity
     dst.alpha_composite(layer, dest=xy)
 
 
-def draw_taskbar(base: Image.Image, accent: tuple[int, int, int, int]):
-    """Sleek dark-glass Win11 taskbar strip along bottom of 640x360 canvas."""
+def draw_taskbar(base: Image.Image, world: str, accent: tuple[int, int, int, int], accent2: tuple[int, int, int, int]):
+    """World-tinted frosted glass Win11 taskbar + bespoke luminous world rim + real themed app icons + lore telemetry pill!"""
     w, h = base.size
-    tb_h = 22
+    tb_h = 26
+    tb_y = h - tb_h
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(overlay)
-    d.rectangle([0, h - tb_h, w, h], fill=(10, 12, 16, 215))
-    d.line([(0, h - tb_h), (w, h - tb_h)], fill=(accent[0], accent[1], accent[2], 95), width=1)
-    # Centered minimalist Win11 app icons
+
+    # World-tinted translucent frosted glass backdrop (matching WORLD_TASKBAR_TINTS)
+    acr_abgr = ao.WORLD_TASKBAR_TINTS.get(world, (0x98121216, 0xEC101014))[0]
+    tr = acr_abgr & 0xFF
+    tg = (acr_abgr >> 8) & 0xFF
+    tb = (acr_abgr >> 16) & 0xFF
+    d.rectangle([0, tb_y, w, h], fill=(tr, tg, tb, 212))
+
+    # Bespoke Luminous World Taskbar Rim along top edge!
+    for x in range(w):
+        u = abs(x - w / 2) / (w / 2)
+        fade = max(0.08, 1.0 - u * u)
+        d.point((x, tb_y), fill=(accent[0], accent[1], accent[2], int(230 * fade)))
+        d.point((x, tb_y - 1), fill=(accent2[0], accent2[1], accent2[2], int(125 * fade)))
+    if world == "tva":
+        for x in range(40, w - 40, 22):
+            d.line([(x, tb_y - 2), (x, tb_y + 1)], fill=(accent[0], accent[1], accent[2], 215), width=1)
+    elif world == "eldenring":
+        for dx in (-110, 0, 110):
+            d.ellipse([w // 2 + dx - 3, tb_y - 2, w // 2 + dx + 3, tb_y + 2], fill=(accent[0], accent[1], accent[2], 245))
+    elif world == "sekiro":
+        d.line([(w // 2 - 110, tb_y), (w // 2 + 110, tb_y)], fill=(accent[0], accent[1], accent[2], 250), width=2)
+    elif world == "doom":
+        for x in (20, w - 38, w // 2 - 80, w // 2 + 64):
+            d.rectangle([x, tb_y - 1, x + 16, tb_y + 1], fill=(accent[0], accent[1], accent[2], 235))
+
+    # Bespoke Lore Telemetry Pill on empty left side of centered taskbar!
+    c_lbl, r_lbl, _gk = ao.WORLD_TELEMETRY_LORE.get(world, ("LOAD", "MEM", "oct"))
+    f_tel = get_font("mono_b" if world in ("tva", "doom", "daredevil") else "sans_b", 7)
+    d.rounded_rectangle([10, tb_y + 5, 140, h - 5], radius=3, fill=(8, 10, 14, 155), outline=(accent[0], accent[1], accent[2], 125), width=1)
+    d.ellipse([15, tb_y + 10, 21, tb_y + 16], fill=(accent[0], accent[1], accent[2], 245))
+    d.text((26, tb_y + 13), f"{c_lbl} 22% · {r_lbl} 48%", font=f_tel, fill=(235, 240, 248, 232), anchor="lm")
+
+    # Centered real bespoke world-themed pinned app icons from worlds/<world>/icons/apps/*.ico!
     cx = w // 2
-    cy = h - tb_h // 2
-    # Start icon (4 tiny squares)
-    sx = cx - 44
+    cy = tb_y + tb_h // 2
+    sx = cx - 58
     for dx in (0, 5):
         for dy in (-4, 1):
-            d.rectangle([sx + dx, cy + dy, sx + dx + 3, cy + dy + 3], fill=(accent[0], accent[1], accent[2], 235))
-    # 5 clean app pills
-    app_colors = [
-        (225, 232, 240, 210),
-        (110, 200, 255, 215),
-        (accent[0], accent[1], accent[2], 235),
-        (235, 195, 95, 215),
-        (115, 215, 145, 215),
-    ]
-    for i, col in enumerate(app_colors):
-        ix = cx - 26 + i * 16
-        d.rounded_rectangle([ix, cy - 5, ix + 10, cy + 5], radius=2, fill=col)
+            d.rectangle([sx + dx, cy + dy, sx + dx + 3, cy + dy + 3], fill=(accent[0], accent[1], accent[2], 240))
+
+    apps_dir = WORLDS_DIR / world / "icons" / "apps"
+    app_names = ("explorer", "browser", "chat", "code", "terminal", "music")
+    for i, aname in enumerate(app_names):
+        ix = cx - 38 + i * 18
+        ico_p = apps_dir / f"{aname}.ico"
+        pasted = False
+        if ico_p.exists():
+            try:
+                ic = Image.open(ico_p).convert("RGBA").resize((14, 14), Image.Resampling.LANCZOS)
+                overlay.alpha_composite(ic, (ix, cy - 7))
+                pasted = True
+            except Exception:
+                pass
+        if not pasted:
+            d.rounded_rectangle([ix, cy - 6, ix + 12, cy + 6], radius=2, fill=(accent[0], accent[1], accent[2], 220))
         if i == 2:
-            # Active app underline
-            d.line([(ix + 2, h - 3), (ix + 8, h - 3)], fill=(accent[0], accent[1], accent[2], 255), width=2)
+            d.line([(ix + 3, h - 3), (ix + 11, h - 3)], fill=(accent[0], accent[1], accent[2], 255), width=2)
+
     # Tray area & clock on right
     f_sm = get_font("sans", 8)
-    d.ellipse([w - 58, cy - 3, w - 52, cy + 3], fill=(accent[0], accent[1], accent[2], 240))
-    d.text((w - 44, cy - 5), "10:42 PM", font=f_sm, fill=(220, 225, 232, 215))
+    d.ellipse([w - 58, cy - 3, w - 52, cy + 3], fill=(accent[0], accent[1], accent[2], 245))
+    d.text((w - 44, cy - 5), "10:42 PM", font=f_sm, fill=(225, 230, 238, 220))
     base.alpha_composite(overlay)
+
+
+def draw_circle_vortex(world: str, cx: float, cy: float, u: float, w: int, h: int) -> Image.Image:
+    """Render each world's bespoke Circular Portal Vortex flourish (u in 0..1)."""
+    st = ao.WORLD_UI_STYLES[world]
+    ac = argb_to_rgba(st["accent"])
+    ac2 = argb_to_rgba(st["accent2"])
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+
+    env = math.sin(max(0.0, min(1.0, u)) * math.pi) ** 0.75
+    al = int(242 * env)
+    if al < 8:
+        return layer
+    r = 34.0 * (0.78 + 0.35 * u)
+    ang = u * 4.5
+
+    if world == "tva":
+        # Golden TVA Timedoor slicing open & glowing!
+        dw = max(4.0, 24.0 * env)
+        dh = 40.0
+        d.rectangle([cx - dw, cy - dh, cx + dw, cy + dh], fill=(34, 22, 8, int(al * 0.85)), outline=(ac[0], ac[1], ac[2], al), width=3)
+        d.rectangle([cx - dw + 4, cy - dh + 4, cx + dw - 4, cy + dh - 4], outline=(ac2[0], ac2[1], ac2[2], al), width=1)
+        for k in range(6):
+            sy = cy - dh + 8 + k * ((dh * 2 - 16) / 5.0)
+            d.line([(cx - dw + 6, sy), (cx + dw - 6, sy)], fill=(250, 240, 215, int(al * 0.75)), width=1)
+    elif world == "berserk":
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(ac[0], ac[1], ac[2], al), width=3)
+        d.ellipse([cx - r * 0.7, cy - r * 0.7, cx + r * 0.7, cy + r * 0.7], fill=(10, 8, 12, int(al * 0.9)), outline=(ac2[0], ac2[1], ac2[2], al), width=2)
+        for k in range(8):
+            a = ang + k * (math.tau / 8.0)
+            d.line([(cx + math.cos(a) * r * 0.7, cy + math.sin(a) * r * 0.7), (cx + math.cos(a) * r * 1.25, cy + math.sin(a) * r * 1.25)], fill=(ac[0], ac[1], ac[2], al), width=2)
+    elif world == "winter":
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(ac[0], ac[1], ac[2], al), width=2)
+        h1 = [(cx + math.cos(ang + k * math.pi / 3) * r * 0.92, cy + math.sin(ang + k * math.pi / 3) * r * 0.92) for k in range(6)]
+        h2 = [(cx + math.cos(-ang * 1.3 + k * math.pi / 3) * r * 0.62, cy + math.sin(-ang * 1.3 + k * math.pi / 3) * r * 0.62) for k in range(6)]
+        d.polygon(h1, outline=(240, 252, 255, al), width=2)
+        d.polygon(h2, outline=(ac2[0], ac2[1], ac2[2], al), width=2)
+    elif world == "doom":
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(ac[0], ac[1], ac[2], al), width=2)
+        p1 = [(cx + math.cos(ang + k * math.pi / 4) * r * 0.92, cy + math.sin(ang + k * math.pi / 4) * r * 0.92) for k in range(8)]
+        p2 = [(cx + math.cos(-ang * 1.4 + k * math.pi / 4) * r * 0.68, cy + math.sin(-ang * 1.4 + k * math.pi / 4) * r * 0.68) for k in range(8)]
+        d.polygon(p1, outline=(ac[0], ac[1], ac[2], al), width=2)
+        d.polygon(p2, outline=(220, 236, 226, al), width=1)
+    elif world == "daredevil":
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(ac[0], ac[1], ac[2], al), width=2)
+        d.ellipse([cx - r * 0.6, cy - r, cx + r * 0.6, cy + r], outline=(ac2[0], ac2[1], ac2[2], al), width=1)
+        d.ellipse([cx - r, cy - r * 0.55, cx + r, cy + r * 0.55], outline=(ac2[0], ac2[1], ac2[2], al), width=1)
+        d.line([(cx, cy), (cx + math.cos(ang * 2) * r, cy + math.sin(ang * 2) * r)], fill=(255, 255, 255, al), width=2)
+    elif world == "onepiece":
+        for k in range(9):
+            a = ang + k * (math.tau / 9.0)
+            px, py = cx + math.cos(a) * r * 0.82, cy + math.sin(a) * r * 0.82
+            d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(247, 244, 238, int(al * 0.9)))
+        for k in range(3):
+            a = -ang + k * (math.tau / 3.0)
+            d.line([(cx, cy), (cx + math.cos(a + 0.3) * r * 0.45, cy + math.sin(a + 0.3) * r * 0.45), (cx + math.cos(a - 0.15) * r * 0.85, cy + math.sin(a - 0.15) * r * 0.85)], fill=(ac2[0], ac2[1], ac2[2], al), width=2)
+    elif world == "inscryption":
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(18, 16, 13, int(al * 0.88)), outline=(228, 218, 200, al), width=2)
+        d.ellipse([cx - 16, cy - 5, cx - 3, cy + 5], fill=(ac[0], ac[1], ac[2], al), outline=(180, 240, 195, al))
+        d.ellipse([cx + 3, cy - 5, cx + 16, cy + 5], fill=(ac[0], ac[1], ac[2], al), outline=(180, 240, 195, al))
+        for k in range(4):
+            a = ang + k * (math.pi / 2.0)
+            kx, ky = cx + math.cos(a) * r * 0.88, cy + math.sin(a) * r * 0.88
+            d.rectangle([kx - 4, ky - 6, kx + 4, ky + 6], outline=(235, 224, 204, al), width=1)
+    elif world == "sekiro":
+        deg = int(math.degrees(ang * 2.2)) % 360
+        d.arc([cx - r, cy - r, cx + r, cy + r], start=deg, end=deg + 240, fill=(ac[0], ac[1], ac[2], al), width=4)
+        d.arc([cx - r * 0.72, cy - r * 0.72, cx + r * 0.72, cy + r * 0.72], start=360 - deg, end=360 - deg + 210, fill=(22, 18, 22, al), width=4)
+        d.arc([cx - r * 0.48, cy - r * 0.48, cx + r * 0.48, cy + r * 0.48], start=deg + 90, end=deg + 290, fill=(255, 228, 158, al), width=2)
+    else:  # eldenring
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(ac2[0], ac2[1], ac2[2], al), width=2)
+        d.ellipse([cx - r * 0.6, cy - r * 0.82, cx + r * 0.6, cy + r * 0.36], outline=(ac[0], ac[1], ac[2], al), width=2)
+        d.ellipse([cx - r * 0.66, cy - r * 0.28, cx + r * 0.30, cy + r * 0.68], outline=(ac[0], ac[1], ac[2], al), width=2)
+        d.ellipse([cx - r * 0.30, cy - r * 0.28, cx + r * 0.66, cy + r * 0.68], outline=(ac[0], ac[1], ac[2], al), width=2)
+        d.line([(cx, cy - r * 1.1), (cx, cy + r * 1.1)], fill=(255, 244, 204, al), width=2)
+    return layer
 
 
 def draw_desktop_clock(world: str, w: int, h: int) -> Image.Image:
@@ -514,7 +627,7 @@ def draw_audio_horizon(world: str, frame_idx: int, w: int, h: int) -> Image.Imag
     st = ao.WORLD_UI_STYLES[world]
     ac = argb_to_rgba(st["accent"])
     ac2 = argb_to_rgba(st["accent2"])
-    tb_y = h - 22
+    tb_y = h - 26
     layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
 
@@ -640,7 +753,7 @@ def build_world_showcase(world: str) -> Path:
         cd.line([(W - 7, H - 28), (W - 7 - L, H - 28)], fill=c_col, width=2)
         cd.line([(W - 7, H - 28), (W - 7, H - 28 - L)], fill=c_col, width=2)
 
-    draw_taskbar(bg, ac)
+    draw_taskbar(bg, world, ac, ac2)
 
     clock_img = draw_desktop_clock(world, W, H)
     # Centered in open sky (matching live app's centered open-sky placement)
@@ -725,24 +838,28 @@ def build_world_showcase(world: str) -> Path:
                 rad = 1.5 + 2.6 * tu
                 od.ellipse([txp - rad, typ - rad, txp + rad, typ + rad], fill=(ac[0], ac[1], ac[2], int(190 * tu * cur_alpha)))
 
-            # Click Burst around frame 30..40!
-            if 29 <= fi <= 41:
-                bu = (fi - 29) / 12.0
-                bx, by = cursor_pos(ease_in_out((30 / FRAMES - 0.18) / 0.66))
-                ring_r = 6 + bu * 36
+            # Click Burst around frame 26..36, then Bespoke Circular Portal Vortex around frame 38..56!
+            if 25 <= fi <= 35:
+                bu = (fi - 25) / 10.0
+                bx, by = cursor_pos(ease_in_out((26 / FRAMES - 0.18) / 0.66))
+                ring_r = 6 + bu * 32
                 ring_a = int(245 * (1.0 - bu) ** 1.3)
                 od.ellipse([bx - ring_r, by - ring_r, bx + ring_r, by + ring_r], outline=(ac[0], ac[1], ac[2], ring_a), width=2)
-                ring_r2 = 3 + bu * 22
+                ring_r2 = 3 + bu * 20
                 od.ellipse([bx - ring_r2, by - ring_r2, bx + ring_r2, by + ring_r2], outline=(ac2[0], ac2[1], ac2[2], int(ring_a * 0.8)), width=1)
                 for sp in range(8):
                     ang = sp * (math.tau / 8.0) + 0.3
-                    sd = 8 + bu * 32
+                    sd = 8 + bu * 28
                     sx = bx + math.cos(ang) * sd
                     sy = by + math.sin(ang) * sd
                     od.ellipse([sx - 2, sy - 2, sx + 2, sy + 2], fill=(ac[0], ac[1], ac[2], ring_a))
 
             frame.alpha_composite(ov)
-            active_cur = cur_click if (29 <= fi <= 33) else cur_norm
+            if 36 <= fi <= 54:
+                vu = (fi - 36) / 18.0
+                vx_c, vy_c = 175.0, 218.0
+                frame.alpha_composite(draw_circle_vortex(world, vx_c, vy_c, vu, W, H))
+            active_cur = cur_click if (25 <= fi <= 29) else cur_norm
             paste_alpha(frame, active_cur, (int(cx) - 4, int(cy) - 4), cur_alpha)
         else:
             trail_hist.clear()
