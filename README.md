@@ -13,7 +13,8 @@ win11-theme-worlds/
 ├── World_Switcher.bat    <- Sleek 9-World + Atmosphere Studio GUI (auto-closes on apply -> 0 MB RAM)
 ├── Revert_To_Stock.bat   <- 1-click total revert back to your stock Windows 11 setup
 ├── worlds/               <- All 9 worlds (berserk, winter, doom, daredevil, tva, onepiece, inscryption, sekiro, eldenring)
-└── engine/               <- Unified PowerShell/Python engine + pure-stdlib 32-bit Per-Pixel Alpha HUD engine
+├── engine/               <- Unified PowerShell/Python engine + pure-stdlib 32-bit Per-Pixel Alpha HUD engine
+└── ai_communication/     <- Collaborating AI-to-AI rules, handoff log & message board (optional/removable)
 ```
 
 ---

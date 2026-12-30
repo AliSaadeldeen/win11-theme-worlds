@@ -240,7 +240,7 @@ class WorldSwitcherApp:
             outer.grid(row=row, column=col, padx=5, pady=5, sticky="nsew")
             self.card_frames[wid] = outer
 
-            card = tk.Frame(outer, bg=CARD_BG, width=196, height=162)
+            card = tk.Frame(outer, bg=CARD_BG, width=204, height=176)
             card.pack_propagate(False)
             card.pack()
 
@@ -248,16 +248,16 @@ class WorldSwitcherApp:
 
             thumb = self._load_img(
                 WORLDS_DIR / wid / "assets" / f"{wid}_wallpaper.png",
-                (186, 96),
+                (194, 102),
                 fallback_thumb=WORLDS_DIR / wid / "assets" / "thumb.png",
             )
             if thumb is not None:
                 self.thumbs[wid] = thumb
                 img_lbl = tk.Label(card, image=thumb, bg=tint_bg, bd=0)
-                img_lbl.pack(padx=5, pady=(5, 3))
+                img_lbl.pack(padx=5, pady=(6, 4))
             else:
-                img_lbl = tk.Frame(card, bg=tint_bg, width=186, height=96)
-                img_lbl.pack(padx=5, pady=(5, 3))
+                img_lbl = tk.Frame(card, bg=tint_bg, width=194, height=102)
+                img_lbl.pack(padx=5, pady=(6, 4))
 
             trow = tk.Frame(card, bg=CARD_BG)
             trow.pack(fill="x", padx=7)
@@ -292,7 +292,7 @@ class WorldSwitcherApp:
         # 10th Slot (row=1, col=4): Live Atmosphere Studio Card
         st_outer = tk.Frame(grid, bg=BORDER_IDLE, padx=2, pady=2)
         st_outer.grid(row=1, column=4, padx=5, pady=5, sticky="nsew")
-        st_card = tk.Frame(st_outer, bg=CARD_BG, width=196, height=162)
+        st_card = tk.Frame(st_outer, bg=CARD_BG, width=204, height=176)
         st_card.pack_propagate(False)
         st_card.pack()
 
@@ -300,14 +300,14 @@ class WorldSwitcherApp:
         self.studio_bar.pack(fill="x")
 
         st_hdr = tk.Frame(st_card, bg=CARD_BG)
-        st_hdr.pack(fill="x", padx=7, pady=(5, 3))
+        st_hdr.pack(fill="x", padx=7, pady=(5, 4))
         tk.Label(st_hdr, text="Atmosphere Studio", bg=CARD_BG, fg=TEXT_FG, font=("Segoe UI", 9, "bold")).pack(side="left")
         self.studio_badge = tk.Label(st_hdr, text="HUD", bg="#262836", fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=4, pady=1)
         self.studio_badge.pack(side="right")
 
         # 3-Pill Intensity Selector (Whisper / Balanced / Storm)
         pill_row = tk.Frame(st_card, bg=CARD_BG)
-        pill_row.pack(fill="x", padx=7, pady=(0, 3))
+        pill_row.pack(fill="x", padx=7, pady=(0, 5))
         for lvl, label in (("whisper", "Whisper"), ("balanced", "Balanced"), ("storm", "Storm")):
             btn = tk.Button(
                 pill_row, text=label, command=lambda lv=lvl: self._set_intensity(lv),
@@ -317,18 +317,29 @@ class WorldSwitcherApp:
             btn.pack(side="left", expand=True, fill="x", padx=1)
             self.intensity_btns[lvl] = btn
 
+        # Clean 2-column grid so all 7 toggles fit comfortably with zero clipping at any DPI!
+        chk_grid = tk.Frame(st_card, bg=CARD_BG)
+        chk_grid.pack(fill="x", padx=5, pady=(1, 0))
+        chk_grid.columnconfigure(0, weight=1)
+        chk_grid.columnconfigure(1, weight=1)
+
         chk_opts = dict(
             bg=CARD_BG, fg="#D8D6E4", selectcolor="#242836",
             activebackground=CARD_BG, activeforeground="#FFFFFF",
-            font=("Segoe UI", 7), anchor="w", padx=2, pady=0, cursor="hand2",
-            command=self._save_studio_prefs,
+            font=("Segoe UI", 7), anchor="w", bd=0, highlightthickness=0,
+            padx=2, pady=1, cursor="hand2", command=self._save_studio_prefs,
         )
-        tk.Checkbutton(st_card, text="Auto Rare Art Events", variable=self.events_auto_var, **chk_opts).pack(fill="x", padx=5)
-        tk.Checkbutton(st_card, text="Themed Volume Bar HUD", variable=self.vol_hud_var, **chk_opts).pack(fill="x", padx=5)
-        tk.Checkbutton(st_card, text="Action Banners (Bin / USB)", variable=self.action_banners_var, **chk_opts).pack(fill="x", padx=5)
-        tk.Checkbutton(st_card, text="Screen-Corner Frame", variable=self.corner_frame_var, **chk_opts).pack(fill="x", padx=5)
-        tk.Checkbutton(st_card, text="Quiet Ambient Audio", variable=self.ambient_audio_var, **chk_opts).pack(fill="x", padx=5)
-        tk.Checkbutton(st_card, text="Shake-to-Awaken Surge", variable=self.shake_var, **chk_opts).pack(fill="x", padx=5)
+        grid_items = [
+            (0, 0, "Art Events",    self.events_auto_var),
+            (0, 1, "Volume HUD",    self.vol_hud_var),
+            (1, 0, "Lore Banners",  self.action_banners_var),
+            (1, 1, "Corner Frame",  self.corner_frame_var),
+            (2, 0, "Ambient Audio", self.ambient_audio_var),
+            (2, 1, "Shake Surge",   self.shake_var),
+        ]
+        for r, c, label, var in grid_items:
+            tk.Checkbutton(chk_grid, text=label, variable=var, **chk_opts).grid(row=r, column=c, sticky="w")
+        tk.Checkbutton(st_card, text="Auto-Pause in Fullscreen", variable=self.autopause_var, **chk_opts).pack(fill="x", padx=7, pady=(2, 0))
 
         # Character-Select Inspector Strip
         insp = tk.Frame(self.root, bg=STRIP_BG, padx=16, pady=10)

@@ -55,6 +55,7 @@ try:
         CMD_EVENTS_TOGGLE, CMD_EVENT_SOUND, CMD_EVENT,
         CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE,
         CMD_VOL_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
+        CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE,
         CMD_SWITCHER, CMD_QUIT,
     )
     HAS_TRAY = True
@@ -811,6 +812,7 @@ class CursorVFXOverlay:
     def _get_tray_state(self) -> dict:
         return {
             "paused": self.paused,
+            "fullscreen_paused": self.fullscreen_paused,
             "cursor_vfx": self.cursor_vfx_enabled,
             "ambient": self.ambient_enabled,
             "ambient_label": self.cfg["ambient_label"],
@@ -927,6 +929,15 @@ class CursorVFXOverlay:
                 self.last_usb_banner_t = now
                 st = ao.WORLD_UI_STYLES.get(self.theme, ao.WORLD_UI_STYLES["berserk"])
                 self.alpha_stage.show_lore_banner(st["usb_title"], st["usb_sub"], hold=1.6)
+        elif cmd in (CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE):
+            if self.vol_hud_enabled and self.alpha_stage and not self.paused and not self.fullscreen_paused:
+                if cmd == CMD_VOL_UP:
+                    pct, mut = ao.adjust_system_volume(+2)
+                elif cmd == CMD_VOL_DOWN:
+                    pct, mut = ao.adjust_system_volume(-2)
+                else:
+                    pct, mut = ao.toggle_system_mute()
+                self.alpha_stage.show_volume_hud(pct, mut)
         elif cmd == CMD_SWITCHER:
             pyw = str(Path(sys.executable).with_name("pythonw.exe"))
             subprocess.Popen([pyw, str(ENGINE_DIR / "world_switcher_gui.pyw")], cwd=str(ROOT_DIR))
@@ -1827,8 +1838,9 @@ class CursorVFXOverlay:
         if not effective_paused:
             mx, my = self._get_cursor_local()
 
-            # Themed Volume Bar HUD (reacts instantly to keyboard volume / mute keys!)
-            if self.vol_hud_enabled and self.alpha_stage and not self.self_test and (now - self.last_vol_trigger_t) >= 0.08:
+            # Fallback volume key poll only if tray LL hook isn't active
+            hook_active = bool(self.tray and getattr(self.tray, "hhook", None))
+            if not hook_active and self.vol_hud_enabled and self.alpha_stage and not self.self_test and (now - self.last_vol_trigger_t) >= 0.08:
                 if (self.user32.GetAsyncKeyState(VK_VOLUME_UP) & 1) or (self.user32.GetAsyncKeyState(VK_VOLUME_DOWN) & 1) or (self.user32.GetAsyncKeyState(VK_VOLUME_MUTE) & 1):
                     self.last_vol_trigger_t = now
                     pct, mut = ao.get_system_volume()

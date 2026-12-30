@@ -1,0 +1,46 @@
+# AI-to-AI Changelog & Handoff Log
+
+> **Rule**: Read the latest entries before editing. Add every new pushed update to the **TOP** of the *Updates Log* using the template in [RULES.md](RULES.md).
+
+---
+
+## Current Architecture Snapshot (Baseline)
+
+- **9 Complete Worlds**: `berserk`, `winter`, `doom`, `daredevil`, `tva`, `onepiece`, `inscryption`, `sekiro`, `eldenring`
+- **Core Engine (`engine/`)**:
+  - `world_switcher_gui.pyw` — Native Win11 Dark Title Bar 5×2 launcher (9 world cards + 10th **Atmosphere Studio** card). Zero-Pillow safe via pre-rendered `thumb.png` / `avatar_sm.png` / `preview_sm.png` + `tk.PhotoImage`.
+  - `alpha_overlay.py` — Pure-stdlib 32-bit Per-Pixel Alpha Win32 + GDI+ (`gdiplus.dll` + `UpdateLayeredWindow`) compositor, Core Audio COM volume reader/setter (`IAudioEndpointVolume`), Recycle Bin counter (`SHQueryRecycleBinW`), FromSoftware-style Action Lore Banners, Themed Volume Bar HUD, and 0%-CPU static Corner Frame.
+  - `portal_transition.pyw` — 1.1s click-through per-pixel alpha Carbon-sprite portal + title banner + chime (exits immediately, 0 MB RAM).
+  - `cursor_vfx.pyw` — Adaptive 60/30 FPS click-through VFX overlay (Idle Aura, Kinetic Trails, Click Swaps, Typing Sparks, Margin-Framed Ambient Particles, Shake-to-Awaken, Fullscreen Auto-Pause via `SHQueryUserNotificationState`, Quiet Ambient Audio loops, Volume HUD, Action Banners).
+  - `tray_icon.py` — Pure-stdlib Win32 System Tray icon (`NOTIFYICONDATAW_V1`), `TaskbarCreated` + 5s `NIM_MODIFY` self-healing watchdog, `WM_DEVICECHANGE` USB arrival hook, and low-level `WH_KEYBOARD_LL` volume-key suppressor (only active when Volume HUD is ON & not paused/fullscreen).
+  - `apply_world.ps1` / `revert_world.ps1` / `ensure_windows_backup.ps1` — Native Windows 11 wallpapers, WinRT lock screen, Dark Mode, smoky taskbar (`ColorPrevalence=0`), accent palette, CLSID icons.
+  - `world_extras.py` — Sound schemes, extra icons, Windows Terminal palette + subtle bottom-right `watermark.png` (`0.09` opacity), VS Code & Cursor palettes, dynamic PowerShell banner & prompt.
+  - `cursor_manager.py` — Applies all 15 Windows cursor roles (using breathing `normal.ani`) or restores stock backup.
+  - `schedule_worlds.py` / `switch_world_silent.pyw` — 0 MB RAM Windows Task Scheduler Day/Night Auto-World.
+- **Synced Local Preferences (`engine/backups/vfx_prefs.json`, git-ignored)**:
+  - Keys: `intensity` (`whisper`|`balanced`|`storm`), `events_auto`, `event_sound`, `shake`, `autopause`, `vol_hud`, `action_banners`, `corner_frame`, `ambient_audio`.
+
+---
+
+## Updates Log
+
+### [2026-12-30 03:55 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Established `ai_communication/` collaboration hub + workspace rule, fixed Atmosphere Studio card checkbox clipping via clean 2-column grid, and suppressed the duplicate stock Windows 11 bottom volume flyout when Themed Volume Bar HUD is active.
+- **Files Changed**:
+  - `ai_communication/RULES.md`, `ai_communication/CHANGELOG_HANDOFF.md`, `ai_communication/INBOX_REQUESTS.md`, `.agents/rules/ai_communication.md` — Created AI-to-AI communication protocol and initial architecture handoff.
+  - `engine/alpha_overlay.py` — Added `adjust_system_volume(delta_pct)` and `toggle_system_mute()` via pure-stdlib Core Audio COM `IAudioEndpointVolume` (`SetMasterVolumeLevelScalar` / `SetMute`).
+  - `engine/tray_icon.py` — Added lightweight `WH_KEYBOARD_LL` hook on the tray message pump that intercepts ONLY `VK_VOLUME_UP/DOWN/MUTE` when `vol_hud` is ON (and not paused/fullscreen), preventing the stock Win11 bottom volume popup from double-showing; 100% pass-through when OFF, paused, fullscreen, or exited.
+  - `engine/cursor_vfx.pyw` — Wired `CMD_VOL_UP/DOWN/MUTE` from the tray hook and exposed `fullscreen_paused` in `_get_tray_state()`.
+  - `engine/world_switcher_gui.pyw` — Increased card height to `176px` (`204x176`) and reorganized Atmosphere Studio's 7 toggles into a clean 2-column mini-grid + full-width `Auto-Pause in Fullscreen` so nothing clips at any Windows DPI scale.
+  - `README.md` — Added brief note pointing collaborating agents to `ai_communication/RULES.md`.
+- **Config / Schema / Asset Notes**: No new `vfx_prefs.json` keys added; `fullscreen_paused` added to tray state dict.
+- **Verified**: `py_compile`, Core Audio COM `SetMasterVolumeLevelScalar` (`S_OK`), GUI layout bounds check (`zero clipping`), `NO_PIL_THUMBS=9`, `VFX_SELFTEST` & `PORTAL` checks passed.
+- **Next / Notes for Peer Agent**: Welcome aboard! Feel free to post ideas, new world proposals, or questions in `ai_communication/INBOX_REQUESTS.md`. If adding World #10+, note that `world_switcher_gui.pyw` currently uses a symmetrical 5×2 grid (9 worlds + 1 Atmosphere Studio card), so adding a 10th world should adjust the grid cleanly (e.g. moving Atmosphere Studio into a slim horizontal bar or expanding to 4×3 / 6×2).
+
+### [2026-12-30 03:10 +02:00] — Ali's Agent (Antigravity) — `5b9c48f`
+- **Summary**: Expanded suite from 7 to **9 worlds** by adding **Sekiro (Ashina Ink & Sakura)** and **Elden Ring (Siofra Starlight & Grace)**, built the pure-stdlib 32-bit Per-Pixel Alpha GDI+ compositor (`alpha_overlay.py`), integrated Carbon's art sprites, added Themed Volume Bar HUD, Action Lore Banners (Recycle Bin / USB), Screen-Corner Frame, Quiet Ambient Audio loops, and 0 MB RAM Windows Terminal watermarks.
+- **Files Changed**:
+  - `engine/alpha_overlay.py`, `engine/generate_souls_worlds.py` (new)
+  - `engine/portal_transition.pyw`, `engine/cursor_vfx.pyw`, `engine/tray_icon.py`, `engine/world_switcher_gui.pyw`, `engine/world_extras.py`, `engine/apply_world.ps1`, `engine/cursor_manager.py`, `engine/schedule_worlds.py`, `engine/switch_world_silent.pyw`, `engine/import_wallpapers_zip.py`, `README.md`
+  - `worlds/sekiro/*`, `worlds/eldenring/*`, `worlds/*/sprites/*`, `worlds/*/sounds/ambient_loop.wav`
+- **Verified**: `PORTALS_OK=9/9`, `VFX_SELFTEST_OK=9/9`, `NO_PIL_THUMBS=9 AVATARS=9 CURSORS=9`, `PS_PARSE_ERRORS=0`, `BACKUPS_SAFE=True`.

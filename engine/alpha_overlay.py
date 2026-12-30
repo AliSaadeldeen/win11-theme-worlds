@@ -924,52 +924,108 @@ IID_IMMDeviceEnumerator = _make_guid("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
 IID_IAudioEndpointVolume = _make_guid("{5CDF2C82-841E-4546-9722-0CF74078229A}")
 
 
+def _with_endpoint_volume(fn):
+    """Helper to open IAudioEndpointVolume via pure-stdlib COM, invoke fn(p_vol, vt_vol), and release."""
+    ole32 = ctypes.windll.ole32
+    ole32.CoInitialize(None)
+    p_enum = ctypes.c_void_p(0)
+    hr = ole32.CoCreateInstance(
+        ctypes.byref(CLSID_MMDeviceEnumerator), None, 23,
+        ctypes.byref(IID_IMMDeviceEnumerator), ctypes.byref(p_enum),
+    )
+    if hr != 0 or not p_enum.value:
+        return None
+
+    vt_enum = ctypes.cast(ctypes.cast(p_enum, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    GetDefaultAudioEndpoint = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(vt_enum[4])
+    ReleaseEnum = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_enum[2])
+
+    p_dev = ctypes.c_void_p(0)
+    hr = GetDefaultAudioEndpoint(p_enum, 0, 1, ctypes.byref(p_dev))  # eRender=0, eMultimedia=1
+    ReleaseEnum(p_enum)
+    if hr != 0 or not p_dev.value:
+        return None
+
+    vt_dev = ctypes.cast(ctypes.cast(p_dev, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    Activate = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(vt_dev[3])
+    ReleaseDev = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_dev[2])
+
+    p_vol = ctypes.c_void_p(0)
+    hr = Activate(p_dev, ctypes.byref(IID_IAudioEndpointVolume), 23, None, ctypes.byref(p_vol))
+    ReleaseDev(p_dev)
+    if hr != 0 or not p_vol.value:
+        return None
+
+    vt_vol = ctypes.cast(ctypes.cast(p_vol, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    ReleaseVol = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_vol[2])
+    try:
+        return fn(p_vol, vt_vol)
+    finally:
+        ReleaseVol(p_vol)
+
+
 def get_system_volume() -> tuple[int, bool]:
     """Read real Windows master volume (0..100, muted) using pure-stdlib COM (zero pip!)."""
     try:
-        ole32 = ctypes.windll.ole32
-        ole32.CoInitialize(None)
-        p_enum = ctypes.c_void_p(0)
-        hr = ole32.CoCreateInstance(
-            ctypes.byref(CLSID_MMDeviceEnumerator), None, 23,
-            ctypes.byref(IID_IMMDeviceEnumerator), ctypes.byref(p_enum),
-        )
-        if hr != 0 or not p_enum.value:
-            return 50, False
-
-        vt_enum = ctypes.cast(ctypes.cast(p_enum, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
-        GetDefaultAudioEndpoint = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(vt_enum[4])
-        ReleaseEnum = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_enum[2])
-
-        p_dev = ctypes.c_void_p(0)
-        hr = GetDefaultAudioEndpoint(p_enum, 0, 1, ctypes.byref(p_dev))  # eRender=0, eMultimedia=1
-        ReleaseEnum(p_enum)
-        if hr != 0 or not p_dev.value:
-            return 50, False
-
-        vt_dev = ctypes.cast(ctypes.cast(p_dev, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
-        Activate = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(vt_dev[3])
-        ReleaseDev = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_dev[2])
-
-        p_vol = ctypes.c_void_p(0)
-        hr = Activate(p_dev, ctypes.byref(IID_IAudioEndpointVolume), 23, None, ctypes.byref(p_vol))
-        ReleaseDev(p_dev)
-        if hr != 0 or not p_vol.value:
-            return 50, False
-
-        vt_vol = ctypes.cast(ctypes.cast(p_vol, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
-        GetMasterVolumeLevelScalar = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float))(vt_vol[9])
-        GetMute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL))(vt_vol[15])
-        ReleaseVol = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_vol[2])
-
-        lvl = ctypes.c_float(0.0)
-        mut = wintypes.BOOL(0)
-        GetMasterVolumeLevelScalar(p_vol, ctypes.byref(lvl))
-        GetMute(p_vol, ctypes.byref(mut))
-        ReleaseVol(p_vol)
-        return max(0, min(100, int(round(lvl.value * 100.0)))), bool(mut.value)
+        def _read(p_vol, vt_vol):
+            GetScalar = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float))(vt_vol[9])
+            GetMute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL))(vt_vol[15])
+            lvl = ctypes.c_float(0.0)
+            mut = wintypes.BOOL(0)
+            GetScalar(p_vol, ctypes.byref(lvl))
+            GetMute(p_vol, ctypes.byref(mut))
+            return max(0, min(100, int(round(lvl.value * 100.0)))), bool(mut.value)
+        res = _with_endpoint_volume(_read)
+        return res if res is not None else (50, False)
     except Exception:
         return 50, False
+
+
+def adjust_system_volume(delta_pct: int) -> tuple[int, bool]:
+    """Adjust Windows master volume cleanly by delta_pct (e.g. +2 / -2) without triggering stock OSD."""
+    try:
+        def _adj(p_vol, vt_vol):
+            SetScalar = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_float, ctypes.c_void_p)(vt_vol[7])
+            GetScalar = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float))(vt_vol[9])
+            SetMute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.BOOL, ctypes.c_void_p)(vt_vol[14])
+            GetMute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL))(vt_vol[15])
+            lvl = ctypes.c_float(0.0)
+            mut = wintypes.BOOL(0)
+            GetScalar(p_vol, ctypes.byref(lvl))
+            GetMute(p_vol, ctypes.byref(mut))
+            cur_pct = int(round(lvl.value * 100.0))
+            new_pct = max(0, min(100, cur_pct + delta_pct))
+            # Snap cleanly to even steps like native Windows 11 volume keys
+            SetScalar(p_vol, ctypes.c_float(new_pct / 100.0), None)
+            new_mut = bool(mut.value)
+            if delta_pct > 0 and new_mut:
+                SetMute(p_vol, 0, None)
+                new_mut = False
+            return new_pct, new_mut
+        res = _with_endpoint_volume(_adj)
+        return res if res is not None else get_system_volume()
+    except Exception:
+        return get_system_volume()
+
+
+def toggle_system_mute() -> tuple[int, bool]:
+    """Toggle Windows master mute cleanly via COM without triggering stock OSD."""
+    try:
+        def _tog(p_vol, vt_vol):
+            GetScalar = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float))(vt_vol[9])
+            SetMute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.BOOL, ctypes.c_void_p)(vt_vol[14])
+            GetMute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL))(vt_vol[15])
+            lvl = ctypes.c_float(0.0)
+            mut = wintypes.BOOL(0)
+            GetScalar(p_vol, ctypes.byref(lvl))
+            GetMute(p_vol, ctypes.byref(mut))
+            new_mut = not bool(mut.value)
+            SetMute(p_vol, 1 if new_mut else 0, None)
+            return max(0, min(100, int(round(lvl.value * 100.0)))), new_mut
+        res = _with_endpoint_volume(_tog)
+        return res if res is not None else get_system_volume()
+    except Exception:
+        return get_system_volume()
 
 
 class SHQUERYRBINFO(ctypes.Structure):

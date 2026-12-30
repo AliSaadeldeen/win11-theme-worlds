@@ -12,10 +12,19 @@ import time
 
 WM_USER = 0x0400
 WM_TRAYICON = WM_USER + 20
+WM_VOL_KEY = WM_USER + 22
 WM_TIMER = 0x0113
 WM_DEVICECHANGE = 0x0219
 DBT_DEVICEARRIVAL = 0x8000
 WM_COMMAND = 0x0111
+WM_KEYDOWN = 0x0100
+WM_KEYUP = 0x0101
+WM_SYSKEYDOWN = 0x0104
+WM_SYSKEYUP = 0x0105
+WH_KEYBOARD_LL = 13
+VK_VOLUME_MUTE = 0xAD
+VK_VOLUME_DOWN = 0xAE
+VK_VOLUME_UP = 0xAF
 WM_DESTROY = 0x0002
 WM_CLOSE = 0x0010
 WM_LBUTTONUP = 0x0202
@@ -61,11 +70,25 @@ CMD_ACTION_BANNERS = 1015
 CMD_CORNER_FRAME = 1016
 CMD_AMBIENT_AUDIO = 1017
 CMD_USB_ARRIVED = 1099
+CMD_VOL_UP = 1101
+CMD_VOL_DOWN = 1102
+CMD_VOL_MUTE = 1103
 CMD_SWITCHER = 1006
 CMD_QUIT = 1007
 
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("vkCode", wintypes.DWORD),
+        ("scanCode", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
 
 
 class WNDCLASSW(ctypes.Structure):
@@ -119,6 +142,7 @@ class NativeTrayIcon:
         self.on_command_fn = on_command_fn
         self.hwnd = None
         self.hicon = None
+        self.hhook = None
         self.added_ok = False
         self._thread = None
         self._stopped = False
@@ -166,6 +190,12 @@ class NativeTrayIcon:
         u.SetTimer.restype = ctypes.c_size_t
         u.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
         u.KillTimer.restype = wintypes.BOOL
+        u.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+        u.SetWindowsHookExW.restype = wintypes.HANDLE
+        u.UnhookWindowsHookEx.argtypes = [wintypes.HANDLE]
+        u.UnhookWindowsHookEx.restype = wintypes.BOOL
+        u.CallNextHookEx.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+        u.CallNextHookEx.restype = LRESULT
         s.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
         s.Shell_NotifyIconW.restype = wintypes.BOOL
 
@@ -273,6 +303,14 @@ class NativeTrayIcon:
             elif msg == WM_DEVICECHANGE and wp == DBT_DEVICEARRIVAL:
                 self.on_command_fn(CMD_USB_ARRIVED)
                 return 0
+            elif msg == WM_VOL_KEY:
+                if wp == VK_VOLUME_UP:
+                    self.on_command_fn(CMD_VOL_UP)
+                elif wp == VK_VOLUME_DOWN:
+                    self.on_command_fn(CMD_VOL_DOWN)
+                elif wp == VK_VOLUME_MUTE:
+                    self.on_command_fn(CMD_VOL_MUTE)
+                return 0
             elif wm_taskbar_created and msg == wm_taskbar_created:
                 # Explorer / Taskbar restarted (e.g. after switching worlds) -> re-register tray icon!
                 self._ensure_tray_icon()
@@ -313,10 +351,35 @@ class NativeTrayIcon:
         # Lightweight 5s self-healing watchdog (0% CPU): re-adds tray icon if Explorer ever drops it
         self.u32.SetTimer(self.hwnd, 1, 5000, None)
 
+        # Clean low-level volume-key hook: suppresses duplicate stock Win11 volume OSD
+        # ONLY while Themed Volume Bar HUD is enabled & active (100% pass-through when OFF/paused/fullscreen!)
+        def ll_kbd_proc(nCode, wParam, lParam):
+            if nCode == 0 and lParam:
+                kb = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                vk = kb.vkCode
+                if vk in (VK_VOLUME_MUTE, VK_VOLUME_DOWN, VK_VOLUME_UP):
+                    try:
+                        st = self.get_state_fn()
+                        intercept = bool(st.get("vol_hud", False)) and not st.get("paused", False) and not st.get("fullscreen_paused", False)
+                    except Exception:
+                        intercept = False
+                    if intercept:
+                        if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                            self.u32.PostMessageW(self.hwnd, WM_VOL_KEY, vk, 0)
+                        return 1  # Consume so stock Win11 bottom volume flyout doesn't double-show!
+            return self.u32.CallNextHookEx(self.hhook, nCode, wParam, lParam)
+
+        self._kbd_hook_proc = HOOKPROC(ll_kbd_proc)
+        self.hhook = self.u32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kbd_hook_proc, None, 0)
+
         msg = MSG()
         while self.u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             self.u32.TranslateMessage(ctypes.byref(msg))
             self.u32.DispatchMessageW(ctypes.byref(msg))
+
+        if self.hhook:
+            self.u32.UnhookWindowsHookEx(self.hhook)
+            self.hhook = None
 
         nid_del = NOTIFYICONDATAW()
         nid_del.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
