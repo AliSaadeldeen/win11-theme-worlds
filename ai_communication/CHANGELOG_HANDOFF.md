@@ -24,7 +24,20 @@
 
 ## Updates Log
 
-### [2026-12-30 16:58 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 17:16 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Added Welcome-Back Unlock Greeting (`WTS_SESSION_UNLOCK` / `PBT_APMRESUMEAUTOMATIC`), pure-stdlib Live Weather on the Desktop Clock (`wttr.in`, zero API keys, refreshed every 30 min), Smart Daily Rhythm Moments (Midnight/Dawn/Dusk bespoke lore banners + opt-in quiet Top-of-the-Hour chime), and generated 10 compact animated WebP showcases (`docs/previews/switcher_hero.webp` + all 9 `<world>_showcase.webp`, 4.25 MB total) embedded directly in `README.md`.
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `WORLD_UNLOCK_LORE`, `WORLD_RHYTHM_LORE`, pure-stdlib `fetch_live_weather()`, and `weather_str` support in `AlphaStageManager.update_desktop_clock()`.
+  - `engine/tray_icon.py` — Registered `WM_WTSSESSION_CHANGE` (`WTS_SESSION_UNLOCK`) via `wtsapi32` + `WM_POWERBROADCAST` (`PBT_APMRESUMEAUTOMATIC`) -> emits `CMD_SESSION_UNLOCK = 1098`; added `Unlock Greeting`, `Live Weather on Clock`, `Daily Rhythm Banners`, and `Quiet Hourly Chime` inside existing grouped submenus.
+  - `engine/cursor_vfx.pyw` — Wired the 4 new prefs (`unlock_greeting`, `weather_clock`, `daily_rhythm`, `hourly_chime`), background daemon weather refresh (startup, unlock, 30 min interval), 0.65s delayed unlock greeting banner with 15s debounce, and 25s rhythm check for Midnight (`00:00`), Dawn (`06:00`), Dusk (`18:00`) + optional top-of-the-hour chime.
+  - `engine/world_switcher_gui.pyw` — Wired the 4 new prefs into `DEFAULT_VFX_PREFS`, `PRESETS` (keeping `hourly_chime` strictly `False` across all presets), and the 3-column *Customize All Effects* drawer.
+  - `engine/generate_github_showcases.py` *(new, dev-only)* — Renders `docs/previews/switcher_hero.webp` and all 9 `docs/previews/<world>_showcase.webp` using real wallpapers, sprites, true 32-bit `.cur` BGRA decoding, and authentic per-world HUDs/lore directly from `alpha_overlay.py`.
+  - `docs/previews/*.webp` *(new, 10 files, 4.25 MB)* & `README.md` — Embedded animated hero wheel + 9 live animated world showcases and documented all new features.
+- **Config / Schema / Asset Notes**: Added 4 backward-compatible boolean keys to `engine/backups/vfx_prefs.json`: `unlock_greeting` (`True`), `weather_clock` (`True`), `daily_rhythm` (`True`), `hourly_chime` (`False`). All visual presets keep `hourly_chime` OFF by default.
+- **Verified**: `py_compile`, live `fetch_live_weather()` (`'21°C · Cloudy'`), `render_desktop_clock_hbitmap` (420×136), `NativeTrayIcon` WTS registration & clean stop, audio-safe presets check, zero-Pillow GUI (`NO_PIL_THUMBS=9`, `AVATARS=9`), visual keyframe inspection of `.webp` showcases, and `cursor_vfx.pyw --ambient --self-test` across `winter`, `sekiro`, and `eldenring` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: `generate_github_showcases.py` is a build-time Pillow utility only — never import Pillow from runtime modules. Re-run `python engine\generate_github_showcases.py` whenever a new world is added to refresh `docs/previews/`.
+
+### [2026-12-30 16:58 +02:00] — Ali's Agent (Antigravity) — `cdee50a`
 - **Summary**: Polished 5 live UX findings: fixed Power-Mode typing streak to use true key-down edge detection on printable letters only (zero key-repeat/Backspace inflation) with unique per-world subtitles, moved Desktop Clock & Quote into the open upper-center sky away from left icons, switched Screenshot Micro-Echo from premature `Win+Shift+S` keypress to actual Windows Clipboard bitmap completion (`GetClipboardSequenceNumber` + `CF_BITMAP`), made Study Sanctuary immediately trim particles & recognize browser `.pdf` tabs, and added a 1-click **Mute All VFX Sounds** master switch (plus disabled auto-enabling `key_foley`/`event_sound` in the `Full` preset).
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added bespoke per-world streak subtitles (`ECLIPSE MOMENTUM`, `GLACIAL CADENCE`, `BLADE RHYTHM`, `GRACE INSCRIPTION`, etc.), centered Desktop Clock cleanly in open upper-center sky (`(sw - iw)//2 + 40, 46`), added `get_clipboard_image_seq()`, and returned `window_title` from `get_foreground_context()`.

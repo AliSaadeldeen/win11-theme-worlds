@@ -41,6 +41,7 @@ import queue
 import random
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import tkinter as tk
@@ -58,6 +59,7 @@ try:
         CMD_VOL_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
         CMD_MEDIA_HUD, CMD_BATTERY_HUD, CMD_AUDIO_HORIZON, CMD_WORLD_WHEEL,
         CMD_DESKTOP_CLOCK, CMD_STUDY_MODE, CMD_KEY_FOLEY, CMD_MICRO_ECHOES, CMD_MUTE_ALL_AUDIO,
+        CMD_UNLOCK_GREETING, CMD_WEATHER_CLOCK, CMD_DAILY_RHYTHM, CMD_HOURLY_CHIME, CMD_SESSION_UNLOCK,
         CMD_FOCUS_25, CMD_FOCUS_50, CMD_FOCUS_5, CMD_FOCUS_CANCEL,
         CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE, CMD_SWITCH_BASE, WORLD_IDS,
         CMD_SWITCHER, CMD_QUIT,
@@ -295,6 +297,10 @@ DEFAULT_PREFS = {
     "key_foley": False,
     "micro_echoes": True,
     "mute_all_audio": False,
+    "unlock_greeting": True,
+    "weather_clock": True,
+    "daily_rhythm": True,
+    "hourly_chime": False,
 }
 
 
@@ -311,6 +317,7 @@ def load_vfx_prefs() -> dict:
                     "vol_hud", "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
+                    "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
                 ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
@@ -603,9 +610,20 @@ class CursorVFXOverlay:
         self.key_foley_enabled = prefs["key_foley"]
         self.micro_echoes_enabled = prefs["micro_echoes"]
         self.mute_all_audio = prefs["mute_all_audio"]
+        self.unlock_greeting_enabled = prefs["unlock_greeting"]
+        self.weather_clock_enabled = prefs["weather_clock"]
+        self.daily_rhythm_enabled = prefs["daily_rhythm"]
+        self.hourly_chime_enabled = prefs["hourly_chime"]
         self.ambient_audio_playing = False
         self.fullscreen_paused = False
         self.in_study_app = False
+
+        # Live weather cache (updated every 30 min on tiny background daemon thread, never blocks UI!)
+        self.weather_str = ""
+        self.last_weather_fetch_t = 0.0
+        self.last_unlock_banner_t = 0.0
+        self.last_rhythm_check_t = time.perf_counter()
+        self.last_rhythm_hour_key = time.strftime("%Y-%m-%d %H", time.localtime())
 
         # Power-Mode Typing Combo state (true key-down edge detection, zero key-repeat spam!)
         self.typing_combo = 0
@@ -750,6 +768,8 @@ class CursorVFXOverlay:
             self.alpha_stage.horizon.set_enabled(True)
         if self.alpha_stage and self.desktop_clock_enabled and not self.self_test:
             self.alpha_stage.set_desktop_clock(True)
+        if self.weather_clock_enabled and HAS_ALPHA and not self.self_test:
+            self._trigger_weather_refresh()
         if self.ambient_audio_enabled and not self.self_test:
             self._sync_ambient_audio()
 
@@ -848,7 +868,19 @@ class CursorVFXOverlay:
             "key_foley": self.key_foley_enabled,
             "micro_echoes": self.micro_echoes_enabled,
             "mute_all_audio": self.mute_all_audio,
+            "unlock_greeting": self.unlock_greeting_enabled,
+            "weather_clock": self.weather_clock_enabled,
+            "daily_rhythm": self.daily_rhythm_enabled,
+            "hourly_chime": self.hourly_chime_enabled,
         })
+
+    def _trigger_weather_refresh(self):
+        self.last_weather_fetch_t = time.perf_counter()
+        def _bg():
+            w_str, _cond = ao.fetch_live_weather()
+            if w_str:
+                self.weather_str = w_str
+        threading.Thread(target=_bg, daemon=True).start()
 
     def _sync_ambient_audio(self):
         """Start or cleanly stop the optional quiet looping ambient soundscape."""
@@ -902,6 +934,10 @@ class CursorVFXOverlay:
             "key_foley": self.key_foley_enabled,
             "micro_echoes": self.micro_echoes_enabled,
             "mute_all_audio": self.mute_all_audio,
+            "unlock_greeting": self.unlock_greeting_enabled,
+            "weather_clock": self.weather_clock_enabled,
+            "daily_rhythm": self.daily_rhythm_enabled,
+            "hourly_chime": self.hourly_chime_enabled,
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
@@ -1097,6 +1133,36 @@ class CursorVFXOverlay:
             self._persist_prefs()
             st = "MUTED" if self.mute_all_audio else "UNMUTED"
             self._show_toast(f"{self.cfg['label']} · ALL VFX SOUNDS {st}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_UNLOCK_GREETING:
+            self.unlock_greeting_enabled = not self.unlock_greeting_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · UNLOCK GREETING {'ON' if self.unlock_greeting_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_WEATHER_CLOCK:
+            self.weather_clock_enabled = not self.weather_clock_enabled
+            if self.weather_clock_enabled and HAS_ALPHA:
+                self._trigger_weather_refresh()
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · LIVE WEATHER ON CLOCK {'ON' if self.weather_clock_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_DAILY_RHYTHM:
+            self.daily_rhythm_enabled = not self.daily_rhythm_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · DAILY RHYTHM MOMENTS {'ON' if self.daily_rhythm_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_HOURLY_CHIME:
+            self.hourly_chime_enabled = not self.hourly_chime_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · TOP-OF-HOUR CHIME {'ON' if self.hourly_chime_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_SESSION_UNLOCK:
+            now = time.perf_counter()
+            if self.unlock_greeting_enabled and self.alpha_stage and not self.paused and (now - self.last_unlock_banner_t) >= 15.0:
+                self.last_unlock_banner_t = now
+                def _show_welcome():
+                    if not self.running or self.paused or not self.alpha_stage:
+                        return
+                    ul = ao.WORLD_UNLOCK_LORE.get(self.theme, ("WELCOME BACK", "SESSION RESTORED"))
+                    self.alpha_stage.show_lore_banner(ul[0], ul[1], hold=2.1)
+                self.root.after(650, _show_welcome)
+                if self.weather_clock_enabled and HAS_ALPHA:
+                    self._trigger_weather_refresh()
         elif cmd == CMD_WORLD_WHEEL:
             self._open_world_wheel()
         elif cmd == CMD_FOCUS_25:
@@ -2249,7 +2315,28 @@ class CursorVFXOverlay:
                 elif not now_study and self.in_study_app:
                     self.in_study_app = False
                 if self.alpha_stage:
-                    self.alpha_stage.update_desktop_clock(is_desk, effective_paused)
+                    w_txt = self.weather_str if self.weather_clock_enabled else ""
+                    self.alpha_stage.update_desktop_clock(is_desk, effective_paused, weather_str=w_txt)
+
+            # Live Weather periodic refresh (every 30 minutes) + Daily Rhythm / Top-of-Hour Moments (every 25s)
+            if HAS_ALPHA and not self.self_test:
+                if self.weather_clock_enabled and (now - self.last_weather_fetch_t) >= 1800.0:
+                    self._trigger_weather_refresh()
+                if (now - self.last_rhythm_check_t) >= 25.0:
+                    self.last_rhythm_check_t = now
+                    lt = time.localtime()
+                    h_key = time.strftime("%Y-%m-%d %H", lt)
+                    if h_key != self.last_rhythm_hour_key and lt.tm_min <= 2:
+                        self.last_rhythm_hour_key = h_key
+                        rl = ao.WORLD_RHYTHM_LORE.get(self.theme, ("MIDNIGHT", "DAWN", "DUSK", "HOUR TOLLS"))
+                        hr_label = time.strftime("%I:00 %p", lt).lstrip("0")
+                        if self.daily_rhythm_enabled and lt.tm_hour in (0, 6, 18) and self.alpha_stage:
+                            t_title = rl[0] if lt.tm_hour == 0 else (rl[1] if lt.tm_hour == 6 else rl[2])
+                            self.alpha_stage.show_lore_banner(t_title, f"{hr_label}  ·  {rl[3]}", hold=2.5)
+                            self._play_focus_chime()
+                        elif self.hourly_chime_enabled and self.alpha_stage and not self.in_study_app:
+                            self.alpha_stage.show_lore_banner(hr_label, rl[3], hold=1.8)
+                            self._play_focus_chime()
 
             # Full-screen ambient world particles (independent of mouse; capped cleanly in Study Sanctuary!)
             if self.ambient_enabled:

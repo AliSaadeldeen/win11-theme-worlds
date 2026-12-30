@@ -45,6 +45,10 @@ DEFAULT_VFX_PREFS = {
     "key_foley": False,
     "micro_echoes": True,
     "mute_all_audio": False,
+    "unlock_greeting": True,
+    "weather_clock": True,
+    "daily_rhythm": True,
+    "hourly_chime": False,
 }
 
 PRESETS = {
@@ -54,6 +58,7 @@ PRESETS = {
         "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": False,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False, "mute_all_audio": False,
+        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": False, "hourly_chime": False,
     },
     "balanced": {
         "intensity": "balanced",
@@ -61,6 +66,7 @@ PRESETS = {
         "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
+        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
     },
     "full": {
         "intensity": "storm",
@@ -68,6 +74,7 @@ PRESETS = {
         "vol_hud": True, "action_banners": True, "corner_frame": True, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
+        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
     },
 }
 
@@ -85,6 +92,7 @@ def load_vfx_prefs() -> dict:
                     "vol_hud", "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
+                    "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
                 ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
@@ -208,6 +216,10 @@ class WorldSwitcherApp:
         self.key_foley_var = tk.BooleanVar(value=prefs["key_foley"])
         self.micro_echoes_var = tk.BooleanVar(value=prefs["micro_echoes"])
         self.mute_all_audio_var = tk.BooleanVar(value=prefs["mute_all_audio"])
+        self.unlock_greeting_var = tk.BooleanVar(value=prefs["unlock_greeting"])
+        self.weather_clock_var = tk.BooleanVar(value=prefs["weather_clock"])
+        self.daily_rhythm_var = tk.BooleanVar(value=prefs["daily_rhythm"])
+        self.hourly_chime_var = tk.BooleanVar(value=prefs["hourly_chime"])
         self.studio_summary_var = tk.StringVar(value="")
         self.preset_btns: dict[str, tk.Button] = {}
 
@@ -382,7 +394,7 @@ class WorldSwitcherApp:
 
         # Clean Drawer Button (replaces cramped checkboxes!)
         tk.Button(
-            st_card, text="Customize All 15 Effects...", command=self._open_effects_drawer,
+            st_card, text="Customize All Effects...", command=self._open_effects_drawer,
             bg="#242838", fg="#F2F0F8", activebackground="#33394F", activeforeground="#FFFFFF",
             font=("Segoe UI", 8, "bold"), relief="flat", pady=5, cursor="hand2",
         ).pack(fill="x", padx=8, pady=(0, 4))
@@ -507,6 +519,10 @@ class WorldSwitcherApp:
             "key_foley": self.key_foley_var,
             "micro_echoes": self.micro_echoes_var,
             "mute_all_audio": self.mute_all_audio_var,
+            "unlock_greeting": self.unlock_greeting_var,
+            "weather_clock": self.weather_clock_var,
+            "daily_rhythm": self.daily_rhythm_var,
+            "hourly_chime": self.hourly_chime_var,
         }
 
     def _apply_preset(self, preset_id: str):
@@ -576,6 +592,7 @@ class WorldSwitcherApp:
                 ("Auto Rare Art Events (32-bit Alpha)", self.events_auto_var),
                 ("Atmospheric Screen-Corner Frame", self.corner_frame_var),
                 ("Desktop-Only Clock & World Quote", self.desktop_clock_var),
+                ("Live Weather on Desktop Clock", self.weather_clock_var),
                 ("Study Sanctuary Auto-Calm (PDFs)", self.study_mode_var),
                 ("Auto-Pause in Fullscreen Games/Videos", self.autopause_var),
             ]),
@@ -583,6 +600,7 @@ class WorldSwitcherApp:
                 ("Mute ALL VFX Sounds (Master Switch)", self.mute_all_audio_var),
                 ("Shake-to-Awaken Mouse Power Surge", self.shake_var),
                 ("Copy (Ctrl+C) & Screenshot Echoes", self.micro_echoes_var),
+                ("Optional Top-of-the-Hour Soft Chime", self.hourly_chime_var),
                 ("Optional Keystroke Foley (Off by Default)", self.key_foley_var),
                 ("Optional Event Sound Cues", self.event_sound_var),
                 ("Optional Looping Ambient Soundscape", self.ambient_audio_var),
@@ -593,6 +611,8 @@ class WorldSwitcherApp:
                 ("Living Audio Horizon (Visualizer)", self.audio_horizon_var),
                 ("Battery & Charger Lore Alerts", self.battery_hud_var),
                 ("Action Lore Banners (Recycle Bin / USB)", self.action_banners_var),
+                ("Welcome-Back Unlock Greeting", self.unlock_greeting_var),
+                ("Daily Rhythm (Dawn / Dusk / Midnight)", self.daily_rhythm_var),
             ]),
         ]
 

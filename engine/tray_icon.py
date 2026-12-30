@@ -16,6 +16,10 @@ WM_VOL_KEY = WM_USER + 22
 WM_TIMER = 0x0113
 WM_DEVICECHANGE = 0x0219
 DBT_DEVICEARRIVAL = 0x8000
+WM_POWERBROADCAST = 0x0218
+PBT_APMRESUMEAUTOMATIC = 0x0012
+WM_WTSSESSION_CHANGE = 0x02B1
+WTS_SESSION_UNLOCK = 0x8
 WM_COMMAND = 0x0111
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
@@ -79,10 +83,15 @@ CMD_STUDY_MODE = 1023
 CMD_KEY_FOLEY = 1024
 CMD_MICRO_ECHOES = 1025
 CMD_MUTE_ALL_AUDIO = 1026
+CMD_UNLOCK_GREETING = 1027
+CMD_WEATHER_CLOCK = 1028
+CMD_DAILY_RHYTHM = 1029
+CMD_HOURLY_CHIME = 1030
 CMD_FOCUS_25 = 1031
 CMD_FOCUS_50 = 1032
 CMD_FOCUS_5 = 1033
 CMD_FOCUS_CANCEL = 1034
+CMD_SESSION_UNLOCK = 1098
 CMD_USB_ARRIVED = 1099
 CMD_VOL_UP = 1101
 CMD_VOL_DOWN = 1102
@@ -285,6 +294,7 @@ class NativeTrayIcon:
         self.u32.AppendMenuW(h_vis, MF_SEPARATOR, 0, None)
         add_chk(h_vis, CMD_CORNER_FRAME, "Atmospheric Corner Frame", st.get("corner_frame", False))
         add_chk(h_vis, CMD_DESKTOP_CLOCK, "Desktop Clock & World Quote", st.get("desktop_clock", True))
+        add_chk(h_vis, CMD_WEATHER_CLOCK, "Live Weather on Desktop Clock", st.get("weather_clock", True))
         add_chk(h_vis, CMD_STUDY_MODE, "Study Sanctuary Auto-Calm (PDFs)", st.get("study_mode", True))
         self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_vis), "Visuals & Atmosphere")
 
@@ -306,7 +316,10 @@ class NativeTrayIcon:
         add_chk(h_hud, CMD_AUDIO_HORIZON, "Living Audio Horizon (Visualizer)", st.get("audio_horizon", True))
         add_chk(h_hud, CMD_BATTERY_HUD, "Battery & Charger Lore Alerts", st.get("battery_hud", True))
         add_chk(h_hud, CMD_ACTION_BANNERS, "Action Lore Banners (Bin / USB)", st.get("action_banners", True))
+        add_chk(h_hud, CMD_UNLOCK_GREETING, "Welcome-Back Unlock Greeting", st.get("unlock_greeting", True))
+        add_chk(h_hud, CMD_DAILY_RHYTHM, "Daily Rhythm Moments (Dawn/Dusk/Midnight)", st.get("daily_rhythm", True))
         self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
+        add_chk(h_hud, CMD_HOURLY_CHIME, "Quiet Top-of-the-Hour Chime", st.get("hourly_chime", False))
         add_chk(h_hud, CMD_EVENT_SOUND, "Quiet Event Sound Cues", st.get("event_sound", False))
         add_chk(h_hud, CMD_AMBIENT_AUDIO, "Quiet Ambient Soundscape (Loop)", st.get("ambient_audio", False))
         self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
@@ -368,6 +381,9 @@ class NativeTrayIcon:
             elif msg == WM_DEVICECHANGE and wp == DBT_DEVICEARRIVAL:
                 self.on_command_fn(CMD_USB_ARRIVED)
                 return 0
+            elif (msg == WM_WTSSESSION_CHANGE and wp == WTS_SESSION_UNLOCK) or (msg == WM_POWERBROADCAST and wp == PBT_APMRESUMEAUTOMATIC):
+                self.on_command_fn(CMD_SESSION_UNLOCK)
+                return 0
             elif msg == WM_VOL_KEY:
                 if wp == VK_VOLUME_UP:
                     self.on_command_fn(CMD_VOL_UP)
@@ -413,6 +429,18 @@ class NativeTrayIcon:
                 break
             time.sleep(0.35)
 
+        # Register native Windows Screen-Unlock notification (0% CPU!)
+        wts_ok = False
+        try:
+            wts = ctypes.windll.wtsapi32
+            wts.WTSRegisterSessionNotification.argtypes = [wintypes.HWND, wintypes.DWORD]
+            wts.WTSRegisterSessionNotification.restype = wintypes.BOOL
+            wts.WTSUnRegisterSessionNotification.argtypes = [wintypes.HWND]
+            wts.WTSUnRegisterSessionNotification.restype = wintypes.BOOL
+            wts_ok = bool(wts.WTSRegisterSessionNotification(self.hwnd, 0))
+        except Exception:
+            wts = None
+
         # Lightweight 5s self-healing watchdog (0% CPU): re-adds tray icon if Explorer ever drops it
         self.u32.SetTimer(self.hwnd, 1, 5000, None)
 
@@ -445,6 +473,11 @@ class NativeTrayIcon:
         if self.hhook:
             self.u32.UnhookWindowsHookEx(self.hhook)
             self.hhook = None
+        if wts_ok and wts:
+            try:
+                wts.WTSUnRegisterSessionNotification(self.hwnd)
+            except Exception:
+                pass
 
         nid_del = NOTIFYICONDATAW()
         nid_del.cbSize = ctypes.sizeof(NOTIFYICONDATAW)

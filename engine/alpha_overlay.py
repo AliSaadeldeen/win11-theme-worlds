@@ -16,6 +16,7 @@ import math
 from pathlib import Path
 import threading
 import time
+import urllib.request
 
 ENGINE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = ENGINE_DIR.parent
@@ -731,7 +732,49 @@ WORLD_ECHO_LORE = {
     "eldenring":   ("REMEMBRANCE CARVED",        "ECHO OF GRACE CAPTURED"),
 }
 
+WORLD_UNLOCK_LORE = {
+    "berserk":     ("THE STRUGGLER RETURNS",   "THE BRAND ENDURES"),
+    "winter":      ("THE GLACIER AWAKENS",     "MIDNIGHT STILLNESS RESTORED"),
+    "doom":        ("ALL HAIL DOOM",           "LATVERIAN COMMAND READY"),
+    "daredevil":   ("BACK IN HELL'S KITCHEN",  "RADAR SENSE ONLINE"),
+    "tva":         ("AGENT LOGGED IN",         "SACRED TIMELINE SYNCHRONIZED"),
+    "onepiece":    ("SET SAIL AGAIN",          "THE DAWN AWAITS"),
+    "inscryption": ("SIT BACK AT THE TABLE",   "LESHY DEALS YOUR HAND"),
+    "sekiro":      ("SHINOBI AWAKENS",         "HESITATION IS DEFEAT"),
+    "eldenring":   ("WELCOME BACK, TARNISHED", "GUIDED BY GOLDEN GRACE"),
+}
+
+# (midnight_title, dawn_title, dusk_title, hour_subtitle)
+WORLD_RHYTHM_LORE = {
+    "berserk":     ("THE ECLIPSE RISES",      "COLD DAWN OVER IRON",      "BLOOD TWILIGHT FALLS",     "THE BRAND MARKS THE HOUR"),
+    "winter":      ("MIDNIGHT SOLSTICE",      "GLACIER FIRST LIGHT",      "FROST DESCENDS AT DUSK",   "CRYSTAL HOUR CHIME"),
+    "doom":        ("SOVEREIGN MIDNIGHT",     "LATVERIAN DAWN",           "CITADEL DUSK WATCH",       "LATVERIAN HOUR DECREE"),
+    "daredevil":   ("MIDNIGHT PATROL",        "DAWN OVER HELL'S KITCHEN", "THE CITY DARKENS",         "CHURCH BELL TOLLS"),
+    "tva":         ("NEW TIMELINE CYCLE",     "TEMPAD MORNING SHIFT",     "EVENING TIMELINE CHECK",   "SACRED TIMELINE CHECKPOINT"),
+    "onepiece":    ("STARRY GRAND LINE",      "DAWN OF LIBERATION",       "GOLDEN HORIZON DUSK",      "SHIP'S BELL STRIKES"),
+    "inscryption": ("THE DEEPEST DARK",       "MORNING THROUGH THE PINES","CANDLES LIT IN THE CABIN", "THE CABIN CLOCK CHIMES"),
+    "sekiro":      ("MIDNIGHT IN ASHINA",     "FIRST LIGHT OVER ASHINA",  "SAKURA DUSK FALLS",        "TEMPLE BELL RESONATES"),
+    "eldenring":   ("NIGHT OF THE DARK MOON", "GRACE RENEWED AT DAWN",    "TWILIGHT IN SIOFRA",       "THE ERDTREE MARKS THE HOUR"),
+}
+
 STUDY_APPS = {"pdfelement.exe", "acrobat.exe", "acrord32.exe", "foxitpdfreader.exe", "sumatrapdf.exe", "winword.exe"}
+
+
+def fetch_live_weather() -> tuple[str, str]:
+    """Pure-stdlib live weather fetch (wttr.in, zero API keys, 4s timeout, safe offline fallback)."""
+    try:
+        req = urllib.request.Request("https://wttr.in/?format=%t|%C", headers={"User-Agent": "curl/8.0"})
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            raw = resp.read().decode("utf-8", errors="ignore").strip()
+        if "|" in raw:
+            temp, cond = raw.split("|", 1)
+            temp = temp.strip().lstrip("+")
+            cond = cond.strip()
+            if temp and len(temp) <= 10 and cond and len(cond) <= 28:
+                return f"{temp} · {cond}", cond.lower()
+    except Exception:
+        pass
+    return "", ""
 
 
 def render_combo_hud_hbitmap(world: str, count: int) -> tuple[int, int, int]:
@@ -1100,21 +1143,23 @@ class AlphaStageManager:
             self.clock_last_min = ""
             self.clock_visible_now = False
 
-    def update_desktop_clock(self, is_desktop: bool, paused: bool):
-        """Render minimalist Desktop-only clock & world quote (0% CPU when hidden behind apps!)."""
+    def update_desktop_clock(self, is_desktop: bool, paused: bool, weather_str: str = ""):
+        """Render minimalist Desktop-only clock, live weather & world quote (0% CPU when hidden behind apps!)."""
         if not self.clock_enabled or paused or not is_desktop:
             if self.clock_win and self.clock_visible_now:
                 self.clock_win.hide()
                 self.clock_visible_now = False
             return
         lt = time.localtime()
-        min_key = time.strftime("%Y-%m-%d %H:%M", lt)
+        min_key = f"{time.strftime('%Y-%m-%d %H:%M', lt)}|{weather_str}"
         if self.clock_win is None:
             self.clock_win = AlphaLayeredWindow()
         if min_key != self.clock_last_min or not self.clock_visible_now:
             self.clock_last_min = min_key
             t_str = time.strftime("%I:%M %p", lt).lstrip("0")
             d_str = time.strftime("%A, %b %d", lt)
+            if weather_str:
+                d_str = f"{d_str}  ·  {weather_str}"
             quotes = WORLD_QUOTES.get(self.theme, ("WIN11 THEME WORLDS", "ZERO BLOAT"))
             q = quotes[lt.tm_hour % len(quotes)]
             hbmp, iw, ih = render_desktop_clock_hbitmap(self.theme, t_str, d_str, q)

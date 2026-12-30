@@ -4,6 +4,10 @@ A **0 MB extra RAM**, **100% native**, and **1-click reversible** Windows 11 mul
 
 No Rainmeter. No Wallpaper Engine. No background services required.
 
+<p align="center">
+  <img src="docs/previews/switcher_hero.webp" alt="Win11 Theme Worlds — 9-World Radial Switcher Showcase" width="760">
+</p>
+
 ---
 
 ## Clean Folder Layout
@@ -14,6 +18,7 @@ win11-theme-worlds/
 ├── Revert_To_Stock.bat   <- 1-click total revert back to your stock Windows 11 setup
 ├── worlds/               <- All 9 worlds (berserk, winter, doom, daredevil, tva, onepiece, inscryption, sekiro, eldenring)
 ├── engine/               <- Unified PowerShell/Python engine + pure-stdlib 32-bit Per-Pixel Alpha HUD engine
+├── docs/previews/        <- Live animated WebP showcases for GitHub (all 9 worlds + radial switcher hero)
 └── ai_communication/     <- Collaborating AI-to-AI rules, handoff log & message board (optional/removable)
 ```
 
@@ -33,21 +38,23 @@ win11-theme-worlds/
 | **8. Sekiro** | Sumi-e Charcoal `#121114` · Sakura `#E89BAE` · Vermilion `#E0463A` | Kusabimaru Katana Tip · `[ASHINA]` |
 | **9. Elden Ring** | Siofra Teal-Indigo `#0A171F` · Starlight `#7FD8BE` · Grace `#E8C97A` | Dark Moon & Grace Spear · `[GRACE]` |
 
-### Visual Previews
+### Live Animated World Showcases
+
+*Every preview below shows the world's real wallpaper, 32-bit per-pixel alpha Portal/Lore event, centered Desktop Clock + Live Weather, custom cursor trail & click burst, Now-Playing Media Card, Themed Volume Bar HUD, Power-Mode Typing Combo Badge, and Living Audio Horizon in motion:*
 
 | Berserk | Winter | Doom |
 | :---: | :---: | :---: |
-| ![Berserk Wallpaper](worlds/berserk/assets/berserk_wallpaper.png) | ![Winter Wallpaper](worlds/winter/assets/winter_wallpaper.png) | ![Doom Wallpaper](worlds/doom/assets/doom_wallpaper.png) |
+| ![Berserk Live Showcase](docs/previews/berserk_showcase.webp) | ![Winter Live Showcase](docs/previews/winter_showcase.webp) | ![Doom Live Showcase](docs/previews/doom_showcase.webp) |
 | ![Berserk Cursors](worlds/berserk/cursors/preview.png) | ![Winter Cursors](worlds/winter/cursors/preview.png) | ![Doom Cursors](worlds/doom/cursors/preview.png) |
 
 | Daredevil | TVA | One Piece |
 | :---: | :---: | :---: |
-| ![Daredevil Wallpaper](worlds/daredevil/assets/daredevil_wallpaper.png) | ![TVA Wallpaper](worlds/tva/assets/tva_wallpaper.png) | ![One Piece Wallpaper](worlds/onepiece/assets/onepiece_wallpaper.png) |
+| ![Daredevil Live Showcase](docs/previews/daredevil_showcase.webp) | ![TVA Live Showcase](docs/previews/tva_showcase.webp) | ![One Piece Live Showcase](docs/previews/onepiece_showcase.webp) |
 | ![Daredevil Cursors](worlds/daredevil/cursors/preview.png) | ![TVA Cursors](worlds/tva/cursors/preview.png) | ![One Piece Cursors](worlds/onepiece/cursors/preview.png) |
 
 | Inscryption | Sekiro | Elden Ring |
 | :---: | :---: | :---: |
-| ![Inscryption Wallpaper](worlds/inscryption/assets/inscryption_wallpaper.png) | ![Sekiro Wallpaper](worlds/sekiro/assets/sekiro_wallpaper.png) | ![Elden Ring Wallpaper](worlds/eldenring/assets/eldenring_wallpaper.png) |
+| ![Inscryption Live Showcase](docs/previews/inscryption_showcase.webp) | ![Sekiro Live Showcase](docs/previews/sekiro_showcase.webp) | ![Elden Ring Live Showcase](docs/previews/eldenring_showcase.webp) |
 | ![Inscryption Cursors](worlds/inscryption/cursors/preview.png) | ![Sekiro Cursors](worlds/sekiro/cursors/preview.png) | ![Elden Ring Cursors](worlds/eldenring/cursors/preview.png) |
 
 ---
@@ -62,12 +69,12 @@ win11-theme-worlds/
 git clone https://github.com/AliSaadeldeen/win11-theme-worlds.git
 cd win11-theme-worlds
 ```
-Double-click **`World_Switcher.bat`** → click any of the 7 world cards → click **Activate Selected World** (or double-click any card).
+Double-click **`World_Switcher.bat`** → click any of the 9 world cards → click **Activate Selected World** (or double-click any card).
 
 > **Automatic Safety Backup:** On first run on any PC, your stock Windows wallpaper, lock screen, Dark/Light mode, accent palette, Desktop icons, sound scheme, PowerShell profile, default cursors, and Windows Terminal / VS Code / Cursor `settings.json` are backed up automatically into `engine\backups\` (and never overwritten).
 
 ### Option B — Ask Antigravity
-> *"Clone `https://github.com/AliSaadeldeen/win11-theme-worlds` to my PC and run `World_Switcher.bat` (or activate the Berserk / Winter / Doom / Daredevil / TVA / OnePiece / Inscryption world)."*
+> *"Clone `https://github.com/AliSaadeldeen/win11-theme-worlds` to my PC and run `World_Switcher.bat` (or activate the Berserk / Winter / Doom / Daredevil / TVA / OnePiece / Inscryption / Sekiro / EldenRing world)."*
 
 ---
 
@@ -83,8 +90,9 @@ The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our native dark-m
 - **Instant Quick-Switch Radial Wheel (`Ctrl + Alt + W`) & Tray `Switch World →` Submenu**: Switch any of the 9 worlds + Portal + VFX on the fly via the circular 9-orb wheel (click or press `1`–`9`) or directly from the System Tray without opening `World_Switcher.bat`.
 - **Screen-Corner Atmospheric Frame & Quiet Ambient Soundscapes**: Optional zero-CPU static translucent corner framing (e.g., 4-corner frost in Winter) + optional quiet looping procedural ambient soundscapes (cabin hearth, night rain, Ashina temple wind, glacial wind, Siofra hum) — all auto-paused cleanly during fullscreen games & videos!
 - **Power-Mode Caret-Tracked Typing VFX & Micro-Echoes**: Sparks burst right at the blinking text cursor (`GetGUIThreadInfo`), building an escalating world-ranked **Combo Counter** (`STRUGGLER → BERSERKER RAGE`, `SHINOBI → IMMORTAL SEVERANCE`, `TARNISHED → ELDEN LORD`, `ANALYST → HE WHO REMAINS`, etc.), with signature **`Enter`** line-finish bursts, **`Backspace`** shatters, optional quiet world **Keystroke Foley**, and tactile **`Ctrl+C` / Screenshot** micro-echoes.
-- **Desktop-Only Minimalist Clock & Quote + Study Sanctuary**: A zero-Rainmeter per-pixel alpha clock & rotating world quote graces your desktop wallpaper (and auto-hides behind open apps), while **Study Sanctuary** (toggleable, ON by default) automatically softens particles to `Whisper` when reading PDFs in PDFelement, Acrobat, or Word.
-- **Decluttered Presets & Grouped System Tray**: Choose 1-click **Minimal / Balanced / Full** presets or open the clean 3-column *Customize All 15 Effects* drawer in `World_Switcher.bat`; the self-healing System Tray groups every live control into crisp submenus (`Visuals & Atmosphere`, `Typing & Interactions`, `HUDs & Audio`, `Switch World`, and `<Focus Ritual>`).
+- **Desktop-Only Minimalist Clock, Live Weather & Quote + Study Sanctuary**: A zero-Rainmeter per-pixel alpha clock, rotating world quote, and pure-stdlib **Live Weather line** (`wttr.in`, zero API keys, refreshed every 30 min) float cleanly in the open upper-center sky of your desktop (auto-hiding behind open apps), while **Study Sanctuary** (toggleable, ON by default) automatically softens particles to `Whisper` when reading PDFs in PDFelement, Acrobat, Word, or `.pdf` browser tabs.
+- **Welcome-Back Unlock Greeting & Daily Rhythm Moments**: Unlocking your PC or waking from sleep (`WTS_SESSION_UNLOCK` / `PBT_APMRESUMEAUTOMATIC`) greets you with a bespoke world banner (`WELCOME BACK, TARNISHED`, `THE STRUGGLER RETURNS`, `SHINOBI AWAKENS`, `AGENT LOGGED IN`, etc.), while **Daily Rhythm** softly marks Midnight (`00:00`), Dawn (`06:00`), and Dusk (`18:00`) with authentic world lore — plus an opt-in quiet **Top-of-the-Hour Chime** (OFF by default).
+- **Decluttered Presets & Grouped System Tray**: Choose 1-click **Minimal / Balanced / Full** presets or open the clean 3-column *Customize All Effects* drawer in `World_Switcher.bat`; the self-healing System Tray groups every live control into crisp submenus (`Visuals & Atmosphere`, `Typing & Interactions`, `HUDs & Audio` including a 1-click **Mute All VFX Sounds** master toggle, `Switch World`, and `<Focus Ritual>`).
 
 **Hotkeys while running:**
 - `Ctrl + Alt + W` — Open **9-World Radial Quick-Switch Wheel** (`1`–`9` or click)
