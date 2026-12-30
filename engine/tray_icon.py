@@ -101,6 +101,7 @@ CMD_TASKBAR_GLASS = 1038
 CMD_TASKBAR_RIM = 1039
 CMD_TASKBAR_TELEMETRY = 1040
 CMD_INVOKE_RITUAL = 1041
+CMD_RITUAL_AUDIO = 1042
 CMD_SESSION_UNLOCK = 1098
 CMD_USB_ARRIVED = 1099
 CMD_VOL_UP = 1101
@@ -368,6 +369,7 @@ class NativeTrayIcon:
         self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
         add_chk(h_hud, CMD_HOURLY_CHIME, "Quiet Top-of-the-Hour Chime", st.get("hourly_chime", False))
         add_chk(h_hud, CMD_EVENT_SOUND, "Quiet Event Sound Cues", st.get("event_sound", False))
+        add_chk(h_hud, CMD_RITUAL_AUDIO, "Ritual & World Crisis Audio", st.get("ritual_audio", True))
         add_chk(h_hud, CMD_AMBIENT_AUDIO, "Quiet Ambient Soundscape (Loop)", st.get("ambient_audio", False))
         self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
         add_chk(h_hud, CMD_AUTOPAUSE, "Auto-Pause in Fullscreen Games/Videos", st.get("autopause", True))

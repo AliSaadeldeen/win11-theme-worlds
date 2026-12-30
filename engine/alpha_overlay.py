@@ -10,6 +10,7 @@ Powers:
   5. Zero-CPU static Screen-Corner Atmospheric Frame
 """
 
+import atexit
 import ctypes
 from ctypes import wintypes
 import math
@@ -650,7 +651,11 @@ class _DISPLAY_BRIGHTNESS(ctypes.Structure):
 
 
 _LCD_HANDLE = None
+_LCD_RW_HANDLE = None
 _LCD_UNAVAILABLE = False
+_BL_ORIG: int | None = None
+_BL_POLICY: int = 2
+_BL_ACTIVE = False
 
 
 def get_screen_brightness() -> int | None:
@@ -690,6 +695,73 @@ def get_screen_brightness() -> int | None:
     except Exception:
         _LCD_UNAVAILABLE = True
         return None
+
+
+def _ensure_lcd_rw():
+    global _LCD_RW_HANDLE
+    if _LCD_UNAVAILABLE:
+        return None
+    if _LCD_RW_HANDLE is None:
+        try:
+            k32 = get_rt().k32
+            k32.CreateFileW.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+            ]
+            k32.CreateFileW.restype = wintypes.HANDLE
+            k32.DeviceIoControl.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p,
+            ]
+            k32.DeviceIoControl.restype = wintypes.BOOL
+            h = k32.CreateFileW(r"\\.\LCD", 0xC0000000, 3, None, 3, 0, None)
+            if h and h != wintypes.HANDLE(-1).value:
+                _LCD_RW_HANDLE = h
+        except Exception:
+            pass
+    return _LCD_RW_HANDLE
+
+
+def set_screen_brightness(pct: int) -> bool:
+    """0.05ms direct kernel \\.\\LCD backlight setter (zero Win11 OSD flyout, zero admin!)."""
+    h = _ensure_lcd_rw()
+    if not h:
+        return False
+    try:
+        v = max(5, min(100, int(pct)))
+        db = _DISPLAY_BRIGHTNESS(3, v, v)  # DISPLAYPOLICY_BOTH = 3
+        ret = wintypes.DWORD(0)
+        return bool(get_rt().k32.DeviceIoControl(h, 0x0023049C, ctypes.byref(db), ctypes.sizeof(db), None, 0, ctypes.byref(ret), None))
+    except Exception:
+        return False
+
+
+def backlight_begin_override() -> int | None:
+    """Snapshot exact current physical laptop brightness before Crisis dimming/flash."""
+    global _BL_ORIG, _BL_ACTIVE
+    if not _BL_ACTIVE:
+        cur = get_screen_brightness()
+        if cur is None:
+            return None
+        _BL_ORIG = cur
+        _BL_ACTIVE = True
+    return _BL_ORIG
+
+
+def backlight_is_overriding() -> bool:
+    return _BL_ACTIVE
+
+
+def backlight_restore():
+    """Ironclad guarantee: always restores exact user brightness on Crisis finish, Esc, pause, or process exit!"""
+    global _BL_ORIG, _BL_ACTIVE
+    if _BL_ACTIVE and _BL_ORIG is not None:
+        set_screen_brightness(_BL_ORIG)
+    _BL_ACTIVE = False
+    _BL_ORIG = None
+
+
+atexit.register(backlight_restore)
 
 
 def suppress_win11_hardware_osd() -> bool:
@@ -975,11 +1047,40 @@ def fetch_live_weather() -> tuple[str, str]:
     return "", ""
 
 
-def render_combo_hud_hbitmap(world: str, count: int) -> tuple[int, int, int]:
-    """Render a sleek 252x64 per-pixel alpha Power-Mode Typing Combo badge (top-right)."""
+WORLD_FORBIDDEN_RANKS = {
+    "berserk":     "GOD HAND",
+    "winter":      "NIGHT KING",
+    "doom":        "GOD EMPEROR",
+    "daredevil":   "DEVIL INCARNATE",
+    "tva":         "HE WHO REMAINS",
+    "onepiece":    "SUN GOD NIKA",
+    "inscryption": "LESHY'S CHOSEN",
+    "sekiro":      "SHURA INCARNATE",
+    "eldenring":   "LORD OF CHAOS",
+}
+
+WORLD_CORRUPT_QUOTES = {
+    "berserk":     "THE ECLIPSE WATCHES YOU",
+    "winter":      "THE LONG NIGHT IS BEHIND THE GLASS",
+    "doom":        "DO NOT TEST LATVERIA AGAIN",
+    "daredevil":   "THE DEVIL IS LISTENING",
+    "tva":         "TIMELINE VARIANCE CRITICAL · DO NOT CROSS",
+    "onepiece":    "THE DRUMS WILL SHATTER THE SKY",
+    "inscryption": "TWO CANDLES OUT · HE SEES YOU",
+    "sekiro":      "SHURA WAITS BEHIND ONE MORE BLOW",
+    "eldenring":   "THE THREE FINGERS REACH FOR YOU",
+}
+
+
+def render_combo_hud_hbitmap(world: str, count: int, overdrive: bool = False) -> tuple[int, int, int]:
+    """Render a sleek 252x64 per-pixel alpha Power-Mode Typing Combo badge (unlocks secret 4th FORBIDDEN rank during Overdrive!)."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
     r1, r2, r3, sub_lbl = WORLD_COMBO_RANKS.get(world, ("FLOW", "UNSTOPPABLE", "LEGENDARY", "MOMENTUM"))
-    rank = r3 if count >= 60 else (r2 if count >= 25 else r1)
+    if overdrive and count >= 25:
+        rank = WORLD_FORBIDDEN_RANKS.get(world, "ASCENDED")
+        sub_lbl = "FORBIDDEN OVERDRIVE"
+    else:
+        rank = r3 if count >= 60 else (r2 if count >= 25 else r1)
     w, h = 252, 64
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
@@ -1338,10 +1439,10 @@ class AlphaStageManager:
             self.media_anim.win.set_bitmap(hbmp, iw, ih, 24, 26, alpha=240)
             self.media_anim.t0 = time.perf_counter() - self.media_anim.fade_in
 
-    def show_combo_hud(self, count: int):
+    def show_combo_hud(self, count: int, overdrive: bool = False):
         """Show/update Power-Mode Typing Combo badge at top-right with crisp bounce."""
         sw, _sh = self._screen_size()
-        hbmp, iw, ih = render_combo_hud_hbitmap(self.theme, count)
+        hbmp, iw, ih = render_combo_hud_hbitmap(self.theme, count, overdrive=overdrive)
         if not hbmp:
             return
         # Tiny 3px kinetic bounce on alternating hits (feels punchy without shaking your screen!)
@@ -1363,7 +1464,7 @@ class AlphaStageManager:
             self.clock_last_min = ""
             self.clock_visible_now = False
 
-    def update_desktop_clock(self, is_desktop: bool, paused: bool, weather_str: str = ""):
+    def update_desktop_clock(self, is_desktop: bool, paused: bool, weather_str: str = "", quote_override: str = ""):
         """Render minimalist Desktop-only clock, live weather & world quote (0% CPU when hidden behind apps!)."""
         if not self.clock_enabled or paused or not is_desktop:
             if self.clock_win and self.clock_visible_now:
@@ -1371,7 +1472,7 @@ class AlphaStageManager:
                 self.clock_visible_now = False
             return
         lt = time.localtime()
-        min_key = f"{time.strftime('%Y-%m-%d %H:%M', lt)}|{weather_str}"
+        min_key = f"{time.strftime('%Y-%m-%d %H:%M', lt)}|{weather_str}|{quote_override}"
         if self.clock_win is None:
             self.clock_win = AlphaLayeredWindow()
         if min_key != self.clock_last_min or not self.clock_visible_now:
@@ -1381,7 +1482,7 @@ class AlphaStageManager:
             if weather_str:
                 d_str = f"{d_str}  ·  {weather_str}"
             quotes = WORLD_QUOTES.get(self.theme, ("WIN11 THEME WORLDS", "ZERO BLOAT"))
-            q = quotes[lt.tm_hour % len(quotes)]
+            q = quote_override if quote_override else quotes[lt.tm_hour % len(quotes)]
             hbmp, iw, ih = render_desktop_clock_hbitmap(self.theme, t_str, d_str, q)
             if hbmp:
                 sw, _sh = self._screen_size()
@@ -1633,6 +1734,12 @@ class LivingAudioHorizon:
         if not enabled:
             self.active_alpha = 0.0
             self.win.hide()
+
+    def set_telemetry_override(self, text: str = "", corrupt: bool = False):
+        if text != self.tel_override_text or corrupt != self.tel_override_corrupt:
+            self.tel_override_text = text
+            self.tel_override_corrupt = corrupt
+            self.last_tel_t = 0.0
 
     def set_paused(self, paused: bool):
         self.hidden_for_pause = paused
@@ -2267,20 +2374,19 @@ def render_taskbar_rim_hbitmap(world: str, width: int) -> tuple[int, int, int]:
     return res
 
 
-def render_taskbar_telemetry_hbitmap(world: str, cpu_pct: int, ram_pct: int) -> tuple[int, int, int]:
-    """Render a sleek 236x30 per-pixel alpha lore-themed telemetry pill for the empty left taskbar zone."""
+def render_taskbar_telemetry_hbitmap(world: str, cpu_pct: int, ram_pct: int, override_text: str = "", corrupt: bool = False) -> tuple[int, int, int]:
+    """Render a sleek 236x30 per-pixel alpha lore-themed telemetry pill (supports Stage-2 corruption & Curse countdown!)."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
     c_lbl, r_lbl, gkind = WORLD_TELEMETRY_LORE.get(world, ("LOAD", "MEM", "oct"))
     w, h = 236, 30
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
 
-    ac = st["accent"]
-    ac2 = st["accent2"]
+    ac = 0xFFFF384B if corrupt else st["accent"]
+    ac2 = 0xFFA31621 if corrupt else st["accent2"]
     bg = (st["bg"] & 0x00FFFFFF) | 0xA8000000
     bg_zero = bg & 0x00FFFFFF
 
-    # Subtle feathered dark pill backdrop (blends naturally into Clear or Acrylic taskbar!)
     br_bg = ctypes.c_void_p(0)
     rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br_bg))
     rt.gp.GdipFillRectangle(gfx, br_bg, 4, 3, w - 42, h - 6)
@@ -2293,7 +2399,6 @@ def render_taskbar_telemetry_hbitmap(world: str, cpu_pct: int, ram_pct: int) -> 
     rt.gp.GdipCreatePen1(ac, 1.4, 2, ctypes.byref(p_ac))
     rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br_ac))
 
-    # Mini bespoke emblem on left
     if gkind == "ecg":
         rt.gp.GdipDrawLine(gfx, p_ac, 10, 15, 14, 15)
         rt.gp.GdipDrawLine(gfx, p_ac, 14, 15, 17, 8)
@@ -2316,12 +2421,11 @@ def render_taskbar_telemetry_hbitmap(world: str, cpu_pct: int, ram_pct: int) -> 
     rt.gp.GdipDeletePen(p_ac)
     rt.gp.GdipDeleteBrush(br_ac)
 
-    f_tel = "Consolas" if world in ("tva", "doom", "daredevil") else "Segoe UI"
-    txt = f"{c_lbl} {cpu_pct:02d}%   \u00b7   {r_lbl} {ram_pct:02d}%"
-    _draw_gp_text(gfx, txt, f_tel, 8.0, FontStyleBold, st["text"], GpRectF(32, 6, w - 38, 18), align=StringAlignmentNear)
+    f_tel = "Consolas" if (corrupt or world in ("tva", "doom", "daredevil")) else "Segoe UI"
+    txt = override_text if override_text else f"{c_lbl} {cpu_pct:02d}%   \u00b7   {r_lbl} {ram_pct:02d}%"
+    _draw_gp_text(gfx, txt, f_tel, 8.0, FontStyleBold, ac if corrupt else st["text"], GpRectF(32, 6, w - 38, 18), align=StringAlignmentNear)
 
-    # Tiny micro-load bar underneath text
-    frac = max(0.05, min(1.0, max(cpu_pct, ram_pct) / 100.0))
+    frac = 0.96 if corrupt else max(0.05, min(1.0, max(cpu_pct, ram_pct) / 100.0))
     _fill_hgrad(gfx, 32, 23, (w - 64) * frac, 2.0, ac2, ac)
 
     res = _gp_bitmap_to_hbitmap(bmp)
@@ -2342,6 +2446,8 @@ class TaskbarAtmosphereManager:
         self.rim_win: AlphaLayeredWindow | None = None
         self.rim_width = 0
         self.tel_win: AlphaLayeredWindow | None = None
+        self.tel_override_text = ""
+        self.tel_override_corrupt = False
         self.last_glass_t = 0.0
         self.last_tel_t = 0.0
         self.last_rim_t = 0.0
@@ -2474,6 +2580,12 @@ class TaskbarAtmosphereManager:
         else:
             self.last_tel_t = 0.0
 
+    def set_telemetry_override(self, text: str = "", corrupt: bool = False):
+        if text != self.tel_override_text or corrupt != self.tel_override_corrupt:
+            self.tel_override_text = text
+            self.tel_override_corrupt = corrupt
+            self.last_tel_t = 0.0
+
     def set_paused(self, paused: bool):
         if paused == self.paused:
             return
@@ -2550,7 +2662,11 @@ class TaskbarAtmosphereManager:
             else:
                 l, t, _r, b = rc
                 cpu_p, ram_p = self._sample_cpu_ram()
-                hb, iw, ih = render_taskbar_telemetry_hbitmap(self.theme, cpu_p, ram_p)
+                hb, iw, ih = render_taskbar_telemetry_hbitmap(
+                    self.theme, cpu_p, ram_p,
+                    override_text=self.tel_override_text,
+                    corrupt=self.tel_override_corrupt,
+                )
                 if hb:
                     if self.tel_win is None:
                         self.tel_win = AlphaLayeredWindow()
@@ -2741,13 +2857,12 @@ def render_overdrive_badge_hbitmap(world: str, tier: int, rem_sec: int) -> tuple
     return res
 
 
-def render_deathcard_hbitmap(username: str) -> tuple[int, int, int]:
-    """Inscryption Stage-3 Climax: Personalized carved-wood Deathcard bearing your real Windows username!"""
-    w, h = 340, 460
+def render_deathcard_hbitmap(username: str, active_app: str = "", capture_time: str = "") -> tuple[int, int, int]:
+    """Inscryption Stage-3 Climax: 4th-Wall carved-wood Deathcard bearing your real Windows username, active app & exact time!"""
+    w, h = 360, 475
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
 
-    # Aged cabin parchment/wood card body
     br_bg = ctypes.c_void_p(0)
     rt.gp.GdipCreateSolidFill(0xF61B1611, ctypes.byref(br_bg))
     rt.gp.GdipFillRectangle(gfx, br_bg, 8, 8, w - 16, h - 16)
@@ -2758,13 +2873,11 @@ def render_deathcard_hbitmap(username: str) -> tuple[int, int, int]:
     rt.gp.GdipFillRectangle(gfx, br_in, 16, 16, w - 32, h - 32)
     rt.gp.GdipDeleteBrush(br_in)
 
-    # Dark etched woodcut portrait recess
     br_port = ctypes.c_void_p(0)
     rt.gp.GdipCreateSolidFill(0xF5191410, ctypes.byref(br_port))
     rt.gp.GdipFillRectangle(gfx, br_port, 34, 86, w - 68, 210)
     rt.gp.GdipDeleteBrush(br_port)
 
-    # Etched outer/inner borders
     p_dk = ctypes.c_void_p(0)
     p_sg = ctypes.c_void_p(0)
     rt.gp.GdipCreatePen1(0xFF2B2118, 3.0, 2, ctypes.byref(p_dk))
@@ -2772,19 +2885,17 @@ def render_deathcard_hbitmap(username: str) -> tuple[int, int, int]:
     rt.gp.GdipDrawRectangle(gfx, p_dk, 20, 20, w - 40, h - 40)
     rt.gp.GdipDrawRectangle(gfx, p_dk, 34, 86, w - 68, 210)
 
-    # Haunting Leshy spiral eyes glowing inside the captured photograph frame!
     br_eye = ctypes.c_void_p(0)
     br_pup = ctypes.c_void_p(0)
     rt.gp.GdipCreateSolidFill(0xFF7BE096, ctypes.byref(br_eye))
     rt.gp.GdipCreateSolidFill(0xFF141812, ctypes.byref(br_pup))
-    for ex in (w * 0.5 - 44, w * 0.5 + 44):
+    for ex in (w * 0.5 - 46, w * 0.5 + 46):
         rt.gp.GdipFillEllipse(gfx, br_eye, ex - 22, 166, 44, 28)
         rt.gp.GdipDrawEllipse(gfx, p_dk, ex - 13, 171, 26, 18)
         rt.gp.GdipFillEllipse(gfx, br_pup, ex - 6, 175, 12, 10)
-    rt.gp.GdipDrawLine(gfx, p_sg, 72, 290, 120, 232)
-    rt.gp.GdipDrawLine(gfx, p_sg, w - 72, 290, w - 120, 232)
+    rt.gp.GdipDrawLine(gfx, p_sg, 72, 290, 122, 232)
+    rt.gp.GdipDrawLine(gfx, p_sg, w - 72, 290, w - 122, 232)
 
-    # 3 Crimson Blood Cost droplets at top-right
     br_bl = ctypes.c_void_p(0)
     rt.gp.GdipCreateSolidFill(0xFF9E1B24, ctypes.byref(br_bl))
     for k in range(3):
@@ -2797,11 +2908,55 @@ def render_deathcard_hbitmap(username: str) -> tuple[int, int, int]:
     rt.gp.GdipDeleteBrush(br_bl)
 
     clean_u = (username or "CHALLENGER").upper()[:16]
+    clean_app = (active_app or "WINDOWS").replace(".exe", "").upper()[:18]
+    c_time = capture_time or time.strftime("%I:%M %p").lstrip("0")
     _draw_gp_text(gfx, clean_u, "Georgia", 18.0, FontStyleBold, 0xFF1B140E, GpRectF(28, 32, w - 120, 44), align=StringAlignmentNear)
-    _draw_gp_text(gfx, "DEATHCARD  ·  INSCRIBED BY LESHY", "Georgia", 8.5, FontStyleBold, 0xFF423426, GpRectF(28, 306, w - 56, 26))
-    _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF1B140E, GpRectF(36, 354, 70, 58), align=StringAlignmentNear)
-    _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF8C1922, GpRectF(w - 106, 354, 70, 58), align=StringAlignmentFar)
-    _draw_gp_text(gfx, "PRESS ESC TO ESCAPE THE CABIN", "Segoe UI", 7.2, FontStyleBold, 0xFF5A4A3A, GpRectF(28, 412, w - 56, 20))
+    _draw_gp_text(gfx, f"CAPTURED IN {clean_app}  ·  {c_time}", "Consolas", 8.0, FontStyleBold, 0xFF423426, GpRectF(24, 304, w - 48, 22))
+    _draw_gp_text(gfx, "DEATHCARD  ·  INSCRIBED BY LESHY", "Georgia", 8.5, FontStyleBold, 0xFF5A241E, GpRectF(24, 326, w - 48, 22))
+    _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF1B140E, GpRectF(36, 362, 70, 58), align=StringAlignmentNear)
+    _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF8C1922, GpRectF(w - 106, 362, 70, 58), align=StringAlignmentFar)
+    _draw_gp_text(gfx, "PRESS ESC TO ESCAPE THE CABIN", "Segoe UI", 7.2, FontStyleBold, 0xFF5A4A3A, GpRectF(28, 424, w - 56, 20))
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_tva_prune_card_hbitmap(username: str, active_app: str, step: int) -> tuple[int, int, int]:
+    """TVA Stage-3 Climax: Retro amber CRT Variant Pruning Notice typing itself live over the Timedoor!"""
+    w, h = 460, 210
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    br_bg = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xEE140F09, ctypes.byref(br_bg))
+    rt.gp.GdipFillRectangle(gfx, br_bg, 6, 6, w - 12, h - 12)
+    rt.gp.GdipDeleteBrush(br_bg)
+
+    p_am = ctypes.c_void_p(0)
+    p_rd = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(0xFFF4C95D, 2.2, 2, ctypes.byref(p_am))
+    rt.gp.GdipCreatePen1(0xFFFF4040, 1.5, 2, ctypes.byref(p_rd))
+    rt.gp.GdipDrawRectangle(gfx, p_am, 6, 6, w - 12, h - 12)
+    rt.gp.GdipDrawRectangle(gfx, p_rd, 12, 12, w - 24, h - 24)
+    rt.gp.GdipDeletePen(p_am)
+    rt.gp.GdipDeletePen(p_rd)
+
+    clean_u = (username or "VARIANT-01").upper()[:18]
+    clean_app = (active_app or "DESKTOP").replace(".exe", "").upper()[:18]
+    c_time = time.strftime("%H:%M:%S")
+    lines = [
+        f"TVA TEMPAD // NEXUS EVENT DETECTED [{c_time}]",
+        f"> VARIANT SUBJECT : {clean_u}",
+        f"> HOST LOCATION   : {clean_app}",
+        f"> BRANCH STATUS   : REDLINE THRESHOLD EXCEEDED",
+        f"> RESET CHARGE    : ARMED — PRUNING IN {max(0, 4 - step)}...",
+    ]
+    _draw_gp_text(gfx, lines[0], "Consolas", 9.0, FontStyleBold, 0xFFFF5252, GpRectF(24, 24, w - 48, 24), align=StringAlignmentNear)
+    for idx in range(1, min(len(lines), step + 1)):
+        col = 0xFFFF5252 if idx == 4 else 0xFFF4C95D
+        _draw_gp_text(gfx, lines[idx], "Consolas", 9.2, FontStyleBold, col, GpRectF(24, 28 + idx * 30, w - 48, 26), align=StringAlignmentNear)
 
     res = _gp_bitmap_to_hbitmap(bmp)
     rt.gp.GdipDeleteGraphics(gfx)
@@ -2827,7 +2982,13 @@ class RitualCrisisDirector:
         self._last_art_a = -1
         self._last_ban_a = -1
         self._last_card_a = -1
-        self._card_t = 2.30
+        self._card_t = 2.25
+        self._orig_bl: int | None = None
+        self._last_bl_set: int = -1
+        self._bl_enabled = False
+        self._tva_step = 0
+        self._cur_user = ""
+        self._cur_app = ""
 
     def is_active(self) -> bool:
         return self.active
@@ -2842,18 +3003,27 @@ class RitualCrisisDirector:
         self._last_art_a = -1
         self._last_ban_a = -1
         self._last_card_a = -1
+        self._tva_step = 0
+        self._last_bl_set = -1
+        backlight_restore()
+        self._orig_bl = None
         for attr in ("veil_win", "art_win", "flash_win", "card_win", "banner_win"):
             w = getattr(self, attr, None)
             if w is not None:
                 w.destroy()
                 setattr(self, attr, None)
 
-    def trigger_stage(self, stage: int, cx: int | None = None, cy: int | None = None, username: str = ""):
+    def trigger_stage(self, stage: int, cx: int | None = None, cy: int | None = None, username: str = "", active_app: str = "", backlight_fx: bool = True):
         self.cancel()
         sw, sh = self._screen_size()
         lore = WORLD_RITUAL_LORE.get(self.theme, WORLD_RITUAL_LORE["berserk"])
         self.stage = stage
         self._last_step_t = 0.0
+        self._cur_user = username or "CHALLENGER"
+        self._cur_app = active_app or "WINDOWS"
+        self._bl_enabled = bool(backlight_fx and stage == 3)
+        if self._bl_enabled:
+            self._orig_bl = backlight_begin_override()
 
         # Create layered windows strictly in bottom-to-top Z-order so SetWindowPos is NEVER needed mid-animation!
         if stage == 1:
@@ -2903,11 +3073,18 @@ class RitualCrisisDirector:
                 self.art_win = AlphaLayeredWindow()
                 self.art_win.set_bitmap(hb_a, iw, ih, 0, 0, alpha=1)
             if self.theme == "inscryption":
-                hb_c, cw, ch = render_deathcard_hbitmap(username)
+                hb_c, cw, ch = render_deathcard_hbitmap(self._cur_user, self._cur_app, time.strftime("%I:%M %p").lstrip("0"))
                 if hb_c:
                     self.card_win = AlphaLayeredWindow()
                     self.card_win.set_bitmap(hb_c, cw, ch, (sw - cw) // 2, (sh - ch) // 2 - 22, alpha=0)
-            hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[4], f"{lore[5]}  ·  ESC TO DISMISS")
+            elif self.theme == "tva":
+                hb_c, cw, ch = render_tva_prune_card_hbitmap(self._cur_user, self._cur_app, 1)
+                if hb_c:
+                    self._tva_step = 1
+                    self.card_win = AlphaLayeredWindow()
+                    self.card_win.set_bitmap(hb_c, cw, ch, (sw - cw) // 2, (sh - ch) // 2 - 20, alpha=0)
+            clean_u = self._cur_user.upper()[:16]
+            hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[4], f"{lore[5]}  ·  {clean_u}  ·  ESC TO DISMISS")
             if hb_b:
                 self.banner_win = AlphaLayeredWindow()
                 self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 82, alpha=1)
@@ -2983,8 +3160,26 @@ class RitualCrisisDirector:
                     self._last_art_a = aa
                     self.art_win.update(alpha=aa)
 
+            # Physical Laptop Backlight Eclipse Dim + Real Camera/Lightning Flash (ALWAYS restored in cancel()/atexit!)
+            if self._bl_enabled and self._orig_bl is not None:
+                orig = self._orig_bl
+                dim_tgt = max(12, int(orig * 0.24))
+                ft_bl = 1.58 if self.theme == "inscryption" else 1.35
+                if ft_bl <= el <= ft_bl + 0.22 and self.theme in ("inscryption", "onepiece", "tva", "sekiro", "eldenring"):
+                    want_bl = min(100, max(94, orig + 35))
+                elif el < 1.0:
+                    want_bl = int(orig + (dim_tgt - orig) * (el / 1.0))
+                elif el < 4.9:
+                    want_bl = dim_tgt
+                else:
+                    u_r = min(1.0, (el - 4.9) / max(0.2, self.dur - 4.9))
+                    want_bl = int(dim_tgt + (orig - dim_tgt) * u_r)
+                if abs(want_bl - self._last_bl_set) >= 3:
+                    self._last_bl_set = want_bl
+                    set_screen_brightness(want_bl)
+
             # GPU-composited World Climax Flash (0.01ms!)
-            ft = 1.65 if self.theme == "inscryption" else 1.35
+            ft = 1.58 if self.theme == "inscryption" else 1.35
             if self.flash_win:
                 if ft <= el <= ft + 0.42:
                     fu = (el - ft) / 0.42
@@ -2992,17 +3187,36 @@ class RitualCrisisDirector:
                 elif self.flash_win.visible:
                     self.flash_win.hide()
 
-            # Inscryption personalized Deathcard slam at t=2.25s!
+            # Inscryption Deathcard slam OR TVA Live-Typing CRT Variant Pruning Notice!
             if self.card_win:
-                if el >= self._card_t and el < 5.20:
-                    ca = int(250 * min(1.0, (el - self._card_t) / 0.20))
-                elif el >= 5.20:
-                    ca = int(250 * max(0.0, (self.dur - el) / (self.dur - 5.20)))
+                if self.theme == "tva":
+                    want_step = min(4, 1 + int(max(0.0, el - 0.65) / 0.85))
+                    if want_step != self._tva_step and el < 5.0:
+                        self._tva_step = want_step
+                        sw, sh = self._screen_size()
+                        hb_t, cw, ch = render_tva_prune_card_hbitmap(self._cur_user, self._cur_app, want_step)
+                        if hb_t:
+                            self.card_win.set_bitmap(hb_t, cw, ch, (sw - cw) // 2, (sh - ch) // 2 - 20, alpha=244)
+                            self._last_card_a = 244
+                    if el < 0.65:
+                        ca = 0
+                    elif el < 5.10:
+                        ca = 244
+                    else:
+                        ca = int(244 * max(0.0, (self.dur - el) / (self.dur - 5.10)))
+                    if abs(ca - self._last_card_a) >= 12:
+                        self._last_card_a = ca
+                        self.card_win.update(alpha=ca)
                 else:
-                    ca = 0
-                if abs(ca - self._last_card_a) >= 12 or (ca == 250 and self._last_card_a != 250):
-                    self._last_card_a = ca
-                    self.card_win.update(alpha=ca)
+                    if el >= self._card_t and el < 5.20:
+                        ca = int(250 * min(1.0, (el - self._card_t) / 0.20))
+                    elif el >= 5.20:
+                        ca = int(250 * max(0.0, (self.dur - el) / (self.dur - 5.20)))
+                    else:
+                        ca = 0
+                    if abs(ca - self._last_card_a) >= 12 or (ca == 250 and self._last_card_a != 250):
+                        self._last_card_a = ca
+                        self.card_win.update(alpha=ca)
 
             if self.banner_win:
                 if el < 0.85:

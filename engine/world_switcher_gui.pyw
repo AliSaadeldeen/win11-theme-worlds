@@ -55,6 +55,7 @@ DEFAULT_VFX_PREFS = {
     "weather_clock": True,
     "daily_rhythm": True,
     "hourly_chime": False,
+    "ritual_audio": True,
 }
 
 PRESETS = {
@@ -66,7 +67,7 @@ PRESETS = {
         "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": False,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False, "mute_all_audio": False,
-        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": False, "hourly_chime": False,
+        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": False, "hourly_chime": False, "ritual_audio": True,
     },
     "balanced": {
         "intensity": "balanced",
@@ -76,7 +77,7 @@ PRESETS = {
         "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
-        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
+        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False, "ritual_audio": True,
     },
     "full": {
         "intensity": "storm",
@@ -86,7 +87,7 @@ PRESETS = {
         "action_banners": True, "corner_frame": True, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
-        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
+        "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False, "ritual_audio": True,
     },
 }
 
@@ -108,7 +109,7 @@ def load_vfx_prefs() -> dict:
                     "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
-                    "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
+                    "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime", "ritual_audio",
                 ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
@@ -243,6 +244,7 @@ class WorldSwitcherApp:
         self.weather_clock_var = tk.BooleanVar(value=prefs["weather_clock"])
         self.daily_rhythm_var = tk.BooleanVar(value=prefs["daily_rhythm"])
         self.hourly_chime_var = tk.BooleanVar(value=prefs["hourly_chime"])
+        self.ritual_audio_var = tk.BooleanVar(value=prefs["ritual_audio"])
         self.studio_summary_var = tk.StringVar(value="")
         self.preset_btns: dict[str, tk.Button] = {}
 
@@ -552,6 +554,7 @@ class WorldSwitcherApp:
             "weather_clock": self.weather_clock_var,
             "daily_rhythm": self.daily_rhythm_var,
             "hourly_chime": self.hourly_chime_var,
+            "ritual_audio": self.ritual_audio_var,
         }
 
     def _apply_preset(self, preset_id: str):
@@ -636,6 +639,7 @@ class WorldSwitcherApp:
             ]),
             ("Typing & Sound Controls", [
                 ("Mute ALL VFX Sounds (Master Switch)", self.mute_all_audio_var),
+                ("Ritual & World Crisis Audio (Real Acoustic)", self.ritual_audio_var),
                 ("Lore Scroll-Wheel Trail VFX", self.scroll_vfx_var),
                 ("Shake-to-Awaken Mouse Power Surge", self.shake_var),
                 ("Forbidden Ritual (Infinity x2 / Alt+Circle / Ctrl+Alt+R)", self.circle_vortex_var),

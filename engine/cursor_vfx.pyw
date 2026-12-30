@@ -58,7 +58,7 @@ try:
         CMD_EVENTS_TOGGLE, CMD_EVENT_SOUND, CMD_EVENT,
         CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE,
         CMD_VOL_HUD, CMD_BRIGHTNESS_HUD, CMD_SCROLL_VFX, CMD_CIRCLE_VORTEX,
-        CMD_TASKBAR_GLASS, CMD_TASKBAR_RIM, CMD_TASKBAR_TELEMETRY, CMD_INVOKE_RITUAL,
+        CMD_TASKBAR_GLASS, CMD_TASKBAR_RIM, CMD_TASKBAR_TELEMETRY, CMD_INVOKE_RITUAL, CMD_RITUAL_AUDIO,
         CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
         CMD_MEDIA_HUD, CMD_BATTERY_HUD, CMD_AUDIO_HORIZON, CMD_WORLD_WHEEL,
         CMD_DESKTOP_CLOCK, CMD_STUDY_MODE, CMD_KEY_FOLEY, CMD_MICRO_ECHOES, CMD_MUTE_ALL_AUDIO,
@@ -312,6 +312,7 @@ DEFAULT_PREFS = {
     "weather_clock": True,
     "daily_rhythm": True,
     "hourly_chime": False,
+    "ritual_audio": True,
 }
 
 
@@ -332,7 +333,7 @@ def load_vfx_prefs() -> dict:
                     "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
-                    "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
+                    "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime", "ritual_audio",
                 ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
@@ -389,6 +390,8 @@ def setup_win32():
     u.ShowWindow.restype = wintypes.BOOL
     u.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
     u.GetCursorPos.restype = wintypes.BOOL
+    u.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+    u.SetCursorPos.restype = wintypes.BOOL
     u.GetAsyncKeyState.argtypes = [ctypes.c_int]
     u.GetAsyncKeyState.restype = ctypes.c_short
     u.GetSystemMetrics.argtypes = [ctypes.c_int]
@@ -635,6 +638,7 @@ class CursorVFXOverlay:
         self.weather_clock_enabled = prefs["weather_clock"]
         self.daily_rhythm_enabled = prefs["daily_rhythm"]
         self.hourly_chime_enabled = prefs["hourly_chime"]
+        self.ritual_audio_enabled = prefs["ritual_audio"]
         self.ambient_audio_playing = False
         self.fullscreen_paused = False
         self.in_study_app = False
@@ -749,6 +753,9 @@ class CursorVFXOverlay:
         self.ritual_seal_expires = 0.0
         self.ritual_overdrive_until = 0.0
         self.ritual_overdrive_tier = 0
+        self.curse_until = 0.0
+        self.last_pull_t = 0.0
+        self.active_fg_app = "WINDOWS"
 
         # Pure-stdlib Win32 System Tray Icon (zero extra processes; thread-safe queue -> main Tk thread!)
         self.tray_cmd_q: queue.SimpleQueue[int] = queue.SimpleQueue()
@@ -918,6 +925,7 @@ class CursorVFXOverlay:
             "weather_clock": self.weather_clock_enabled,
             "daily_rhythm": self.daily_rhythm_enabled,
             "hourly_chime": self.hourly_chime_enabled,
+            "ritual_audio": self.ritual_audio_enabled,
         })
 
     def _trigger_weather_refresh(self):
@@ -991,6 +999,7 @@ class CursorVFXOverlay:
             "weather_clock": self.weather_clock_enabled,
             "daily_rhythm": self.daily_rhythm_enabled,
             "hourly_chime": self.hourly_chime_enabled,
+            "ritual_audio": self.ritual_audio_enabled,
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
@@ -1147,6 +1156,10 @@ class CursorVFXOverlay:
             if not self.paused and not self.fullscreen_paused:
                 mx, my = self._get_cursor_local()
                 self._invoke_forbidden_ritual(mx, my)
+        elif cmd == CMD_RITUAL_AUDIO:
+            self.ritual_audio_enabled = not self.ritual_audio_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · RITUAL & CRISIS AUDIO {'ON' if self.ritual_audio_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
         elif cmd == CMD_TASKBAR_GLASS:
             modes = ("off", "dynamic", "acrylic", "clear")
             nxt = modes[(modes.index(self.taskbar_glass_mode) + 1) % len(modes)] if self.taskbar_glass_mode in modes else "dynamic"
@@ -1668,25 +1681,47 @@ class CursorVFXOverlay:
             self._invoke_forbidden_ritual(int(cx), int(cy))
 
     def _play_world_wav(self, filename: str):
-        if self.self_test or self.mute_all_audio:
+        if self.self_test or self.mute_all_audio or not self.ritual_audio_enabled:
             return
-        wav = WORLDS_DIR / self.theme / "sounds" / filename
+        # Option C: Always honor user drop-in custom audio (e.g. crisis_custom.wav) first!
+        stem = Path(filename).stem
+        custom = WORLDS_DIR / self.theme / "sounds" / f"{stem}_custom.wav"
+        wav = custom if custom.exists() else (WORLDS_DIR / self.theme / "sounds" / filename)
         if wav.exists():
             try:
                 winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
             except Exception:
                 pass
 
+    def _spawn_overdrive_etch(self, mx: int, my: int, tier: int):
+        """Leave a glowing lingering rune/scorch/frost mark etched on screen for ~1.8s when clicking in Overdrive!"""
+        self._ensure_visible()
+        cx, cy = float(mx), float(my)
+        col = self.cfg["primary_ramp"][0]
+        col2 = self.cfg["secondary_ramp"][0]
+        r = 18.0 + 6.0 * tier
+        cids = [
+            self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline=col, width=2),
+            self.canvas.create_line(cx - r * 1.15, cy, cx + r * 1.15, cy, fill=col2, width=1.4),
+            self.canvas.create_line(cx, cy - r * 1.15, cx, cy + r * 1.15, fill=col2, width=1.4),
+        ]
+        if tier >= 2:
+            cids.append(self.canvas.create_oval(cx - r * 0.55, cy - r * 0.55, cx + r * 0.55, cy + r * 0.55, outline=col2, width=1.5))
+        self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=1.85))
+
     def _invoke_forbidden_ritual(self, cx: int, cy: int):
-        """3-Stage Escalating Forbidden Ritual: Stage 1 Overdrive -> Stage 2 Warning -> Stage 3 Full-Screen World Crisis!"""
+        """3-Stage Escalating Forbidden Ritual: Stage 1 Overdrive -> Stage 2 Warning -> Stage 3 4th-Wall World Crisis + 25s Curse!"""
         now = time.perf_counter()
+        if now < self.curse_until:
+            rem = int(math.ceil(self.curse_until - now))
+            self._show_toast(f"SEAL SHATTERED · CURSED ({rem}s REMAINING · ESC TO CLEAR)", "#FF5E6C", 1.5)
+            return
         if now > self.ritual_seal_expires:
             self.ritual_stage = 0
         self.ritual_stage = min(3, self.ritual_stage + 1)
         self.ritual_seal_expires = now + 70.0
         stg = self.ritual_stage
 
-        # Burst of clean luminous energy sparks around invocation point (no jagged kid strokes!)
         self._ensure_visible()
         for i in range(16 if stg < 3 else 24):
             ang = (i / (16.0 if stg < 3 else 24.0)) * math.tau
@@ -1699,28 +1734,30 @@ class CursorVFXOverlay:
             )
 
         if stg == 1:
-            # Stage 1 Reward: 45s Forbidden Overdrive I (+2x typing combo, luminous trails!)
             self.ritual_overdrive_tier = 1
             self.ritual_overdrive_until = now + 45.0
             self._play_world_wav("notify.wav")
             if self.alpha_stage:
                 self.alpha_stage.crisis.trigger_stage(1, cx=cx + self.vx, cy=cy + self.vy)
         elif stg == 2:
-            # Stage 2 Escalation: 45s Overdrive II (+3x combo) + Ominous Entity Glimpse + Chilling Warning!
             self.ritual_overdrive_tier = 2
             self.ritual_overdrive_until = now + 45.0
             self._play_world_wav("ritual_warn.wav")
             if self.alpha_stage:
                 self.alpha_stage.crisis.trigger_stage(2, cx=cx + self.vx, cy=cy + self.vy)
         else:
-            # Stage 3 Climax: FULL-SCREEN 6.2s WORLD CRISIS TAKEOVER! (Esc dismisses anytime; resets Seal to 0/3)
+            # Stage 3 Climax: 4th-Wall Full-Screen World Crisis + Physical Backlight Eclipse/Flash + 25s Curse Aftermath!
             self.ritual_stage = 0
             self.ritual_overdrive_tier = 0
             self.ritual_overdrive_until = 0.0
+            self.curse_until = now + 31.2  # 6.2s Crisis + 25s Curse Fallout!
             self._play_world_wav("crisis.wav")
             if self.alpha_stage:
                 uname = os.environ.get("USERNAME", "CHALLENGER")
-                self.alpha_stage.crisis.trigger_stage(3, cx=cx + self.vx, cy=cy + self.vy, username=uname)
+                self.alpha_stage.crisis.trigger_stage(
+                    3, cx=cx + self.vx, cy=cy + self.vy,
+                    username=uname, active_app=self.active_fg_app, backlight_fx=True,
+                )
 
     def _trigger_circle_vortex(self, cx: float, cy: float, r: float = 68.0):
         """Legacy helper routed cleanly into the upgraded 32-bit Per-Pixel Alpha Forbidden Ritual Director."""
@@ -2161,9 +2198,14 @@ class CursorVFXOverlay:
             self._invoke_forbidden_ritual(mx, my)
         self.prev_ritual_hotkey = ritual_combo
 
-        # Pressing Esc anytime immediately dismisses an active Stage-3 World Crisis Takeover!
-        if self.alpha_stage and self.alpha_stage.crisis.is_active() and self._key_down(VK_ESCAPE):
-            self.alpha_stage.crisis.cancel()
+        # Pressing Esc anytime immediately dismisses an active World Crisis Takeover OR Curse Aftermath!
+        if self._key_down(VK_ESCAPE):
+            if self.alpha_stage and self.alpha_stage.crisis.is_active():
+                self.alpha_stage.crisis.cancel()
+            if self.curse_until > 0.0:
+                self.curse_until = 0.0
+                if self.alpha_stage:
+                    self.alpha_stage.taskbar.set_telemetry_override("", False)
 
         return True
 
@@ -2631,16 +2673,42 @@ class CursorVFXOverlay:
                         self.alpha_stage.show_volume_hud(cur_vol[0], cur_vol[1])
                     self.last_vol_state = cur_vol
 
-            # Themed Screen Brightness Bar HUD (0.03ms pure-Win32 \\.\LCD kernel IOCTL poll every 0.12s!)
+            # Themed Screen Brightness Bar HUD (0.03ms \\.\LCD IOCTL; auto-silenced during our own Crisis backlight FX!)
             if self.brightness_hud_enabled and self.alpha_stage and not self.self_test and (now - self.last_bright_check_t) >= 0.12:
                 self.last_bright_check_t = now
-                cur_br = ao.get_screen_brightness()
-                if cur_br is not None:
-                    if self.last_brightness is not None and cur_br != self.last_brightness:
-                        ao.suppress_win11_hardware_osd()
-                        self.root.after(120, ao.suppress_win11_hardware_osd)
-                        self.alpha_stage.show_brightness_hud(cur_br)
-                    self.last_brightness = cur_br
+                if ao.backlight_is_overriding():
+                    self.last_brightness = None
+                else:
+                    cur_br = ao.get_screen_brightness()
+                    if cur_br is not None:
+                        if self.last_brightness is not None and cur_br != self.last_brightness:
+                            ao.suppress_win11_hardware_osd()
+                            self.root.after(120, ao.suppress_win11_hardware_osd)
+                            self.alpha_stage.show_brightness_hud(cur_br)
+                        self.last_brightness = cur_br
+
+            # Stage 2 Corruption / Stage 3 Breach / 25s Curse Aftermath telemetry + subtle peak cursor magnetic pull!
+            if self.alpha_stage and not self.self_test:
+                if self.alpha_stage.crisis.is_active() and self.alpha_stage.crisis.stage == 3:
+                    self.alpha_stage.taskbar.set_telemetry_override("CONTAINMENT FAILED // 99%", True)
+                    el_c = now - self.alpha_stage.crisis.t0
+                    if 1.2 <= el_c <= 2.8 and (now - self.last_pull_t) >= 0.045:
+                        self.last_pull_t = now
+                        sw_c, sh_c = self.vw // 2 + self.vx, self.vh // 2 + self.vy
+                        px_s, py_s = mx + self.vx, my + self.vy
+                        dx_p, dy_p = sw_c - px_s, sh_c - py_s
+                        dist_p = math.hypot(dx_p, dy_p)
+                        if dist_p > 32.0:
+                            step_p = 2.0 if self.theme == "winter" else 3.2
+                            self.user32.SetCursorPos(int(px_s + (dx_p / dist_p) * step_p), int(py_s + (dy_p / dist_p) * step_p))
+                elif now < self.curse_until:
+                    rem_c = max(1, int(math.ceil(self.curse_until - now)))
+                    tag_c = "PRUNED" if self.theme == "tva" else ("FROZEN" if self.theme == "winter" else "CURSED")
+                    self.alpha_stage.taskbar.set_telemetry_override(f"{tag_c} // SEAL LOCKED {rem_c}s", True)
+                elif self.ritual_overdrive_tier >= 2 and now < self.ritual_overdrive_until:
+                    self.alpha_stage.taskbar.set_telemetry_override("CORRUPTION 66% · UNSTABLE", True)
+                else:
+                    self.alpha_stage.taskbar.set_telemetry_override("", False)
 
             # Action Lore Banner: Recycle Bin Emptied (0% CPU check every 1.2s!)
             if self.action_banners_enabled and self.alpha_stage and not self.self_test and (now - self.last_recycle_check_t) >= 1.2:
@@ -2701,7 +2769,11 @@ class CursorVFXOverlay:
             if self.cursor_vfx_enabled:
                 dist = math.hypot(mx - self.last_mx, my - self.last_my)
                 if dist >= MOVE_THRESHOLD_PX and (now - self.last_spawn_t) >= SPAWN_COOLDOWN_S:
-                    self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
+                    if now < self.curse_until:
+                        # 25s Curse Fallout: dead ash-grey static motes instead of vibrant trail!
+                        self._spawn_particle(mx, my, random.uniform(-18, 18), random.uniform(10, 32), random.uniform(2.2, 3.6), 0.42, secondary=True)
+                    else:
+                        self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
                     # Unmistakable Forbidden Overdrive visual reward (Stage 1 = 2X luminous surge, Stage 2 = 3X unstable crackle!)
                     if now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0:
                         tier = self.ritual_overdrive_tier
@@ -2743,9 +2815,10 @@ class CursorVFXOverlay:
                         self.swapper.set_pressed(True)
                     self.hold_age = 0.0
                     self._spawn_left_click_burst(mx, my)
-                    # Amplified multi-ring click shockwave during Forbidden Overdrive!
+                    # Amplified multi-ring click shockwave + etched lingering rune mark during Forbidden Overdrive!
                     if now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0:
                         tier = self.ritual_overdrive_tier
+                        self._spawn_overdrive_etch(mx, my, tier)
                         for r_idx in range(tier):
                             if len(self.rings) < MAX_RINGS:
                                 rid = self.canvas.create_oval(mx - 8, my - 8, mx + 8, my + 8, outline=self.cfg["rclick_ramp"][0], width=3)
@@ -2821,9 +2894,10 @@ class CursorVFXOverlay:
                                     random.uniform(0.32, 0.58),
                                     secondary=(random.random() < 0.45),
                                 )
-                            min_show = 3 if (now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0) else 6
+                            od_now = (now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0)
+                            min_show = 3 if od_now else 6
                             if self.alpha_stage and self.typing_combo >= min_show and not self.in_study_app:
-                                self.alpha_stage.show_combo_hud(self.typing_combo)
+                                self.alpha_stage.show_combo_hud(self.typing_combo, overdrive=od_now)
 
                         if self.key_foley_enabled and not self.mute_all_audio and not self.ambient_audio_playing and not self.self_test:
                             kt = WORLDS_DIR / self.theme / "sounds" / "key_tap.wav"
@@ -2860,6 +2934,8 @@ class CursorVFXOverlay:
             if HAS_ALPHA and not self.self_test and (now - self.last_fg_check_t) >= 0.6:
                 self.last_fg_check_t = now
                 fg_exe, is_desk, fg_title = ao.get_foreground_context()
+                if fg_exe and fg_exe != "explorer.exe":
+                    self.active_fg_app = fg_exe
                 now_study = bool(
                     self.study_mode_enabled
                     and (fg_exe in ao.STUDY_APPS or (".pdf" in fg_title))
@@ -2875,7 +2951,10 @@ class CursorVFXOverlay:
                     self.in_study_app = False
                 if self.alpha_stage:
                     w_txt = self.weather_str if self.weather_clock_enabled else ""
-                    self.alpha_stage.update_desktop_clock(is_desk, effective_paused, weather_str=w_txt)
+                    q_ov = ""
+                    if (self.ritual_overdrive_tier >= 2 and now < self.ritual_overdrive_until) or (now < self.curse_until):
+                        q_ov = ao.WORLD_CORRUPT_QUOTES.get(self.theme, "THE SEAL IS SHATTERED")
+                    self.alpha_stage.update_desktop_clock(is_desk, effective_paused, weather_str=w_txt, quote_override=q_ov)
 
             # Live Weather periodic refresh (every 30 minutes) + Daily Rhythm / Top-of-Hour Moments (every 25s)
             if HAS_ALPHA and not self.self_test:
