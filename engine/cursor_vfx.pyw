@@ -2637,6 +2637,8 @@ class CursorVFXOverlay:
                 cur_br = ao.get_screen_brightness()
                 if cur_br is not None:
                     if self.last_brightness is not None and cur_br != self.last_brightness:
+                        ao.suppress_win11_hardware_osd()
+                        self.root.after(120, ao.suppress_win11_hardware_osd)
                         self.alpha_stage.show_brightness_hud(cur_br)
                     self.last_brightness = cur_br
 

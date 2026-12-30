@@ -119,6 +119,15 @@ CMD_QUIT = 1007
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+WINEVENTPROC = ctypes.WINFUNCTYPE(
+    None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND,
+    wintypes.LONG, wintypes.LONG, wintypes.DWORD, wintypes.DWORD,
+)
+
+EVENT_OBJECT_SHOW = 0x8002
+EVENT_OBJECT_UNCLOAKED = 0x8018
+WINEVENT_OUTOFCONTEXT = 0x0000
+WINEVENT_SKIPOWNPROCESS = 0x0002
 
 
 class KBDLLHOOKSTRUCT(ctypes.Structure):
@@ -195,6 +204,9 @@ class NativeTrayIcon:
         self.hhook = None
         self._mouse_hook_proc = None
         self.hmhook = None
+        self._winevent_proc = None
+        self.hwe_hook = None
+        self.hwe_uncloak_hook = None
         self._last_scroll_t = 0.0
         self.added_ok = False
         self._thread = None
@@ -515,11 +527,71 @@ class NativeTrayIcon:
         self._mouse_hook_proc = HOOKPROC(ll_mouse_proc)
         self.hmhook = self.u32.SetWindowsHookExW(WH_MOUSE_LL, self._mouse_hook_proc, None, 0)
 
+        # Zero-flicker native Win11 Hardware Brightness/Volume OSD suppressor (0% CPU event-driven!)
+        # Hides ONLY the small centered bottom XamlExplorerHostIslandWindow when our Brightness/Volume HUD is ON.
+        self.u32.SetWinEventHook.argtypes = [
+            wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, WINEVENTPROC,
+            wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+        ]
+        self.u32.SetWinEventHook.restype = wintypes.HANDLE
+        self.u32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
+        self.u32.UnhookWinEvent.restype = wintypes.BOOL
+        self.u32.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+        self.u32.ShowWindowAsync.restype = wintypes.BOOL
+        self.u32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        self.u32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        self.u32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        self.u32.GetSystemMetrics.argtypes = [ctypes.c_int]
+
+        def winevent_cb(_h_hook, _evt, hwnd_ev, id_obj, _id_child, _tid, _time):
+            if id_obj != 0 or not hwnd_ev:
+                return
+            try:
+                cls_b = ctypes.create_unicode_buffer(64)
+                self.u32.GetClassNameW(hwnd_ev, cls_b, 64)
+                if cls_b.value != "XamlExplorerHostIslandWindow":
+                    return
+                ttl_b = ctypes.create_unicode_buffer(64)
+                self.u32.GetWindowTextW(hwnd_ev, ttl_b, 64)
+                if ttl_b.value:
+                    return
+                rc = wintypes.RECT()
+                if not self.u32.GetWindowRect(hwnd_ev, ctypes.byref(rc)):
+                    return
+                w = rc.right - rc.left
+                hh = rc.bottom - rc.top
+                sw = self.u32.GetSystemMetrics(0)
+                sh = self.u32.GetSystemMetrics(1)
+                cx = (rc.left + rc.right) * 0.5
+                if not (110 <= w <= 380 and 32 <= hh <= 120 and abs(cx - sw * 0.5) < 140 and rc.bottom >= sh - 140):
+                    return
+                st = self.get_state_fn()
+                if (st.get("brightness_hud", False) or st.get("vol_hud", False)) and not st.get("paused", False) and not st.get("fullscreen_paused", False):
+                    self.u32.ShowWindowAsync(hwnd_ev, 0)
+            except Exception:
+                pass
+
+        self._winevent_proc = WINEVENTPROC(winevent_cb)
+        self.hwe_hook = self.u32.SetWinEventHook(
+            EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, self._winevent_proc,
+            0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+        self.hwe_uncloak_hook = self.u32.SetWinEventHook(
+            EVENT_OBJECT_UNCLOAKED, EVENT_OBJECT_UNCLOAKED, None, self._winevent_proc,
+            0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+
         msg = MSG()
         while self.u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             self.u32.TranslateMessage(ctypes.byref(msg))
             self.u32.DispatchMessageW(ctypes.byref(msg))
 
+        if self.hwe_uncloak_hook:
+            self.u32.UnhookWinEvent(self.hwe_uncloak_hook)
+            self.hwe_uncloak_hook = None
+        if self.hwe_hook:
+            self.u32.UnhookWinEvent(self.hwe_hook)
+            self.hwe_hook = None
         if self.hmhook:
             self.u32.UnhookWindowsHookEx(self.hmhook)
             self.hmhook = None

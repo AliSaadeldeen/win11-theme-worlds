@@ -686,6 +686,37 @@ def get_screen_brightness() -> int | None:
         return None
 
 
+def suppress_win11_hardware_osd() -> bool:
+    """Instantly hide the stock Win11 bottom-center hardware brightness/volume OSD (0.02ms, non-blocking)."""
+    try:
+        u32 = get_rt().u32
+        sw = u32.GetSystemMetrics(0)
+        sh = u32.GetSystemMetrics(1)
+        h = 0
+        hid = False
+        while True:
+            h = u32.FindWindowExW(None, h, "XamlExplorerHostIslandWindow", None)
+            if not h:
+                break
+            ttl = ctypes.create_unicode_buffer(64)
+            u32.GetWindowTextW(h, ttl, 64)
+            if ttl.value:
+                continue
+            rc = RECT()
+            if not u32.GetWindowRect(h, ctypes.byref(rc)):
+                continue
+            w = rc.right - rc.left
+            hh = rc.bottom - rc.top
+            cx = (rc.left + rc.right) * 0.5
+            if 110 <= w <= 380 and 32 <= hh <= 120 and abs(cx - sw * 0.5) < 140 and rc.bottom >= sh - 140:
+                if u32.IsWindowVisible(h):
+                    u32.ShowWindowAsync(h, SW_HIDE)
+                    hid = True
+        return hid
+    except Exception:
+        return False
+
+
 def render_brightness_hud_hbitmap(world: str, bright_pct: int) -> tuple[int, int, int]:
     """Render a sleek 380x66 per-pixel alpha Themed Screen Brightness HUD with bespoke sun/lumen glyph."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])

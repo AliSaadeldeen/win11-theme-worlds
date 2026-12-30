@@ -24,7 +24,17 @@
 
 ## Updates Log
 
-### [2026-12-30 17:42 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 17:47 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Suppressed the duplicate stock Windows 11 bottom-center Brightness/Hardware OSD (`XamlExplorerHostIslandWindow`) when our Themed Brightness Bar HUD is active, matching the clean single-HUD experience of the Volume Bar!
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `suppress_win11_hardware_osd()` matching strictly the small centered bottom `XamlExplorerHostIslandWindow` (`ttl == ""`, `110..380px × 32..120px`, bottom-center) and hiding it non-blockingly via `ShowWindowAsync(h, SW_HIDE)`.
+  - `engine/tray_icon.py` — Registered 0%-CPU event-driven `SetWinEventHook` listeners for both `EVENT_OBJECT_SHOW` (`0x8002`) and `EVENT_OBJECT_UNCLOAKED` (`0x8018`) on the tray thread to hide that exact bottom hardware OSD window instantly (ONLY while `brightness_hud`/`vol_hud` is ON and not paused/fullscreen; unhooked cleanly on exit).
+  - `engine/cursor_vfx.pyw` — Added immediate + 120ms belt-and-suspenders `suppress_win11_hardware_osd()` calls on detected brightness changes.
+- **Config / Schema / Asset Notes**: None (zero registry changes, 100% pass-through when Brightness HUD is OFF/paused/fullscreen/exited).
+- **Verified**: `py_compile`, `ShowWindowAsync(SW_HIDE)` on real Win11 `XamlExplorerHostIslandWindow` (`169×61` at `(683, 755)`), `NativeTrayIcon` `hwe_hook` + `hwe_uncloak_hook` lifecycle (`OSD_SUPPRESS_HOOKS_OK: True`), and `cursor_vfx.pyw --theme onepiece --ambient --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Never widen the `XamlExplorerHostIslandWindow` size/title filter — `TaskbarExtendedUIFlyout` shares the same class name at full screen size (`1536×864`) and must remain untouched.
+
+### [2026-12-30 17:42 +02:00] — Ali's Agent (Antigravity) — `939133a`
 - **Summary**: Shipped full 5-part **Taskbar Studio** (World-Tinted Acrylic/Clear/Dynamic Glass via `SetWindowCompositionAttribute`, Living Luminous World Taskbar Rim, Bespoke Lore Telemetry Pill, 63 multi-size World-Themed Pinned Taskbar App Icons with automatic backup/revert, and Reversible Native Win11 Layout controls), plus 3 new interaction VFX (**9-World Lore Scroll-Wheel Trail VFX** via pass-through `WH_MOUSE_LL`, **Upgraded Daredevil 360° Infrared Radar Sweep**, and **Circular Mouse Gesture -> 9-World Portal Vortex Summon**), and refreshed all 10 animated GitHub `.webp` showcases in `README.md`.
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `WORLD_TASKBAR_TINTS`, `WORLD_TELEMETRY_LORE`, `render_taskbar_rim_hbitmap()`, `render_taskbar_telemetry_hbitmap()`, and `TaskbarAtmosphereManager` (SWCA glass + rim + `GetSystemTimes`/`GlobalMemoryStatusEx` lore telemetry pill, auto-hiding cleanly on fullscreen/left-aligned/auto-hidden taskbars).
