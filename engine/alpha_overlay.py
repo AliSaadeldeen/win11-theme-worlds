@@ -1073,7 +1073,7 @@ WORLD_CORRUPT_QUOTES = {
 
 
 def render_combo_hud_hbitmap(world: str, count: int, overdrive: bool = False) -> tuple[int, int, int]:
-    """Render a sleek 252x64 per-pixel alpha Power-Mode Typing Combo badge (unlocks secret 4th FORBIDDEN rank during Overdrive!)."""
+    """Render a sleek 286x64 per-pixel alpha Power-Mode Typing Combo badge (zero clipping on Secret 4th FORBIDDEN rank!)."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
     r1, r2, r3, sub_lbl = WORLD_COMBO_RANKS.get(world, ("FLOW", "UNSTOPPABLE", "LEGENDARY", "MOMENTUM"))
     if overdrive and count >= 25:
@@ -1081,7 +1081,7 @@ def render_combo_hud_hbitmap(world: str, count: int, overdrive: bool = False) ->
         sub_lbl = "FORBIDDEN OVERDRIVE"
     else:
         rank = r3 if count >= 60 else (r2 if count >= 25 else r1)
-    w, h = 252, 64
+    w, h = 286, 64
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
 
@@ -1103,8 +1103,8 @@ def render_combo_hud_hbitmap(world: str, count: int, overdrive: bool = False) ->
 
     f_num = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption") else ("Consolas" if world == "tva" else "Segoe UI")
     _draw_gp_text(gfx, f"{count}x", f_num, 20.0, FontStyleBold, ac if count >= 25 else st["text"], GpRectF(10, 10, 96, 44), align=StringAlignmentFar)
-    _draw_gp_text(gfx, rank, "Segoe UI", 8.0, FontStyleBold, st["sub"], GpRectF(112, 15, 130, 20), align=StringAlignmentNear)
-    _draw_gp_text(gfx, sub_lbl, "Segoe UI", 6.8, FontStyleBold, (st["text"] & 0x00FFFFFF) | 0x99000000, GpRectF(112, 34, 130, 16), align=StringAlignmentNear)
+    _draw_gp_text(gfx, rank, "Segoe UI", 8.0, FontStyleBold, st["sub"], GpRectF(112, 15, 166, 20), align=StringAlignmentNear)
+    _draw_gp_text(gfx, sub_lbl, "Segoe UI", 6.8, FontStyleBold, (st["text"] & 0x00FFFFFF) | 0x99000000, GpRectF(112, 34, 166, 16), align=StringAlignmentNear)
 
     res = _gp_bitmap_to_hbitmap(bmp)
     rt.gp.GdipDeleteGraphics(gfx)
@@ -2820,9 +2820,9 @@ class SolidAlphaVeilWindow:
 
 
 def render_overdrive_badge_hbitmap(world: str, tier: int, rem_sec: int) -> tuple[int, int, int]:
-    """Sleek persistent top-center Forbidden Overdrive pill showing active Tier 1 (2X) or Tier 2 (3X CRITICAL) reward!"""
+    """Sleek persistent top-center Forbidden Overdrive pill (480px wide — zero text clipping!)."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
-    w, h = 380, 30
+    w, h = 480, 30
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
 
@@ -2844,12 +2844,12 @@ def render_overdrive_badge_hbitmap(world: str, tier: int, rem_sec: int) -> tuple
     _fill_hgrad(gfx, w * 0.5, h - 3.5, (w - 48) * 0.5, 1.5, ac, ac & 0x00FFFFFF)
 
     lbl = (
-        f"SEAL II // CRITICAL OVERDRIVE 3X  ·  {rem_sec}s  ·  1 MORE BREAKS THE WORLD"
+        f"SEAL II // CRITICAL OVERDRIVE 3X  ·  {rem_sec}s  ·  ONE MORE BREAKS THE WORLD"
         if tier >= 2
         else f"SEAL I // FORBIDDEN OVERDRIVE 2X  ·  {rem_sec}s"
     )
     f_nm = "Consolas" if world == "tva" else "Segoe UI"
-    _draw_gp_text(gfx, lbl, f_nm, 7.6, FontStyleBold, ac if tier >= 2 else st["text"], GpRectF(12, 5, w - 24, 20))
+    _draw_gp_text(gfx, lbl, f_nm, 7.6, FontStyleBold, ac if tier >= 2 else st["text"], GpRectF(14, 5, w - 28, 20))
 
     res = _gp_bitmap_to_hbitmap(bmp)
     rt.gp.GdipDeleteGraphics(gfx)
@@ -2857,8 +2857,8 @@ def render_overdrive_badge_hbitmap(world: str, tier: int, rem_sec: int) -> tuple
     return res
 
 
-def render_deathcard_hbitmap(username: str, active_app: str = "", capture_time: str = "") -> tuple[int, int, int]:
-    """Inscryption Stage-3 Climax: 4th-Wall carved-wood Deathcard bearing your real Windows username, active app & exact time!"""
+def render_deathcard_hbitmap(username: str = "", active_app: str = "", capture_time: str = "") -> tuple[int, int, int]:
+    """Inscryption Stage-3 Climax: Pure-lore carved-wood Deathcard (zero immersion-breaking UI/OS text!)."""
     w, h = 360, 475
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
@@ -2907,15 +2907,13 @@ def render_deathcard_hbitmap(username: str, active_app: str = "", capture_time: 
     rt.gp.GdipDeleteBrush(br_pup)
     rt.gp.GdipDeleteBrush(br_bl)
 
-    clean_u = (username or "CHALLENGER").upper()[:16]
-    clean_app = (active_app or "WINDOWS").replace(".exe", "").upper()[:18]
     c_time = capture_time or time.strftime("%I:%M %p").lstrip("0")
-    _draw_gp_text(gfx, clean_u, "Georgia", 18.0, FontStyleBold, 0xFF1B140E, GpRectF(28, 32, w - 120, 44), align=StringAlignmentNear)
-    _draw_gp_text(gfx, f"CAPTURED IN {clean_app}  ·  {c_time}", "Consolas", 8.0, FontStyleBold, 0xFF423426, GpRectF(24, 304, w - 48, 22))
+    _draw_gp_text(gfx, "THE CHALLENGER", "Georgia", 16.5, FontStyleBold, 0xFF1B140E, GpRectF(28, 34, w - 120, 44), align=StringAlignmentNear)
+    _draw_gp_text(gfx, f"CLAIMED IN THE DARK  ·  {c_time}", "Georgia", 8.5, FontStyleBold, 0xFF423426, GpRectF(24, 304, w - 48, 22))
     _draw_gp_text(gfx, "DEATHCARD  ·  INSCRIBED BY LESHY", "Georgia", 8.5, FontStyleBold, 0xFF5A241E, GpRectF(24, 326, w - 48, 22))
     _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF1B140E, GpRectF(36, 362, 70, 58), align=StringAlignmentNear)
     _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF8C1922, GpRectF(w - 106, 362, 70, 58), align=StringAlignmentFar)
-    _draw_gp_text(gfx, "PRESS ESC TO ESCAPE THE CABIN", "Segoe UI", 7.2, FontStyleBold, 0xFF5A4A3A, GpRectF(28, 424, w - 56, 20))
+    _draw_gp_text(gfx, "TOTAL MISPLAY", "Georgia", 8.5, FontStyleBold, 0xFF5A4A3A, GpRectF(28, 424, w - 56, 20))
 
     res = _gp_bitmap_to_hbitmap(bmp)
     rt.gp.GdipDeleteGraphics(gfx)
@@ -2923,8 +2921,8 @@ def render_deathcard_hbitmap(username: str, active_app: str = "", capture_time: 
     return res
 
 
-def render_tva_prune_card_hbitmap(username: str, active_app: str, step: int) -> tuple[int, int, int]:
-    """TVA Stage-3 Climax: Retro amber CRT Variant Pruning Notice typing itself live over the Timedoor!"""
+def render_tva_prune_card_hbitmap(username: str = "", active_app: str = "", step: int = 1) -> tuple[int, int, int]:
+    """TVA Stage-3 Climax: Pure-lore retro amber CRT Variant Pruning Notice typing live over the Timedoor!"""
     w, h = 460, 210
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
@@ -2943,14 +2941,12 @@ def render_tva_prune_card_hbitmap(username: str, active_app: str, step: int) -> 
     rt.gp.GdipDeletePen(p_am)
     rt.gp.GdipDeletePen(p_rd)
 
-    clean_u = (username or "VARIANT-01").upper()[:18]
-    clean_app = (active_app or "DESKTOP").replace(".exe", "").upper()[:18]
     c_time = time.strftime("%H:%M:%S")
     lines = [
         f"TVA TEMPAD // NEXUS EVENT DETECTED [{c_time}]",
-        f"> VARIANT SUBJECT : {clean_u}",
-        f"> HOST LOCATION   : {clean_app}",
-        f"> BRANCH STATUS   : REDLINE THRESHOLD EXCEEDED",
+        "> SUBJECT         : VARIANT #L-616",
+        "> TIMELINE SECTOR : SACRED BRANCH 616-A",
+        "> BRANCH STATUS   : REDLINE THRESHOLD EXCEEDED",
         f"> RESET CHARGE    : ARMED — PRUNING IN {max(0, 4 - step)}...",
     ]
     _draw_gp_text(gfx, lines[0], "Consolas", 9.0, FontStyleBold, 0xFFFF5252, GpRectF(24, 24, w - 48, 24), align=StringAlignmentNear)
@@ -2975,6 +2971,7 @@ class RitualCrisisDirector:
         self._last_step_t = 0.0
         self.veil_win: SolidAlphaVeilWindow | None = None
         self.art_win: AlphaLayeredWindow | None = None
+        self.edge_wins: list[AlphaLayeredWindow] = []
         self.flash_win: SolidAlphaVeilWindow | None = None
         self.card_win: AlphaLayeredWindow | None = None
         self.banner_win: AlphaLayeredWindow | None = None
@@ -2982,6 +2979,7 @@ class RitualCrisisDirector:
         self._last_art_a = -1
         self._last_ban_a = -1
         self._last_card_a = -1
+        self._last_edge_a = -1
         self._card_t = 2.25
         self._orig_bl: int | None = None
         self._last_bl_set: int = -1
@@ -3003,10 +3001,14 @@ class RitualCrisisDirector:
         self._last_art_a = -1
         self._last_ban_a = -1
         self._last_card_a = -1
+        self._last_edge_a = -1
         self._tva_step = 0
         self._last_bl_set = -1
         backlight_restore()
         self._orig_bl = None
+        for ew in self.edge_wins:
+            ew.destroy()
+        self.edge_wins.clear()
         for attr in ("veil_win", "art_win", "flash_win", "card_win", "banner_win"):
             w = getattr(self, attr, None)
             if w is not None:
@@ -3044,24 +3046,47 @@ class RitualCrisisDirector:
                 self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 104, alpha=1)
 
         elif stage == 2:
-            # Hardware-accelerated full-screen veil (0.01ms!) + full uncropped 85%-screen Crisis glimpse + Final Warning!
-            self.dur = 3.6
+            # Stage 2: Distinct Edge-Closing Dread Warning (ZERO Stage-3 crisis.png spoiler, true monitor-edge framing!)
+            self.dur = 3.5
             self.veil_win = SolidAlphaVeilWindow(lore[6], sw, sh)
             self.veil_win.update(1)
-            cpath = WORLDS_DIR / self.theme / "sprites" / "crisis.png"
-            aw, ah = int(sw * 0.86), int(sh * 0.86)
-            hb_a, iw, ih = load_png_hbitmap(cpath, target_size=(aw, ah))
-            if hb_a:
-                self._art_base_xy = ((sw - iw) // 2, (sh - ih) // 2)
-                self.art_win = AlphaLayeredWindow()
-                self.art_win.set_bitmap(hb_a, iw, ih, self._art_base_xy[0], self._art_base_xy[1], alpha=1)
+            if self.theme == "winter":
+                # True monitor-corner glacier frost creeping cleanly from all 4 REAL screen corners (never mid-screen!)
+                cpath = WORLDS_DIR / "winter" / "sprites" / "corner.png"
+                sz = 360
+                for x, y, flip in (
+                    (0, 0, 0),
+                    (sw - sz, 0, RotateNoneFlipX),
+                    (0, sh - sz - 48, RotateNoneFlipY),
+                    (sw - sz, sh - sz - 48, RotateNoneFlipXY),
+                ):
+                    hb_e, iw, ih = load_png_hbitmap(cpath, target_size=(sz, sz), flip_mode=flip)
+                    if hb_e:
+                        ew = AlphaLayeredWindow()
+                        ew.set_bitmap(hb_e, iw, ih, x, y, alpha=1)
+                        self.edge_wins.append(ew)
+            else:
+                # 4 dramatic glowing warning corner brackets + subtle lurking world sigil at bottom-right!
+                sz = 180
+                for idx, (x, y) in enumerate(((0, 0), (sw - sz, 0), (0, sh - sz - 48), (sw - sz, sh - sz - 48))):
+                    hb_e, iw, ih = render_corner_bracket_hbitmap(self.theme, idx, size=sz)
+                    if hb_e:
+                        ew = AlphaLayeredWindow()
+                        ew.set_bitmap(hb_e, iw, ih, x, y, alpha=1)
+                        self.edge_wins.append(ew)
+                epath = WORLDS_DIR / self.theme / "sprites" / "event.png"
+                hb_a, iw, ih = load_png_hbitmap(epath, target_size=(340, 340))
+                if hb_a:
+                    self._art_base_xy = (sw - iw - 42, sh - ih - 86)
+                    self.art_win = AlphaLayeredWindow()
+                    self.art_win.set_bitmap(hb_a, iw, ih, self._art_base_xy[0], self._art_base_xy[1], alpha=1)
             hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[2], lore[3])
             if hb_b:
                 self.banner_win = AlphaLayeredWindow()
                 self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 104, alpha=1)
 
         else:
-            # Stage 3: FULL-SCREEN UNCROPPED WORLD CRISIS TAKEOVER (~6.2s, ZERO pixels cut, GPU veil/flash + steady hold!)
+            # Stage 3: FULL-SCREEN UNCROPPED WORLD CRISIS TAKEOVER (100% pure lore — zero username / zero ESC text!)
             self.dur = 6.2
             self.veil_win = SolidAlphaVeilWindow(lore[6], sw, sh)
             self.veil_win.update(1)
@@ -3073,18 +3098,17 @@ class RitualCrisisDirector:
                 self.art_win = AlphaLayeredWindow()
                 self.art_win.set_bitmap(hb_a, iw, ih, 0, 0, alpha=1)
             if self.theme == "inscryption":
-                hb_c, cw, ch = render_deathcard_hbitmap(self._cur_user, self._cur_app, time.strftime("%I:%M %p").lstrip("0"))
+                hb_c, cw, ch = render_deathcard_hbitmap(capture_time=time.strftime("%I:%M %p").lstrip("0"))
                 if hb_c:
                     self.card_win = AlphaLayeredWindow()
                     self.card_win.set_bitmap(hb_c, cw, ch, (sw - cw) // 2, (sh - ch) // 2 - 22, alpha=0)
             elif self.theme == "tva":
-                hb_c, cw, ch = render_tva_prune_card_hbitmap(self._cur_user, self._cur_app, 1)
+                hb_c, cw, ch = render_tva_prune_card_hbitmap(step=1)
                 if hb_c:
                     self._tva_step = 1
                     self.card_win = AlphaLayeredWindow()
                     self.card_win.set_bitmap(hb_c, cw, ch, (sw - cw) // 2, (sh - ch) // 2 - 20, alpha=0)
-            clean_u = self._cur_user.upper()[:16]
-            hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[4], f"{lore[5]}  ·  {clean_u}  ·  ESC TO DISMISS")
+            hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[4], lore[5])
             if hb_b:
                 self.banner_win = AlphaLayeredWindow()
                 self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 82, alpha=1)
@@ -3122,12 +3146,18 @@ class RitualCrisisDirector:
             u = el / self.dur
             env = min(1.0, u / 0.22) if u < 0.72 else max(0.0, (1.0 - u) / 0.28)
             pulse = 0.86 + 0.14 * math.sin(el * 5.2)
-            # GPU veil breathes smoothly at 0.01ms while art holds crisp without redundant ULW uploads!
+            # GPU veil breathes smoothly while real monitor-edge corners close in (zero mid-screen boxes!)
             if self.veil_win:
-                self.veil_win.update(max(1, int(142 * env * pulse)))
+                self.veil_win.update(max(1, int(122 * env * pulse)))
+            if self.edge_wins:
+                ea = max(1, int(232 * env))
+                if abs(ea - self._last_edge_a) >= 12 or (ea == 232 and self._last_edge_a != 232):
+                    self._last_edge_a = ea
+                    for ew in self.edge_wins:
+                        ew.update(alpha=ea)
             if self.art_win:
-                aa = max(1, int(165 * env))
-                if abs(aa - self._last_art_a) >= 12 or (aa == 165 and self._last_art_a != 165):
+                aa = max(1, int(195 * env))
+                if abs(aa - self._last_art_a) >= 12 or (aa == 195 and self._last_art_a != 195):
                     self._last_art_a = aa
                     self.art_win.update(alpha=aa)
             if self.banner_win:

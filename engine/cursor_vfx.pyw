@@ -2687,26 +2687,65 @@ class CursorVFXOverlay:
                             self.alpha_stage.show_brightness_hud(cur_br)
                         self.last_brightness = cur_br
 
-            # Stage 2 Corruption / Stage 3 Breach / 25s Curse Aftermath telemetry + subtle peak cursor magnetic pull!
+            # Stage 2 Corruption / Stage 3 Breach / 25s Curse Aftermath telemetry + tactile peak cursor magnetic pull!
             if self.alpha_stage and not self.self_test:
                 if self.alpha_stage.crisis.is_active() and self.alpha_stage.crisis.stage == 3:
-                    self.alpha_stage.taskbar.set_telemetry_override("CONTAINMENT FAILED // 99%", True)
+                    s3_tel = {
+                        "berserk": "SOUL CLAIMED // ECLIPSE",
+                        "winter": "FROZEN SOLID // LONG NIGHT",
+                        "doom": "KNEEL BEFORE DOOM",
+                        "daredevil": "WORLD ON FIRE // BLINDED",
+                        "tva": "BRANCH PRUNED // RESET",
+                        "onepiece": "SKY SPLIT // GEAR 5",
+                        "inscryption": "PHOTO TAKEN // MISPLAY",
+                        "sekiro": "SHURA AWAKENED",
+                        "eldenring": "MAY CHAOS TAKE THE WORLD",
+                    }.get(self.theme, "WORLD CRISIS ACTIVE")
+                    self.alpha_stage.taskbar.set_telemetry_override(s3_tel, True)
                     el_c = now - self.alpha_stage.crisis.t0
-                    if 1.2 <= el_c <= 2.8 and (now - self.last_pull_t) >= 0.045:
+                    if 1.1 <= el_c <= 2.9 and (now - self.last_pull_t) >= 0.032:
                         self.last_pull_t = now
                         sw_c, sh_c = self.vw // 2 + self.vx, self.vh // 2 + self.vy
                         px_s, py_s = mx + self.vx, my + self.vy
                         dx_p, dy_p = sw_c - px_s, sh_c - py_s
                         dist_p = math.hypot(dx_p, dy_p)
-                        if dist_p > 32.0:
-                            step_p = 2.0 if self.theme == "winter" else 3.2
-                            self.user32.SetCursorPos(int(px_s + (dx_p / dist_p) * step_p), int(py_s + (dy_p / dist_p) * step_p))
+                        tremor_x = random.randint(-3, 3)
+                        tremor_y = random.randint(-3, 3)
+                        if dist_p > 26.0:
+                            step_p = 5.5 if self.theme == "winter" else 7.8
+                            nx_s = int(px_s + (dx_p / dist_p) * step_p + tremor_x)
+                            ny_s = int(py_s + (dy_p / dist_p) * step_p + tremor_y)
+                        else:
+                            nx_s = int(px_s + tremor_x)
+                            ny_s = int(py_s + tremor_y)
+                        self.user32.SetCursorPos(nx_s, ny_s)
                 elif now < self.curse_until:
                     rem_c = max(1, int(math.ceil(self.curse_until - now)))
-                    tag_c = "PRUNED" if self.theme == "tva" else ("FROZEN" if self.theme == "winter" else "CURSED")
-                    self.alpha_stage.taskbar.set_telemetry_override(f"{tag_c} // SEAL LOCKED {rem_c}s", True)
+                    curse_tag = {
+                        "berserk": "BRANDED",
+                        "winter": "FROSTBITTEN",
+                        "doom": "SUBJUGATED",
+                        "daredevil": "SHAKEN",
+                        "tva": "PRUNED",
+                        "onepiece": "EXHAUSTED",
+                        "inscryption": "INSCRIBED",
+                        "sekiro": "DRAGONROT",
+                        "eldenring": "MADNESS",
+                    }.get(self.theme, "CURSED")
+                    self.alpha_stage.taskbar.set_telemetry_override(f"{curse_tag} · LOCKED {rem_c}s", True)
                 elif self.ritual_overdrive_tier >= 2 and now < self.ritual_overdrive_until:
-                    self.alpha_stage.taskbar.set_telemetry_override("CORRUPTION 66% · UNSTABLE", True)
+                    s2_tel = {
+                        "berserk": "BEHELIT WEEPS · SEAL II",
+                        "winter": "FROST CREEPING · SEAL II",
+                        "doom": "LATVERIAN LOCK · SEAL II",
+                        "daredevil": "HEARTBEAT RISING · SEAL II",
+                        "tva": "REDLINE NEXUS · SEAL II",
+                        "onepiece": "DRUMS POUNDING · SEAL II",
+                        "inscryption": "TWO CANDLES OUT · SEAL II",
+                        "sekiro": "SHURA STIRRING · SEAL II",
+                        "eldenring": "FRENZY RISING · SEAL II",
+                    }.get(self.theme, "SEAL II · UNSTABLE")
+                    self.alpha_stage.taskbar.set_telemetry_override(s2_tel, True)
                 else:
                     self.alpha_stage.taskbar.set_telemetry_override("", False)
 
