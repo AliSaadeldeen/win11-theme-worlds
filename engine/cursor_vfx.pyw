@@ -1723,7 +1723,7 @@ class CursorVFXOverlay:
         now = time.perf_counter()
         if now < self.curse_until:
             rem = int(math.ceil(self.curse_until - now))
-            self._show_toast(f"SEAL SHATTERED · CURSED ({rem}s REMAINING · ESC TO CLEAR)", "#FF5E6C", 1.5)
+            self._show_toast(f"THE AFTERMATH LINGERS · {rem}s", "#FF5E6C", 1.5)
             return
         if now > self.ritual_seal_expires:
             self.ritual_stage = 0
@@ -2652,13 +2652,10 @@ class CursorVFXOverlay:
                         self._spawn_ambient_item(preseed=True)
 
         effective_paused = self.paused or self.fullscreen_paused
-        # Update live Forbidden Overdrive status pill & clear expired overdrive cleanly
+        # Clear expired Forbidden Overdrive cleanly (keep stage/seal implicit — no cluttered top pill!)
         if now >= self.ritual_overdrive_until and self.ritual_overdrive_tier > 0:
             self.ritual_overdrive_tier = 0
             self.ritual_overdrive_until = 0.0
-        if self.alpha_stage and not self.self_test:
-            rem_od = max(0, int(math.ceil(self.ritual_overdrive_until - now))) if self.ritual_overdrive_tier > 0 else 0
-            self.alpha_stage.update_overdrive_badge(self.ritual_overdrive_tier, rem_od, effective_paused)
 
         lbtn = False
         if not effective_paused:
@@ -2741,19 +2738,19 @@ class CursorVFXOverlay:
                         "sekiro": "DRAGONROT",
                         "eldenring": "MADNESS",
                     }.get(self.theme, "CURSED")
-                    self.alpha_stage.taskbar.set_telemetry_override(f"{curse_tag} · LOCKED {rem_c}s", True)
+                    self.alpha_stage.taskbar.set_telemetry_override(f"{curse_tag} · {rem_c}s", True)
                 elif self.ritual_overdrive_tier >= 2 and now < self.ritual_overdrive_until:
                     s2_tel = {
-                        "berserk": "BEHELIT WEEPS · SEAL II",
-                        "winter": "FROST CREEPING · SEAL II",
-                        "doom": "LATVERIAN LOCK · SEAL II",
-                        "daredevil": "HEARTBEAT RISING · SEAL II",
-                        "tva": "REDLINE NEXUS · SEAL II",
-                        "onepiece": "DRUMS POUNDING · SEAL II",
-                        "inscryption": "TWO CANDLES OUT · SEAL II",
-                        "sekiro": "SHURA STIRRING · SEAL II",
-                        "eldenring": "FRENZY RISING · SEAL II",
-                    }.get(self.theme, "SEAL II · UNSTABLE")
+                        "berserk": "BEHELIT WEEPS",
+                        "winter": "FROST CREEPING",
+                        "doom": "LATVERIAN LOCK",
+                        "daredevil": "HEARTBEAT RISING",
+                        "tva": "REDLINE NEXUS",
+                        "onepiece": "DRUMS POUNDING",
+                        "inscryption": "TWO CANDLES OUT",
+                        "sekiro": "SHURA STIRRING",
+                        "eldenring": "FRENZY RISING",
+                    }.get(self.theme, "UNSTABLE")
                     self.alpha_stage.taskbar.set_telemetry_override(s2_tel, True)
                 else:
                     self.alpha_stage.taskbar.set_telemetry_override("", False)
@@ -3001,7 +2998,7 @@ class CursorVFXOverlay:
                     w_txt = self.weather_str if self.weather_clock_enabled else ""
                     q_ov = ""
                     if (self.ritual_overdrive_tier >= 2 and now < self.ritual_overdrive_until) or (now < self.curse_until):
-                        q_ov = ao.WORLD_CORRUPT_QUOTES.get(self.theme, "THE SEAL IS SHATTERED")
+                        q_ov = ao.WORLD_CORRUPT_QUOTES.get(self.theme, "THE DARKNESS CLOSES IN")
                     self.alpha_stage.update_desktop_clock(is_desk, effective_paused, weather_str=w_txt, quote_override=q_ov)
 
             # Live Weather periodic refresh (every 30 minutes) + Daily Rhythm / Top-of-Hour Moments (every 25s)

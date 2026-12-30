@@ -24,7 +24,17 @@
 
 ## Updates Log
 
-### [2026-12-30 20:33 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 22:40 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Fixed the **Living Audio Horizon dipping 12px into the taskbar on 125%+ DPI displays** (replaced hardcoded `sh - 48` with live DPI-aware `_get_taskbar_top(sh)` reading `Shell_TrayWnd`'s exact `rc.top` — e.g. `1020px` at 125% DPI instead of `1032px`, aligning Audio Horizon, Luminous Rim, and all 4-corner frames pixel-flush above the taskbar!), removed the cluttered top-center **Overdrive Pill** (which overlapped app title bars & wrapped on TVA Stage 2), and made Ritual progression **100% implicit** by removing all `"SEAL I"`, `"SEAL II"`, `"SEAL III"`, `"[Seal X/3]"`, and `"SEAL SHATTERED"` labels from banners, telemetry, toasts, and tray menu.
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `_get_taskbar_top(sh)` and applied it to `LivingAudioHorizon.tick()`, `trigger_sprite_event()`, `set_corner_frame()`, and Stage-2 corner frames; kept `TaskbarAtmosphereManager` Rim at `t - 5` even during audio playback; deleted `overdrive_win` / `update_overdrive_badge()` / `render_overdrive_badge_hbitmap()`; removed all `SEAL I //` and `SEAL II //` prefixes from `WORLD_RITUAL_LORE`.
+  - `engine/cursor_vfx.pyw` — Removed top Overdrive badge calls, stripped `· SEAL II` / `LOCKED` / `SEAL SHATTERED` from telemetry overrides, curse toast, and quote fallback.
+  - `engine/tray_icon.py` — Cleaned menu item to `"Invoke Forbidden Ritual  (Ctrl+Alt+R)"` without `[Seal X/3]`.
+- **Config / Schema / Asset Notes**: None.
+- **Verified**: `py_compile`, zero `SEAL I/II/III` or `overdrive_win` assertions across `engine/`, DPI-aware `_get_taskbar_top(1080) == 1020` (`horizon_y=986`, `horizon_bottom=1020`), and `cursor_vfx.pyw --theme tva --ambient --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Never hardcode `48px` for Windows taskbar height — `cursor_vfx.pyw` runs DPI-aware, so at 125%/150% DPI the taskbar is `60px`/`72px` tall; always use `_get_taskbar_top(sh)`! Also keep Ritual stage numbers implicit (no `SEAL I/II/III` UI clutter).
+
+### [2026-12-30 20:33 +02:00] — Ali's Agent (Antigravity) — `aee6cbf`
 - **Summary**: Removed the experimental Start-button overlay (Windows 11 24H2's hidden legacy `Start` child window lags behind the live XAML centered icon strip when apps open/close!) and reverted **World-Tinted Taskbar Color** (`taskbar_world_tint`) and **Auto-Swapped Pinned Taskbar Icons** (`taskbar_auto_icons`) to **optional & OFF by default** inside *Taskbar Studio* — restoring crisp high-contrast neutral dark charcoal taskbar + recognizable stock app icons (so the glowing Luminous World Rim, Lore Telemetry Pill, and world accents pop cleanly without color-overload or UWP/Win32 icon mismatch!).
 - **Files Changed**:
   - `engine/alpha_overlay.py` & `engine/cursor_vfx.pyw` — Completely removed the Start-button overlay (`render_start_button_hbitmap`, `start_win`, `taskbar_start_icon`).

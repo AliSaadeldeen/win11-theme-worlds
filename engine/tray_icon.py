@@ -344,8 +344,7 @@ class NativeTrayIcon:
         add_chk(h_typ, CMD_SCROLL_VFX, "Lore Scroll-Wheel Trail VFX", st.get("scroll_vfx", True))
         add_chk(h_typ, CMD_SHAKE, "Shake-to-Awaken Mouse Surge", st.get("shake", True))
         add_chk(h_typ, CMD_CIRCLE_VORTEX, "Forbidden Ritual (Infinity x2 / Alt+Circle)", st.get("circle_vortex", True))
-        r_stg = st.get("ritual_stage", 0)
-        self.u32.AppendMenuW(h_typ, MF_STRING, CMD_INVOKE_RITUAL, f"Invoke Forbidden Ritual Now! [Seal {r_stg}/3] (Ctrl+Alt+R)")
+        self.u32.AppendMenuW(h_typ, MF_STRING, CMD_INVOKE_RITUAL, "Invoke Forbidden Ritual  (Ctrl+Alt+R)")
         add_chk(h_typ, CMD_MICRO_ECHOES, "Copy & Screenshot Micro-Echoes", st.get("micro_echoes", True))
         self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_typ), "Typing & Interactions")
 

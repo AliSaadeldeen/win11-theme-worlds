@@ -1326,6 +1326,21 @@ class _FadeAnim:
         self.breathe = breathe
 
 
+def _get_taskbar_top(sh: int) -> int:
+    """Return the exact live top Y coordinate of the Windows taskbar (DPI-aware, auto-hide safe)."""
+    try:
+        u32 = get_rt().u32
+        tb = u32.FindWindowW("Shell_TrayWnd", None)
+        if tb and u32.IsWindowVisible(tb):
+            rc = RECT()
+            if u32.GetWindowRect(tb, ctypes.byref(rc)):
+                if 100 < rc.top < sh - 4 and (rc.bottom - rc.top) >= 16:
+                    return int(rc.top)
+    except Exception:
+        pass
+    return sh
+
+
 class AlphaStageManager:
     """Manages smooth per-pixel alpha Lore Events, Action Banners, Volume/Media HUD, Corner Frame & Audio Horizon."""
     def __init__(self, theme: str):
@@ -1341,8 +1356,6 @@ class AlphaStageManager:
         self.clock_enabled = False
         self.clock_last_min = ""
         self.clock_visible_now = False
-        self.overdrive_win: AlphaLayeredWindow | None = None
-        self.overdrive_last_key = ""
         self.horizon = LivingAudioHorizon(theme)
         self.taskbar = TaskbarAtmosphereManager(theme)
         self.crisis = RitualCrisisDirector(theme)
@@ -1357,6 +1370,7 @@ class AlphaStageManager:
     def trigger_sprite_event(self):
         """Play each world's signature Carbon-painted 32-bit Per-Pixel Alpha Lore Event!"""
         sw, sh = self._screen_size()
+        tb_top = _get_taskbar_top(sh)
         if self.theme == "winter":
             # All 4 monitor corners softly freeze over with hyper-detailed frost crystals, then melt!
             cpath = WORLDS_DIR / "winter" / "sprites" / "corner.png"
@@ -1364,8 +1378,8 @@ class AlphaStageManager:
             placements = (
                 (0, 0, 0),
                 (sw - sz, 0, RotateNoneFlipX),
-                (0, sh - sz - 48, RotateNoneFlipY),
-                (sw - sz, sh - sz - 48, RotateNoneFlipXY),
+                (0, tb_top - sz, RotateNoneFlipY),
+                (sw - sz, tb_top - sz, RotateNoneFlipXY),
             )
             for x, y, flip in placements:
                 hbmp, iw, ih = load_png_hbitmap(cpath, target_size=(sz, sz), flip_mode=flip)
@@ -1501,14 +1515,15 @@ class AlphaStageManager:
         if not enabled:
             return
         sw, sh = self._screen_size()
+        tb_top = _get_taskbar_top(sh)
         if self.theme == "winter":
             cpath = WORLDS_DIR / "winter" / "sprites" / "corner.png"
             sz = 230
             for x, y, flip in (
                 (0, 0, 0),
                 (sw - sz, 0, RotateNoneFlipX),
-                (0, sh - sz - 48, RotateNoneFlipY),
-                (sw - sz, sh - sz - 48, RotateNoneFlipXY),
+                (0, tb_top - sz, RotateNoneFlipY),
+                (sw - sz, tb_top - sz, RotateNoneFlipXY),
             ):
                 hbmp, iw, ih = load_png_hbitmap(cpath, target_size=(sz, sz), flip_mode=flip)
                 if hbmp:
@@ -1517,7 +1532,7 @@ class AlphaStageManager:
                     self.corner_wins.append(win)
         else:
             sz = 110
-            for idx, (x, y) in enumerate(((0, 0), (sw - sz, 0), (0, sh - sz - 48), (sw - sz, sh - sz - 48))):
+            for idx, (x, y) in enumerate(((0, 0), (sw - sz, 0), (0, tb_top - sz), (sw - sz, tb_top - sz))):
                 hbmp, iw, ih = render_corner_bracket_hbitmap(self.theme, idx, size=sz)
                 if hbmp:
                     win = AlphaLayeredWindow()
@@ -1588,31 +1603,10 @@ class AlphaStageManager:
             self.combo_anim.win.destroy()
             self.combo_anim = None
 
-    def update_overdrive_badge(self, tier: int, rem_sec: int, paused: bool):
-        """Show a sleek persistent top-center Forbidden Overdrive indicator while Stage 1 or 2 reward is active."""
-        hide_now = paused or tier <= 0 or rem_sec <= 0 or self.vol_anim is not None or self.bright_anim is not None or self.crisis.is_active()
-        if hide_now:
-            if self.overdrive_win and self.overdrive_win.visible:
-                self.overdrive_win.hide()
-            return
-        key = f"{tier}|{rem_sec}"
-        if key == self.overdrive_last_key and self.overdrive_win and self.overdrive_win.visible:
-            return
-        self.overdrive_last_key = key
-        hb, iw, ih = render_overdrive_badge_hbitmap(self.theme, tier, rem_sec)
-        if hb:
-            sw, _sh = self._screen_size()
-            if self.overdrive_win is None:
-                self.overdrive_win = AlphaLayeredWindow()
-            self.overdrive_win.set_bitmap(hb, iw, ih, (sw - iw) // 2, 16, alpha=232)
-
     def destroy_all(self):
         self.clear_transient()
         self.set_corner_frame(False)
         self.set_desktop_clock(False)
-        if self.overdrive_win:
-            self.overdrive_win.destroy()
-            self.overdrive_win = None
         self.horizon.destroy()
         self.taskbar.destroy()
         self.crisis.cancel()
@@ -1782,7 +1776,8 @@ class LivingAudioHorizon:
             rt = get_rt()
             sw = rt.u32.GetSystemMetrics(0)
             sh = rt.u32.GetSystemMetrics(1)
-            self.win.set_bitmap(hbmp, self.w, self.h, (sw - self.w) // 2, sh - 48 - self.h, alpha=int(215 * self.active_alpha))
+            tb_top = _get_taskbar_top(sh)
+            self.win.set_bitmap(hbmp, self.w, self.h, (sw - self.w) // 2, max(0, tb_top - self.h), alpha=int(215 * self.active_alpha))
 
     def _render_frame(self) -> int:
         w, h = self.w, self.h
@@ -2639,7 +2634,7 @@ class TaskbarAtmosphereManager:
             else:
                 l, t, r, _b = rc
                 rw = r - l
-                ry = max(0, t - (3 if horizon_active else 5))
+                ry = max(0, t - 5)
                 ralpha = 110 if horizon_active else 230
                 if self.rim_win is None or self.rim_width != rw:
                     if self.rim_win is None:
@@ -2692,56 +2687,56 @@ class TaskbarAtmosphereManager:
 # (s1_title, s1_sub, s2_title, s2_sub, s3_title, s3_sub, veil_argb, flash_argb)
 WORLD_RITUAL_LORE = {
     "berserk": (
-        "SEAL I // BLOOD OATH AWAKENED", "FORBIDDEN OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // THE BEHELIT WEEPS", "ONE MORE OFFERING AND THE ECLIPSE OPENS...",
+        "BLOOD OATH AWAKENED", "FORBIDDEN OVERDRIVE · 2X COMBO SURGE",
+        "THE BEHELIT WEEPS", "ONE MORE OFFERING AND THE ECLIPSE OPENS...",
         "THE ECLIPSE", "SACRIFICE · THE GOD HAND DESCENDS",
         0xD8140408, 0xCCFF2838,
     ),
     "winter": (
-        "SEAL I // GLACIAL SEAL FRACTURED", "ABSOLUTE OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // THE LONG NIGHT STIRS", "DO NOT WAKE WHAT SLEEPS BENEATH THE ICE...",
+        "GLACIAL RIFT OPENED", "ABSOLUTE OVERDRIVE · 2X COMBO SURGE",
+        "THE LONG NIGHT STIRS", "DO NOT WAKE WHAT SLEEPS BENEATH THE ICE...",
         "WINTER HAS COME", "THE LONG NIGHT CLAIMS THIS REALM",
         0xD406101C, 0xC8A6EAFF,
     ),
     "doom": (
-        "SEAL I // ARCANE REACTOR UNLOCKED", "SOVEREIGN OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // TEMPORAL BARRIER FRACTURING", "LATVERIA'S SOVEREIGN WATCHES YOUR HUBRIS...",
+        "ARCANE REACTOR UNLOCKED", "SOVEREIGN OVERDRIVE · 2X COMBO SURGE",
+        "TEMPORAL BARRIER FRACTURING", "LATVERIA'S SOVEREIGN WATCHES YOUR HUBRIS...",
         "KNEEL BEFORE DOOM", "BATTLEWORLD PROTOCOL ENGAGED",
         0xD808140E, 0xC838FF88,
     ),
     "daredevil": (
-        "SEAL I // RADAR OVERCLOCKED", "FEARLESS OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // THE DEVIL TAKES OVER", "ONE MORE STEP AND HE WON'T LET GO...",
+        "RADAR OVERCLOCKED", "FEARLESS OVERDRIVE · 2X COMBO SURGE",
+        "THE DEVIL TAKES OVER", "ONE MORE STEP AND HE WON'T LET GO...",
         "A WORLD ON FIRE", "HELL'S KITCHEN ABSOLUTE OVERLOAD",
         0xDC120406, 0xC8FF3840,
     ),
     "tva": (
-        "SEAL I // TEMPAD LIMITERS OFF", "TEMPORAL OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // REDLINE NEXUS APPROACHING", "CROSS ONCE MORE AND THIS BRANCH IS PRUNED...",
+        "TEMPAD LIMITERS OFF", "TEMPORAL OVERDRIVE · 2X COMBO SURGE",
+        "REDLINE NEXUS APPROACHING", "CROSS ONCE MORE AND THIS BRANCH IS PRUNED...",
         "NEXUS EVENT — REDLINE", "SACRED TIMELINE RESET INITIATED",
         0xD8140E06, 0xD8FFB838,
     ),
     "onepiece": (
-        "SEAL I // GEAR 5 PULSE IGNITED", "LIBERATION OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // THE DRUMS GROW DEAFENING", "ONE MORE BEAT AND THE SKY SPLITS IN TWO...",
+        "GEAR 5 PULSE IGNITED", "LIBERATION OVERDRIVE · 2X COMBO SURGE",
+        "THE DRUMS GROW DEAFENING", "ONE MORE BEAT AND THE SKY SPLITS IN TWO...",
         "THE SKY HAS SPLIT", "THE DRUMS OF LIBERATION ECHO",
         0xD4101022, 0xD0FFE066,
     ),
     "inscryption": (
-        "SEAL I // FIRST CANDLE SNUFFED", "BLOOD BOON OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // LESHY LEANS FORWARD", "TWO CANDLES OUT... ONE MORE AND HE TAKES YOUR PHOTO.",
+        "FIRST CANDLE SNUFFED", "BLOOD BOON OVERDRIVE · 2X COMBO SURGE",
+        "LESHY LEANS FORWARD", "TWO CANDLES OUT... ONE MORE AND HE TAKES YOUR PHOTO.",
         "INSCRIBED IN DARKNESS", "YOUR DEATHCARD HAS BEEN CLAIMED",
         0xE40A0908, 0xF5FFF8E6,
     ),
     "sekiro": (
-        "SEAL I // MORTAL BLADE UNSHEATHED", "SHINOBI OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // DRAGONROT SPREADS · SHURA STIRS", "ONE MORE BLOW AND FLAMES CONSUME ASHINA...",
+        "MORTAL BLADE UNSHEATHED", "SHINOBI OVERDRIVE · 2X COMBO SURGE",
+        "DRAGONROT SPREADS · SHURA STIRS", "ONE MORE BLOW AND FLAMES CONSUME ASHINA...",
         "S H U R A", "FLAMES OF HATRED CONSUME ASHINA",
         0xDA14080A, 0xD4FF4433,
     ),
     "eldenring": (
-        "SEAL I // GREAT RUNE UNBOUND", "ELDEN OVERDRIVE · 2X COMBO SURGE",
-        "SEAL II // THE THREE FINGERS WHISPER", "ONE MORE STEP AND FRENZIED FLAME MELTS ALL...",
+        "GREAT RUNE UNBOUND", "ELDEN OVERDRIVE · 2X COMBO SURGE",
+        "THE THREE FINGERS WHISPER", "ONE MORE STEP AND FRENZIED FLAME MELTS ALL...",
         "LORD OF FRENZIED FLAME", "MAY CHAOS TAKE THE WORLD",
         0xD8120C06, 0xDCFFD044,
     ),
@@ -2817,44 +2812,6 @@ class SolidAlphaVeilWindow:
         except Exception:
             pass
         self.visible = False
-
-
-def render_overdrive_badge_hbitmap(world: str, tier: int, rem_sec: int) -> tuple[int, int, int]:
-    """Sleek persistent top-center Forbidden Overdrive pill (480px wide — zero text clipping!)."""
-    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
-    w, h = 480, 30
-    bmp, gfx = _create_gp_canvas(w, h)
-    rt = get_rt()
-
-    ac = 0xFFFF384B if tier >= 2 else st["accent"]
-    ac2 = st["accent2"]
-    bg = (st["bg"] & 0x00FFFFFF) | 0xCC000000
-    bg_zero = bg & 0x00FFFFFF
-
-    _fill_hgrad(gfx, 0, 2, 48, h - 4, bg_zero, bg)
-    br = ctypes.c_void_p(0)
-    rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br))
-    rt.gp.GdipFillRectangle(gfx, br, 47, 2, w - 94, h - 4)
-    rt.gp.GdipDeleteBrush(br)
-    _fill_hgrad(gfx, w - 48, 2, 48, h - 4, bg, bg_zero)
-
-    _fill_hgrad(gfx, 24, 2, (w - 48) * 0.5, 1.5, ac & 0x00FFFFFF, ac)
-    _fill_hgrad(gfx, w * 0.5, 2, (w - 48) * 0.5, 1.5, ac, ac2 & 0x00FFFFFF)
-    _fill_hgrad(gfx, 24, h - 3.5, (w - 48) * 0.5, 1.5, ac2 & 0x00FFFFFF, ac)
-    _fill_hgrad(gfx, w * 0.5, h - 3.5, (w - 48) * 0.5, 1.5, ac, ac & 0x00FFFFFF)
-
-    lbl = (
-        f"SEAL II // CRITICAL OVERDRIVE 3X  ·  {rem_sec}s  ·  ONE MORE BREAKS THE WORLD"
-        if tier >= 2
-        else f"SEAL I // FORBIDDEN OVERDRIVE 2X  ·  {rem_sec}s"
-    )
-    f_nm = "Consolas" if world == "tva" else "Segoe UI"
-    _draw_gp_text(gfx, lbl, f_nm, 7.6, FontStyleBold, ac if tier >= 2 else st["text"], GpRectF(14, 5, w - 28, 20))
-
-    res = _gp_bitmap_to_hbitmap(bmp)
-    rt.gp.GdipDeleteGraphics(gfx)
-    rt.gp.GdipDisposeImage(bmp)
-    return res
 
 
 def render_deathcard_hbitmap(username: str = "", active_app: str = "", capture_time: str = "") -> tuple[int, int, int]:
@@ -3048,6 +3005,7 @@ class RitualCrisisDirector:
         elif stage == 2:
             # Stage 2: Distinct Edge-Closing Dread Warning (ZERO Stage-3 crisis.png spoiler, true monitor-edge framing!)
             self.dur = 3.5
+            tb_top = _get_taskbar_top(sh)
             self.veil_win = SolidAlphaVeilWindow(lore[6], sw, sh)
             self.veil_win.update(1)
             if self.theme == "winter":
@@ -3057,8 +3015,8 @@ class RitualCrisisDirector:
                 for x, y, flip in (
                     (0, 0, 0),
                     (sw - sz, 0, RotateNoneFlipX),
-                    (0, sh - sz - 48, RotateNoneFlipY),
-                    (sw - sz, sh - sz - 48, RotateNoneFlipXY),
+                    (0, tb_top - sz, RotateNoneFlipY),
+                    (sw - sz, tb_top - sz, RotateNoneFlipXY),
                 ):
                     hb_e, iw, ih = load_png_hbitmap(cpath, target_size=(sz, sz), flip_mode=flip)
                     if hb_e:
@@ -3068,7 +3026,7 @@ class RitualCrisisDirector:
             else:
                 # 4 dramatic glowing warning corner brackets + subtle lurking world sigil at bottom-right!
                 sz = 180
-                for idx, (x, y) in enumerate(((0, 0), (sw - sz, 0), (0, sh - sz - 48), (sw - sz, sh - sz - 48))):
+                for idx, (x, y) in enumerate(((0, 0), (sw - sz, 0), (0, tb_top - sz), (sw - sz, tb_top - sz))):
                     hb_e, iw, ih = render_corner_bracket_hbitmap(self.theme, idx, size=sz)
                     if hb_e:
                         ew = AlphaLayeredWindow()
