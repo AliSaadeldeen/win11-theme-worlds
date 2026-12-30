@@ -24,7 +24,16 @@
 
 ## Updates Log
 
-### [2026-12-30 22:47 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 22:56 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Extended the 9-world Crisis & 25-second Living Cataclysm directly into the **Desktop Minimalist Clock** — during Stage 2 Warning the date/weather line shifts into ominous foreshadowing (`THE BEHELIT WEEPS · SKY DARKENING`, `VARIANCE +94% · REDLINE IMMINENT`, `ONE CANDLE REMAINS · HE LEANS FORWARD`, etc.), and during Stage 3 & the 25s Cataclysm **time itself breaks** across all 3 lines (big glowing headline, date/weather line, and bottom lore — `ECLIPSE`, `-273°C`, `DOOM`, `BLINDED`, `REDLINE`, `DAWN`, `NO LIGHT`, `S H U R A`, `FRENZY`), snapping cleanly back to real time/date/weather the instant the Cataclysm finishes or `Esc` is pressed!
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `WORLD_CRISIS_CLOCK` & `WORLD_WARN_CLOCK_DATE` across all 9 worlds, widened `render_desktop_clock_hbitmap()` to `480×142` with glowing `crisis_col` double-halo rendering, and added `crisis_mode` & `warn_mode` flags to `AlphaStageManager.update_desktop_clock()`.
+  - `engine/cursor_vfx.pyw` — Wired `crisis_mode` & `warn_mode` into `update_desktop_clock()` with immediate `last_fg_check_t = 0.0` refreshes on Stage-2/3 trigger, Cataclysm expiry, and `Esc` dismissal.
+- **Config / Schema / Asset Notes**: None.
+- **Verified**: `py_compile`, `render_desktop_clock_hbitmap()` Normal + Warning + Crisis renders across all 9 worlds (`480×142`), and `cursor_vfx.pyw --theme daredevil --ambient --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Never hard-overwrite the Windows taskbar clock via fake XAML overlays — keep all Crisis time/date/weather transformations inside the pure-alpha Desktop Clock (`render_desktop_clock_hbitmap`).
+
+### [2026-12-30 22:47 +02:00] — Ali's Agent (Antigravity) — `815562b`
 - **Summary**: Stripped all remaining `2X` / `3X` multiplier labels from Ritual UI banners so Overdrive stays 100% implicit & pure-lore, and upgraded the **25-second Stage-3 World Crisis Aftermath** from a quiet taskbar countdown into a full-blown, zero-lag **9-World Living Cataclysm Storm** (GPU breathing atmospheric haze + painted 32-bit alpha edge/corner presence + 9 completely unique lore-accurate storm phenomena + periodic ~5s mid-aftermath Cataclysm Strikes with whole-screen lighting surges + crackling unstable cursor trails — all still 1-key `Esc` dismissible and auto-paused on fullscreen!).
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Removed `2X COMBO SURGE` from `WORLD_RITUAL_LORE`, added `WORLD_AFTERMATH_COLORS` and `AftermathAtmosphereDirector` (GPU `SolidAlphaVeilWindow` breathing haze, `surge_win` lighting pulse, and painted `corner.png`/`event.png` edge presence), wired into `AlphaStageManager`.

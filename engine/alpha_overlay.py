@@ -1112,26 +1112,60 @@ def render_combo_hud_hbitmap(world: str, count: int, overdrive: bool = False) ->
     return res
 
 
-def render_desktop_clock_hbitmap(world: str, time_str: str, date_str: str, quote: str) -> tuple[int, int, int]:
-    """Render an ultra-clean 420x136 centered minimalist Desktop Clock & World Quote for the open upper-center sky."""
+# Stage-3 Crisis & 25s Cataclysm Desktop Clock takeover: (big_display, date_weather_line, bottom_lore, glow_argb)
+WORLD_CRISIS_CLOCK = {
+    "berserk":     ("ECLIPSE",   "THE 216TH YEAR  \u00b7  HOUR OF SACRIFICE",     "THE SUN HAS DIED  \u00b7  THE GOD HAND DESCENDS",      0xFFFF3044),
+    "winter":      ("-273\u00b0C", "THE LONG NIGHT  \u00b7  TIME FROZEN SOLID",   "ENDLESS WHITEOUT  \u00b7  NO DAWN RETURNS",            0xFFD8F6FF),
+    "doom":        ("DOOM",      "BATTLEWORLD  \u00b7  ERA OF LATVERIA",          "ALL TIMELINES SUBMIT TO SOVEREIGN WILL",               0xFF42FF96),
+    "daredevil":   ("BLINDED",   "HELL'S KITCHEN  \u00b7  ZERO VISIBILITY",       "HEARTBEAT 168 BPM  \u00b7  A WORLD ON FIRE",           0xFFFF3842),
+    "tva":         ("REDLINE",   "BRANCH 616-A  \u00b7  TEMPORAL COLLAPSE",       "RESET CHARGE ARMED  \u00b7  TIMELINE PRUNED",          0xFFFF5A36),
+    "onepiece":    ("DAWN",      "THE NEW ERA  \u00b7  SKY SPLIT IN TWO",         "DRUMS OF LIBERATION  \u00b7  THE WORLD SHAKES",        0xFFFFD84A),
+    "inscryption": ("NO LIGHT",  "CANDLE 0 OF 2  \u00b7  THE CABIN DARKENS",      "LESHY STANDS BEHIND YOU  \u00b7  TOTAL MISPLAY",       0xFF8CF0A8),
+    "sekiro":      ("S H U R A", "ASHINA IN FLAMES  \u00b7  DRAGONROT SPREADS",   "DEATH OF A SHADOW  \u00b7  THE FLAMES NEVER DIE",      0xFFFF523C),
+    "eldenring":   ("FRENZY",    "AGE OF CHAOS  \u00b7  THE ERDTREE BURNS",       "MAY CHAOS TAKE THE WORLD  \u00b7  MELT IT ALL AWAY",   0xFFFFCC38),
+}
+
+# Stage-2 Warning Desktop Clock date/weather foreshadowing (time still ticks, world starts unravelling!)
+WORLD_WARN_CLOCK_DATE = {
+    "berserk":     "THE BEHELIT WEEPS  \u00b7  SKY DARKENING",
+    "winter":      "-42\u00b0C  \u00b7  THE WIND STOPS  \u00b7  FROST RISING",
+    "doom":        "LATVERIAN LOCKDOWN  \u00b7  BARRIER FRACTURING",
+    "daredevil":   "HEARTBEAT 124 BPM  \u00b7  RAIN TURNING RED",
+    "tva":         "VARIANCE +94%  \u00b7  REDLINE IMMINENT",
+    "onepiece":    "STORM CLOUDS GATHERING  \u00b7  DRUMS RISING",
+    "inscryption": "ONE CANDLE REMAINS  \u00b7  HE LEANS FORWARD",
+    "sekiro":      "DRAGONROT SPREADING  \u00b7  ASHINA TREMBLES",
+    "eldenring":   "THREE FINGERS STIRRING  \u00b7  MADNESS RISING",
+}
+
+
+def render_desktop_clock_hbitmap(world: str, time_str: str, date_str: str, quote: str, crisis_col: int = 0) -> tuple[int, int, int]:
+    """Render an ultra-clean 480x142 centered minimalist Desktop Clock & World Quote (transforms during Crisis/Cataclysm!)."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
-    w, h = 420, 136
+    w, h = 480, 142
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
 
-    ac = st["accent"]
-    ac2 = st["accent2"]
+    ac = crisis_col if crisis_col else st["accent"]
+    ac2 = (0xFFFF2838 if crisis_col and world not in ("winter", "doom", "inscryption", "eldenring", "onepiece") else st["accent2"])
+    txt_col = crisis_col if crisis_col else st["text"]
+    sub_col = ((crisis_col & 0x00FFFFFF) | 0xDD000000) if crisis_col else st["sub"]
     f_clk = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption", "doom") else ("Consolas" if world == "tva" else "Segoe UI")
 
-    # Soft drop shadow + crisp centered clock typography floating in open sky (zero overlap with left icons or right art!)
-    _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, 0xAA000000, GpRectF(12, 10, w - 20, 60), align=StringAlignmentCenter)
-    _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, st["text"], GpRectF(10, 8, w - 20, 60), align=StringAlignmentCenter)
+    # Soft drop shadow (plus subtle cataclysm glow aura during Crisis!) + crisp centered typography
+    if crisis_col:
+        glow = (crisis_col & 0x00FFFFFF) | 0x44000000
+        _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, glow, GpRectF(8, 6, w - 16, 62), align=StringAlignmentCenter)
+        _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, glow, GpRectF(12, 10, w - 16, 62), align=StringAlignmentCenter)
+    _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, 0xCC000000, GpRectF(12, 10, w - 20, 62), align=StringAlignmentCenter)
+    _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, txt_col, GpRectF(10, 8, w - 20, 62), align=StringAlignmentCenter)
 
-    _draw_gp_text(gfx, date_str.upper(), "Segoe UI", 9.0, FontStyleBold, st["sub"], GpRectF(10, 68, w - 20, 22), align=StringAlignmentCenter)
+    f_sub = "Consolas" if (crisis_col and world in ("tva", "doom", "daredevil")) else "Segoe UI"
+    _draw_gp_text(gfx, date_str.upper(), f_sub, 8.8, FontStyleBold, sub_col, GpRectF(10, 70, w - 20, 22), align=StringAlignmentCenter)
     # Feathered symmetrical accent rule
-    _fill_hgrad(gfx, 70, 93, (w - 140) * 0.5, 1.5, ac & 0x00FFFFFF, ac)
-    _fill_hgrad(gfx, w * 0.5, 93, (w - 140) * 0.5, 1.5, ac, ac2 & 0x00FFFFFF)
-    _draw_gp_text(gfx, quote.upper(), f_clk, 8.2, FontStyleBold, (ac & 0x00FFFFFF) | 0xDD000000, GpRectF(10, 99, w - 20, 24), align=StringAlignmentCenter)
+    _fill_hgrad(gfx, 64, 95, (w - 128) * 0.5, 2.0 if crisis_col else 1.5, ac & 0x00FFFFFF, ac)
+    _fill_hgrad(gfx, w * 0.5, 95, (w - 128) * 0.5, 2.0 if crisis_col else 1.5, ac, ac2 & 0x00FFFFFF)
+    _draw_gp_text(gfx, quote.upper(), f_clk, 8.1, FontStyleBold, (ac & 0x00FFFFFF) | 0xEE000000, GpRectF(10, 102, w - 20, 26), align=StringAlignmentCenter)
 
     res = _gp_bitmap_to_hbitmap(bmp)
     rt.gp.GdipDeleteGraphics(gfx)
@@ -1479,30 +1513,39 @@ class AlphaStageManager:
             self.clock_last_min = ""
             self.clock_visible_now = False
 
-    def update_desktop_clock(self, is_desktop: bool, paused: bool, weather_str: str = "", quote_override: str = ""):
-        """Render minimalist Desktop-only clock, live weather & world quote (0% CPU when hidden behind apps!)."""
+    def update_desktop_clock(self, is_desktop: bool, paused: bool, weather_str: str = "", quote_override: str = "", crisis_mode: bool = False, warn_mode: bool = False):
+        """Render minimalist Desktop-only clock, live weather & world quote (corrupts time/date/lore during Crisis & Cataclysm!)."""
         if not self.clock_enabled or paused or not is_desktop:
             if self.clock_win and self.clock_visible_now:
                 self.clock_win.hide()
                 self.clock_visible_now = False
             return
         lt = time.localtime()
-        min_key = f"{time.strftime('%Y-%m-%d %H:%M', lt)}|{weather_str}|{quote_override}"
+        mode_tag = "CRISIS" if crisis_mode else ("WARN" if warn_mode else "NORM")
+        min_key = f"{time.strftime('%Y-%m-%d %H:%M', lt)}|{weather_str}|{quote_override}|{mode_tag}"
         if self.clock_win is None:
             self.clock_win = AlphaLayeredWindow()
         if min_key != self.clock_last_min or not self.clock_visible_now:
             self.clock_last_min = min_key
-            t_str = time.strftime("%I:%M %p", lt).lstrip("0")
-            d_str = time.strftime("%A, %b %d", lt)
-            if weather_str:
-                d_str = f"{d_str}  ·  {weather_str}"
-            quotes = WORLD_QUOTES.get(self.theme, ("WIN11 THEME WORLDS", "ZERO BLOAT"))
-            q = quote_override if quote_override else quotes[lt.tm_hour % len(quotes)]
-            hbmp, iw, ih = render_desktop_clock_hbitmap(self.theme, t_str, d_str, q)
+            crisis_col = 0
+            if crisis_mode:
+                cc = WORLD_CRISIS_CLOCK.get(self.theme, ("CATACLYSM", "TIME HAS STOPPED", "THE WORLD BREACHES", 0xFFFF384B))
+                t_str, d_str, q, crisis_col = cc
+            else:
+                t_str = time.strftime("%I:%M %p", lt).lstrip("0")
+                if warn_mode:
+                    d_str = WORLD_WARN_CLOCK_DATE.get(self.theme, time.strftime("%A, %b %d", lt))
+                else:
+                    d_str = time.strftime("%A, %b %d", lt)
+                    if weather_str:
+                        d_str = f"{d_str}  \u00b7  {weather_str}"
+                quotes = WORLD_QUOTES.get(self.theme, ("WIN11 THEME WORLDS", "ZERO BLOAT"))
+                q = quote_override if quote_override else quotes[lt.tm_hour % len(quotes)]
+            hbmp, iw, ih = render_desktop_clock_hbitmap(self.theme, t_str, d_str, q, crisis_col=crisis_col)
             if hbmp:
                 sw, _sh = self._screen_size()
                 # Floats cleanly in the open dark sky between left desktop icons and right focal art!
-                self.clock_win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2 + 40, 46, alpha=232)
+                self.clock_win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2 + 40, 46, alpha=244 if crisis_col else 232)
                 self.clock_visible_now = True
 
     def set_corner_frame(self, enabled: bool):

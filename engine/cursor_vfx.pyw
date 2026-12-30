@@ -1782,6 +1782,7 @@ class CursorVFXOverlay:
         elif stg == 2:
             self.ritual_overdrive_tier = 2
             self.ritual_overdrive_until = now + 45.0
+            self.last_fg_check_t = 0.0
             self._play_world_wav("ritual_warn.wav")
             if self.alpha_stage:
                 self.alpha_stage.crisis.trigger_stage(2, cx=cx + self.vx, cy=cy + self.vy)
@@ -1792,6 +1793,7 @@ class CursorVFXOverlay:
             self.ritual_overdrive_until = 0.0
             self.curse_until = now + 31.2  # 6.2s Crisis + 25s Living Cataclysm Aftermath!
             self.aftermath_active = False
+            self.last_fg_check_t = 0.0
             self._play_world_wav("crisis.wav")
             if self.alpha_stage:
                 self.alpha_stage.aftermath.cancel()
@@ -2518,6 +2520,7 @@ class CursorVFXOverlay:
                 self.curse_until = 0.0
                 self.aftermath_active = False
                 self._clear_cataclysm()
+                self.last_fg_check_t = 0.0
                 if self.alpha_stage:
                     self.alpha_stage.taskbar.set_telemetry_override("", False)
 
@@ -3370,10 +3373,13 @@ class CursorVFXOverlay:
                     self.in_study_app = False
                 if self.alpha_stage:
                     w_txt = self.weather_str if self.weather_clock_enabled else ""
-                    q_ov = ""
-                    if (self.ritual_overdrive_tier >= 2 and now < self.ritual_overdrive_until) or (now < self.curse_until):
-                        q_ov = ao.WORLD_CORRUPT_QUOTES.get(self.theme, "THE DARKNESS CLOSES IN")
-                    self.alpha_stage.update_desktop_clock(is_desk, effective_paused, weather_str=w_txt, quote_override=q_ov)
+                    is_crisis_clk = bool((self.alpha_stage.crisis.is_active() and self.alpha_stage.crisis.stage == 3) or (now < self.curse_until))
+                    is_warn_clk = bool(not is_crisis_clk and self.ritual_overdrive_tier >= 2 and now < self.ritual_overdrive_until)
+                    q_ov = ao.WORLD_CORRUPT_QUOTES.get(self.theme, "THE DARKNESS CLOSES IN") if is_warn_clk else ""
+                    self.alpha_stage.update_desktop_clock(
+                        is_desk, effective_paused, weather_str=w_txt, quote_override=q_ov,
+                        crisis_mode=is_crisis_clk, warn_mode=is_warn_clk,
+                    )
 
             # Live Weather periodic refresh (every 30 minutes) + Daily Rhythm / Top-of-Hour Moments (every 25s)
             if HAS_ALPHA and not self.self_test:
@@ -3414,6 +3420,7 @@ class CursorVFXOverlay:
                     self.next_cataclysm_surge_t = now + random.uniform(4.8, 6.2)
             elif self.aftermath_active and now >= self.curse_until:
                 self.aftermath_active = False
+                self.last_fg_check_t = 0.0
 
             # Full-screen ambient world particles (independent of mouse; capped cleanly in Study Sanctuary!)
             if self.ambient_enabled:
