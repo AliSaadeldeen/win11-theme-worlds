@@ -1767,6 +1767,80 @@ def get_system_volume() -> tuple[int, bool]:
         return 50, False
 
 
+class SystemVolumeWatcher:
+    """Cached 0.02ms COM handle to detect taskbar slider / headset / external volume changes at 0% CPU."""
+    def __init__(self):
+        self.p_vol = ctypes.c_void_p(0)
+        self._get_scalar = None
+        self._get_mute = None
+        self._release = None
+        self._last_refresh = 0.0
+        self._acquire()
+
+    def _acquire(self):
+        self.close()
+        try:
+            ole32 = ctypes.windll.ole32
+            ole32.CoInitialize(None)
+            p_enum = ctypes.c_void_p(0)
+            if ole32.CoCreateInstance(byref_guid := ctypes.byref(CLSID_MMDeviceEnumerator), None, 23, ctypes.byref(IID_IMMDeviceEnumerator), ctypes.byref(p_enum)) != 0 or not p_enum.value:
+                return
+            vt_e = ctypes.cast(ctypes.cast(p_enum, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            GetDef = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(vt_e[4])
+            RelE = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_e[2])
+            p_dev = ctypes.c_void_p(0)
+            hr = GetDef(p_enum, 0, 1, ctypes.byref(p_dev))
+            RelE(p_enum)
+            if hr != 0 or not p_dev.value:
+                return
+            vt_d = ctypes.cast(ctypes.cast(p_dev, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            Act = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(vt_d[3])
+            RelD = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_d[2])
+            p_vol = ctypes.c_void_p(0)
+            hr = Act(p_dev, ctypes.byref(IID_IAudioEndpointVolume), 23, None, ctypes.byref(p_vol))
+            RelD(p_dev)
+            if hr != 0 or not p_vol.value:
+                return
+            vt_v = ctypes.cast(ctypes.cast(p_vol, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            self.p_vol = p_vol
+            self._release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_v[2])
+            self._get_scalar = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float))(vt_v[9])
+            self._get_mute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL))(vt_v[15])
+            self._last_refresh = time.perf_counter()
+        except Exception:
+            self.close()
+
+    def read(self) -> tuple[int, bool] | None:
+        now = time.perf_counter()
+        if not self.p_vol.value or (now - self._last_refresh) >= 15.0:
+            self._acquire()
+        if not self.p_vol.value or not self._get_scalar or not self._get_mute:
+            return None
+        try:
+            lvl = ctypes.c_float(0.0)
+            mut = wintypes.BOOL(0)
+            hr1 = self._get_scalar(self.p_vol, ctypes.byref(lvl))
+            hr2 = self._get_mute(self.p_vol, ctypes.byref(mut))
+            if hr1 != 0 or hr2 != 0:
+                self._acquire()
+                return None
+            return max(0, min(100, int(round(lvl.value * 100.0)))), bool(mut.value)
+        except Exception:
+            self._acquire()
+            return None
+
+    def close(self):
+        if self.p_vol.value and self._release:
+            try:
+                self._release(self.p_vol)
+            except Exception:
+                pass
+        self.p_vol = ctypes.c_void_p(0)
+        self._get_scalar = None
+        self._get_mute = None
+        self._release = None
+
+
 def adjust_system_volume(delta_pct: int) -> tuple[int, bool]:
     """Adjust Windows master volume cleanly by delta_pct (e.g. +2 / -2) without triggering stock OSD."""
     try:

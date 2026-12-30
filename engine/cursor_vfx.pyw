@@ -662,6 +662,9 @@ class CursorVFXOverlay:
         self.last_recycle_check_t = time.perf_counter()
         self.last_usb_banner_t = 0.0
         self.last_vol_trigger_t = 0.0
+        self.vol_watcher = ao.SystemVolumeWatcher() if (HAS_ALPHA and not self_test) else None
+        self.last_vol_state = self.vol_watcher.read() if self.vol_watcher else None
+        self.last_vol_poll_t = time.perf_counter()
         self.last_bright_check_t = time.perf_counter()
         self.last_brightness = ao.get_screen_brightness() if (HAS_ALPHA and not self_test) else None
 
@@ -1279,6 +1282,7 @@ class CursorVFXOverlay:
                     pct, mut = ao.adjust_system_volume(-2)
                 else:
                     pct, mut = ao.toggle_system_mute()
+                self.last_vol_state = (pct, mut)
                 self.alpha_stage.show_volume_hud(pct, mut)
         elif cmd == CMD_SWITCHER:
             pyw = str(Path(sys.executable).with_name("pythonw.exe"))
@@ -2608,6 +2612,16 @@ class CursorVFXOverlay:
                     pct, mut = ao.get_system_volume()
                     self.alpha_stage.show_volume_hud(pct, mut)
 
+            # Catch ALL external volume changes too (taskbar Quick Settings slider, wheel-over-speaker, Bluetooth headset!)
+            if self.vol_hud_enabled and self.alpha_stage and self.vol_watcher and not self.self_test and (now - self.last_vol_poll_t) >= 0.14:
+                self.last_vol_poll_t = now
+                cur_vol = self.vol_watcher.read()
+                if cur_vol is not None:
+                    if self.last_vol_state is not None and cur_vol != self.last_vol_state:
+                        ao.suppress_win11_hardware_osd()
+                        self.alpha_stage.show_volume_hud(cur_vol[0], cur_vol[1])
+                    self.last_vol_state = cur_vol
+
             # Themed Screen Brightness Bar HUD (0.03ms pure-Win32 \\.\LCD kernel IOCTL poll every 0.12s!)
             if self.brightness_hud_enabled and self.alpha_stage and not self.self_test and (now - self.last_bright_check_t) >= 0.12:
                 self.last_bright_check_t = now
@@ -2917,6 +2931,8 @@ class CursorVFXOverlay:
             except Exception:
                 pass
             self.ambient_audio_playing = False
+        if self.vol_watcher:
+            self.vol_watcher.close()
         if self.alpha_stage:
             self.alpha_stage.destroy_all()
         if self.tray:

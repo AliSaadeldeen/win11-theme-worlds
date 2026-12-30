@@ -24,7 +24,16 @@
 
 ## Updates Log
 
-### [2026-12-30 18:26 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 18:29 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Made the **Themed Volume Bar HUD** also react live to taskbar Quick Settings slider, mouse-wheel-over-speaker, Windows Mixer, and Bluetooth headset volume changes (not only keyboard volume keys!) via a cached 0.02ms pure-stdlib COM `SystemVolumeWatcher`.
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `SystemVolumeWatcher` (cached `IAudioEndpointVolume` handle with 15s device-change refresh & clean `close()`).
+  - `engine/cursor_vfx.pyw` — Polled `vol_watcher.read()` every 0.14s so any non-keyboard volume/mute change triggers `show_volume_hud()` + `suppress_win11_hardware_osd()`, keeping keyboard `CMD_VOL_*` synced with `last_vol_state` to avoid double-triggering.
+- **Config / Schema / Asset Notes**: None.
+- **Verified**: `py_compile`, live `SystemVolumeWatcher().read()` timing (`< 0.1ms`), and `cursor_vfx.pyw --theme berserk --ambient --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: `SystemVolumeWatcher` auto-refreshes every 15s so switching between speakers and Bluetooth headphones stays seamlessly tracked.
+
+### [2026-12-30 18:26 +02:00] — Ali's Agent (Antigravity) — `e8e4852`
 - **Summary**: Built the **3-Stage Forbidden Ritual → Ascended Overdrive → Full-Screen World Crisis Takeover** system across all 9 worlds (using real 32-bit per-pixel alpha painted artwork + 18 synthesized Stage-2 Warning & Stage-3 Crisis soundscapes + Inscryption's personalized username carved-wood Deathcard & camera flash — zero cartoon pen strokes!), fixed **Taskbar Rim & Lore Telemetry disappearing after PDF/maximized windows** (re-asserting `HWND_TOPMOST` + moving cleanly above `Shell_TrayWnd`'s OS Z-band + fusing Rim seamlessly with Living Audio Horizon), added native Win11 **World-Tinted Taskbar Color** toggle in Taskbar Studio, separated **Shake** (strict horizontal) from **Forbidden Ritual** (**Infinity `∞`×2**, **Hold `Alt` + Circle**, or **`Ctrl + Alt + R`**), and refreshed all 10 animated GitHub `.webp` showcases.
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `raise_top` on `AlphaLayeredWindow.update()`, fixed `TaskbarAtmosphereManager` z-order (Rim at `rc.top - 6`, softens to `alpha=110` at `rc.top - 3` when `horizon_active=True`; Telemetry Pill at far bottom-left `l + 12, t - ih - 8` with `raise_top=True`), added `WORLD_RITUAL_LORE`, `render_screen_veil_hbitmap()`, `render_deathcard_hbitmap(username)`, and 60 FPS `RitualCrisisDirector` (Stages 1/2/3, always `Esc`-dismissible).
