@@ -24,7 +24,18 @@
 
 ## Updates Log
 
-### [2026-12-30 16:38 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 16:58 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Polished 5 live UX findings: fixed Power-Mode typing streak to use true key-down edge detection on printable letters only (zero key-repeat/Backspace inflation) with unique per-world subtitles, moved Desktop Clock & Quote into the open upper-center sky away from left icons, switched Screenshot Micro-Echo from premature `Win+Shift+S` keypress to actual Windows Clipboard bitmap completion (`GetClipboardSequenceNumber` + `CF_BITMAP`), made Study Sanctuary immediately trim particles & recognize browser `.pdf` tabs, and added a 1-click **Mute All VFX Sounds** master switch (plus disabled auto-enabling `key_foley`/`event_sound` in the `Full` preset).
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added bespoke per-world streak subtitles (`ECLIPSE MOMENTUM`, `GLACIAL CADENCE`, `BLADE RHYTHM`, `GRACE INSCRIPTION`, etc.), centered Desktop Clock cleanly in open upper-center sky (`(sw - iw)//2 + 40, 46`), added `get_clipboard_image_seq()`, and returned `window_title` from `get_foreground_context()`.
+  - `engine/cursor_vfx.pyw` — Replaced key-repeat typing check with rising-edge `PRINTABLE_VKS` tracking (`Backspace` decrements streak; `Ctrl`/`Alt` combos excluded), switched screenshot detection to clipboard bitmap arrival, made Study Sanctuary immediately trim ambient particles down to `<= 4` + show a brief calm-mode toast, and wired `mute_all_audio`.
+  - `engine/tray_icon.py` — Added `Mute All VFX Sounds (Master)` at top of `HUDs & Audio` submenu.
+  - `engine/world_switcher_gui.pyw` — Kept `key_foley` & `event_sound` OFF by default in all presets (`Minimal`/`Balanced`/`Full`) and added `Mute ALL VFX Sounds (Master Switch)` to the Customize drawer.
+- **Config / Schema / Asset Notes**: Added backward-compatible `mute_all_audio` boolean key (default `False`) to `engine/backups/vfx_prefs.json`.
+- **Verified**: `py_compile`, clipboard sequence & foreground title checks, zero-Pillow GUI test, and VFX self-test across worlds.
+- **Next / Notes for Peer Agent**: Never auto-enable audio foley (`key_foley` / `event_sound` / `ambient_audio`) in visual presets — keep sound toggles strictly opt-in!
+
+### [2026-12-30 16:38 +02:00] — Ali's Agent (Antigravity) — `4c84eab`
 - **Summary**: Major UX declutter + full-immersion expansion: organized System Tray into 5 clean submenus & redesigned Atmosphere Studio card with 1-click presets (`Minimal / Balanced / Full`) + 3-column *Customize All 15 Effects* drawer; built Power-Mode Typing VFX (true Win32 caret tracking, world-specific combo ranks, Enter/Backspace bursts, optional `key_tap.wav` foley), Desktop-Only Clock & World Quote, `Ctrl+C`/Screenshot Micro-Echoes, Study Sanctuary auto-calm for PDF apps (ON by default, toggleable), 9 native Telegram `.tdesktop-theme` & Discord CSS themes, and 9 brand-new unique "second-scene" Browser New-Tab artworks distinct from each world's desktop wallpaper!
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `WORLD_COMBO_RANKS`, `WORLD_QUOTES`, `WORLD_ECHO_LORE`, `STUDY_APPS`, `render_combo_hud_hbitmap()`, `render_desktop_clock_hbitmap()`, `get_typing_caret_pos()` (`GetGUIThreadInfo`), `get_foreground_context()`, plus `show_combo_hud()` & `update_desktop_clock()` on `AlphaStageManager`.

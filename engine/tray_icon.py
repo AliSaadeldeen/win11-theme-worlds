@@ -78,6 +78,7 @@ CMD_DESKTOP_CLOCK = 1022
 CMD_STUDY_MODE = 1023
 CMD_KEY_FOLEY = 1024
 CMD_MICRO_ECHOES = 1025
+CMD_MUTE_ALL_AUDIO = 1026
 CMD_FOCUS_25 = 1031
 CMD_FOCUS_50 = 1032
 CMD_FOCUS_5 = 1033
@@ -298,6 +299,8 @@ class NativeTrayIcon:
 
         # 5. HUDs & Audio -> Submenu
         h_hud = self.u32.CreatePopupMenu()
+        add_chk(h_hud, CMD_MUTE_ALL_AUDIO, "Mute All VFX Sounds (Master)", st.get("mute_all_audio", False))
+        self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
         add_chk(h_hud, CMD_VOL_HUD, "Themed Volume Bar HUD", st.get("vol_hud", True))
         add_chk(h_hud, CMD_MEDIA_HUD, "Now-Playing Media Card", st.get("media_hud", True))
         add_chk(h_hud, CMD_AUDIO_HORIZON, "Living Audio Horizon (Visualizer)", st.get("audio_horizon", True))

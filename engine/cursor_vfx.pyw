@@ -57,7 +57,7 @@ try:
         CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE,
         CMD_VOL_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
         CMD_MEDIA_HUD, CMD_BATTERY_HUD, CMD_AUDIO_HORIZON, CMD_WORLD_WHEEL,
-        CMD_DESKTOP_CLOCK, CMD_STUDY_MODE, CMD_KEY_FOLEY, CMD_MICRO_ECHOES,
+        CMD_DESKTOP_CLOCK, CMD_STUDY_MODE, CMD_KEY_FOLEY, CMD_MICRO_ECHOES, CMD_MUTE_ALL_AUDIO,
         CMD_FOCUS_25, CMD_FOCUS_50, CMD_FOCUS_5, CMD_FOCUS_CANCEL,
         CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE, CMD_SWITCH_BASE, WORLD_IDS,
         CMD_SWITCHER, CMD_QUIT,
@@ -123,12 +123,9 @@ VK_MEDIA_NEXT = 0xB0
 VK_MEDIA_PREV = 0xB1
 VK_MEDIA_PLAY_PAUSE = 0xB3
 
-# Common typing VKs for lightweight keyboard micro-sparks
-TYPING_VKS = (
-    0x08, 0x0D, 0x20,
-    0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D,
-    0x4E, 0x4F, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A,
-)
+# Real printable letter/number/space VKs (edge-triggered, excludes Backspace/Enter/shortcuts!)
+PRINTABLE_VKS = tuple(range(0x30, 0x3A)) + tuple(range(0x41, 0x5B)) + (0x20,)
+TRACKED_TYPE_VKS = PRINTABLE_VKS + (VK_BACK, VK_RETURN)
 
 IMAGE_CURSOR = 2
 LR_LOADFROMFILE = 0x0010
@@ -297,6 +294,7 @@ DEFAULT_PREFS = {
     "study_mode": True,
     "key_foley": False,
     "micro_echoes": True,
+    "mute_all_audio": False,
 }
 
 
@@ -312,7 +310,7 @@ def load_vfx_prefs() -> dict:
                     "events_auto", "event_sound", "shake", "autopause",
                     "vol_hud", "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
-                    "desktop_clock", "study_mode", "key_foley", "micro_echoes",
+                    "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
                 ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
@@ -604,17 +602,20 @@ class CursorVFXOverlay:
         self.study_mode_enabled = prefs["study_mode"]
         self.key_foley_enabled = prefs["key_foley"]
         self.micro_echoes_enabled = prefs["micro_echoes"]
+        self.mute_all_audio = prefs["mute_all_audio"]
         self.ambient_audio_playing = False
         self.fullscreen_paused = False
         self.in_study_app = False
 
-        # Power-Mode Typing Combo state
+        # Power-Mode Typing Combo state (true key-down edge detection, zero key-repeat spam!)
         self.typing_combo = 0
         self.last_type_combo_t = 0.0
+        self.prev_keys_down: dict[int, bool] = {}
         self.last_fg_check_t = time.perf_counter()
         self.prev_copy_combo = False
-        self.prev_snip_combo = False
         self.last_echo_t = 0.0
+        self.last_clip_check_t = time.perf_counter()
+        self.last_clip_seq = ao.get_clipboard_image_seq()[0] if (HAS_ALPHA and not self_test) else 0
 
         # True 32-bit Per-Pixel Alpha Compositor for Lore Events, Action Banners, Volume/Media HUD, Corner Frame & Audio Horizon
         self.alpha_stage = ao.AlphaStageManager(theme) if HAS_ALPHA else None
@@ -846,13 +847,14 @@ class CursorVFXOverlay:
             "study_mode": self.study_mode_enabled,
             "key_foley": self.key_foley_enabled,
             "micro_echoes": self.micro_echoes_enabled,
+            "mute_all_audio": self.mute_all_audio,
         })
 
     def _sync_ambient_audio(self):
         """Start or cleanly stop the optional quiet looping ambient soundscape."""
         if self.self_test:
             return
-        should_play = self.ambient_audio_enabled and not self.paused and not self.fullscreen_paused
+        should_play = self.ambient_audio_enabled and not self.mute_all_audio and not self.paused and not self.fullscreen_paused
         if should_play and not self.ambient_audio_playing:
             wav = WORLDS_DIR / self.theme / "sounds" / "ambient_loop.wav"
             if wav.exists():
@@ -869,7 +871,7 @@ class CursorVFXOverlay:
             self.ambient_audio_playing = False
 
     def _play_event_sound(self):
-        if self.self_test or not self.event_sound_enabled or self.ambient_audio_playing:
+        if self.self_test or self.mute_all_audio or not self.event_sound_enabled or self.ambient_audio_playing:
             return
         wav = WORLDS_DIR / self.theme / "sounds" / "notify.wav"
         if wav.exists():
@@ -899,6 +901,7 @@ class CursorVFXOverlay:
             "study_mode": self.study_mode_enabled,
             "key_foley": self.key_foley_enabled,
             "micro_echoes": self.micro_echoes_enabled,
+            "mute_all_audio": self.mute_all_audio,
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
@@ -929,7 +932,7 @@ class CursorVFXOverlay:
         self._show_toast(f"{self.cfg['label']} · FOCUS TIMER CANCELLED", self.cfg["toast_fg"], 1.3)
 
     def _play_focus_chime(self):
-        if self.self_test or self.ambient_audio_playing:
+        if self.self_test or self.mute_all_audio or self.ambient_audio_playing:
             return
         wav = WORLDS_DIR / self.theme / "sounds" / "notify.wav"
         if wav.exists():
@@ -1088,6 +1091,12 @@ class CursorVFXOverlay:
             self.micro_echoes_enabled = not self.micro_echoes_enabled
             self._persist_prefs()
             self._show_toast(f"{self.cfg['label']} · COPY & SCREENSHOT ECHOES {'ON' if self.micro_echoes_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_MUTE_ALL_AUDIO:
+            self.mute_all_audio = not self.mute_all_audio
+            self._sync_ambient_audio()
+            self._persist_prefs()
+            st = "MUTED" if self.mute_all_audio else "UNMUTED"
+            self._show_toast(f"{self.cfg['label']} · ALL VFX SOUNDS {st}", self.cfg["toast_fg"], 1.3)
         elif cmd == CMD_WORLD_WHEEL:
             self._open_world_wheel()
         elif cmd == CMD_FOCUS_25:
@@ -2142,36 +2151,41 @@ class CursorVFXOverlay:
                     self._spawn_middle_click_flourish(mx, my)
                 self.prev_mbtn = mbtn
 
-                # Power-Mode Typing VFX: True Caret-Tracking + Combo Escalation + Enter/Backspace Bursts + Quiet Foley!
-                if self.kb_sparks_enabled and (now - self.last_kb_spark_t) > 0.042:
-                    hit_vk = None
-                    for vk in TYPING_VKS:
-                        if self.user32.GetAsyncKeyState(vk) & 1:
-                            hit_vk = vk
-                            break
-                    if hit_vk is not None:
+                # Power-Mode Typing VFX: True Edge-Triggered Real Letter Typing (Zero Hold-Repeat / Backspace Spam!)
+                if self.kb_sparks_enabled:
+                    ctrl_dn = self._key_down(VK_CONTROL)
+                    alt_dn = self._key_down(VK_MENU)
+                    fresh_vk = None
+                    for vk in TRACKED_TYPE_VKS:
+                        is_dn = self._key_down(vk)
+                        was_dn = self.prev_keys_down.get(vk, False)
+                        self.prev_keys_down[vk] = is_dn
+                        if is_dn and not was_dn and fresh_vk is None:
+                            fresh_vk = vk
+
+                    if fresh_vk is not None and not ctrl_dn and not alt_dn and (now - self.last_kb_spark_t) > 0.035:
                         self.last_kb_spark_t = now
-                        # Prefer true blinking text caret position (|), fallback smoothly to mouse cursor
                         caret = ao.get_typing_caret_pos() if HAS_ALPHA else None
                         tx, ty = (caret[0] - self.vx, caret[1] - self.vy) if caret else (mx, my)
 
-                        # Update streak combo (resets after 2.2s pause)
-                        if (now - self.last_type_combo_t) <= 2.2:
-                            self.typing_combo += 1
-                        else:
-                            self.typing_combo = 1
-                        self.last_type_combo_t = now
-
-                        if hit_vk == VK_RETURN:
-                            # Signature Line-Finish Burst on Enter!
+                        if fresh_vk == VK_RETURN:
+                            # Signature Line-Finish Burst on Enter (does NOT inflate letter streak!)
                             self._spawn_left_click_burst(tx, ty)
-                        elif hit_vk == VK_BACK:
-                            # Contrasting shatter burst on Backspace
-                            for k in range(3):
+                        elif fresh_vk == VK_BACK:
+                            # Backspace reduces streak rather than boosting it + emits contrasting shatter
+                            self.typing_combo = max(0, self.typing_combo - 1)
+                            for _ in range(3):
                                 ang = random.uniform(-math.pi, 0.0)
                                 spd = random.uniform(35, 78)
                                 self._spawn_particle(tx, ty, math.cos(ang) * spd, math.sin(ang) * spd, random.uniform(2.6, 4.4), random.uniform(0.32, 0.55), secondary=True)
                         else:
+                            # Real printable letter / digit / space typed -> advance streak!
+                            if (now - self.last_type_combo_t) <= 2.2:
+                                self.typing_combo += 1
+                            else:
+                                self.typing_combo = 1
+                            self.last_type_combo_t = now
+
                             n_sparks = 3 if self.typing_combo >= 30 else (2 if self.typing_combo >= 12 else 1)
                             for _ in range(n_sparks):
                                 self._spawn_particle(
@@ -2183,11 +2197,10 @@ class CursorVFXOverlay:
                                     random.uniform(0.32, 0.58),
                                     secondary=(random.random() < 0.45),
                                 )
+                            if self.alpha_stage and self.typing_combo >= 6 and not self.in_study_app:
+                                self.alpha_stage.show_combo_hud(self.typing_combo)
 
-                        if self.alpha_stage and self.typing_combo >= 5:
-                            self.alpha_stage.show_combo_hud(self.typing_combo)
-
-                        if self.key_foley_enabled and not self.ambient_audio_playing and not self.self_test:
+                        if self.key_foley_enabled and not self.mute_all_audio and not self.ambient_audio_playing and not self.self_test:
                             kt = WORLDS_DIR / self.theme / "sounds" / "key_tap.wav"
                             if kt.exists():
                                 try:
@@ -2195,7 +2208,9 @@ class CursorVFXOverlay:
                                 except Exception:
                                     pass
 
-                # Tactile Everyday Micro-Echoes (Ctrl+C glint & PrintScreen / Win+Shift+S banner!)
+                # Tactile Everyday Micro-Echoes:
+                # 1. Ctrl+C crisp cursor glint
+                # 2. True Screenshot Captured detection via Clipboard Bitmap sequence (fires ONLY AFTER capture completes!)
                 if self.micro_echoes_enabled and not self.self_test:
                     ctrl_dn = self._key_down(VK_CONTROL)
                     alt_dn = self._key_down(VK_MENU)
@@ -2205,29 +2220,48 @@ class CursorVFXOverlay:
                         self._spawn_right_click_burst(mx, my)
                     self.prev_copy_combo = copy_now
 
-                    snip_now = self._key_down(VK_SNAPSHOT) or (self._key_down(VK_LWIN) and self._key_down(VK_SHIFT) and self._key_down(VK_S))
-                    if snip_now and not self.prev_snip_combo and (now - self.last_echo_t) >= 1.5:
-                        self.last_echo_t = now
-                        if self.alpha_stage:
-                            el = ao.WORLD_ECHO_LORE.get(self.theme, ("MEMORY CAPTURED", "SNAPSHOT STORED"))
-                            self.alpha_stage.show_lore_banner(el[0], el[1], hold=1.5)
-                    self.prev_snip_combo = snip_now
+                    if HAS_ALPHA and (now - self.last_clip_check_t) >= 0.45:
+                        self.last_clip_check_t = now
+                        c_seq, has_bmp = ao.get_clipboard_image_seq()
+                        if c_seq != self.last_clip_seq:
+                            self.last_clip_seq = c_seq
+                            if has_bmp and (now - self.last_echo_t) >= 1.2:
+                                self.last_echo_t = now
+                                if self.alpha_stage:
+                                    el = ao.WORLD_ECHO_LORE.get(self.theme, ("MEMORY CAPTURED", "SNAPSHOT STORED"))
+                                    self.alpha_stage.show_lore_banner(el[0], el[1], hold=1.6)
 
-            # Foreground Context Check (every 0.7s, <0.05ms): Desktop-Only Clock & Study Sanctuary Auto-Calm!
-            if HAS_ALPHA and not self.self_test and (now - self.last_fg_check_t) >= 0.7:
+            # Foreground Context Check (every 0.6s, <0.05ms): Desktop-Only Clock & Immediate Study Sanctuary Auto-Calm!
+            if HAS_ALPHA and not self.self_test and (now - self.last_fg_check_t) >= 0.6:
                 self.last_fg_check_t = now
-                fg_exe, is_desk = ao.get_foreground_context()
-                self.in_study_app = bool(self.study_mode_enabled and (fg_exe in ao.STUDY_APPS))
+                fg_exe, is_desk, fg_title = ao.get_foreground_context()
+                now_study = bool(
+                    self.study_mode_enabled
+                    and (fg_exe in ao.STUDY_APPS or (".pdf" in fg_title))
+                )
+                if now_study and not self.in_study_app:
+                    self.in_study_app = True
+                    # Immediately trim ambient particles down to <= 4 quiet edge motes so PDF stays clean right away!
+                    while len(self.ambient) > 4:
+                        old = self.ambient.pop(0)
+                        self.canvas.delete(old.cid)
+                    self._show_toast("STUDY SANCTUARY · CALM PDF MODE", self.cfg["toast_fg"], 1.3)
+                elif not now_study and self.in_study_app:
+                    self.in_study_app = False
                 if self.alpha_stage:
                     self.alpha_stage.update_desktop_clock(is_desk, effective_paused)
 
-            # Full-screen ambient world particles (independent of mouse; softens automatically in Study Sanctuary!)
+            # Full-screen ambient world particles (independent of mouse; capped cleanly in Study Sanctuary!)
             if self.ambient_enabled:
-                eff_inten = "whisper" if self.in_study_app else self.intensity
-                icfg = INTENSITY_CFG.get(eff_inten, INTENSITY_CFG["balanced"])
-                base_interval = 0.08 if self.theme == "daredevil" else 0.24
-                amb_interval = base_interval * icfg["interval_mult"]
-                if (now - self.last_ambient_spawn_t) >= amb_interval:
+                if self.in_study_app:
+                    amb_interval = 1.15
+                    max_allowed = 4
+                else:
+                    icfg = INTENSITY_CFG.get(self.intensity, INTENSITY_CFG["balanced"])
+                    base_interval = 0.08 if self.theme == "daredevil" else 0.24
+                    amb_interval = base_interval * icfg["interval_mult"]
+                    max_allowed = icfg["max_amb"]
+                if len(self.ambient) < max_allowed and (now - self.last_ambient_spawn_t) >= amb_interval:
                     self._spawn_ambient_item(preseed=False)
                     self.last_ambient_spawn_t = now
                 if self.events_auto_enabled and not self.in_study_app and now >= self.next_event_t:

@@ -696,15 +696,15 @@ WORLD_POWER_LORE = {
 }
 
 WORLD_COMBO_RANKS = {
-    "berserk":     ("STRUGGLER",    "BLACK SWORDSMAN",  "BERSERKER RAGE"),
-    "winter":      ("FROST",        "PERMAFROST",       "ABSOLUTE ZERO"),
-    "doom":        ("ARTIFICER",    "SORCERER SUPREME", "GOD EMPEROR DOOM"),
-    "daredevil":   ("VIGILANTE",    "MAN WITHOUT FEAR", "DEVIL OF HELL'S KITCHEN"),
-    "tva":         ("ANALYST",      "TIME KEEPER",      "HE WHO REMAINS"),
-    "onepiece":    ("ROOKIE",       "CONQUEROR'S HAKI", "GEAR 5 LIBERATION"),
-    "inscryption": ("CHALLENGER",   "BLOOD SACRIFICE",  "STOAT'S GAMBIT"),
-    "sekiro":      ("SHINOBI",      "DEFLECT FLOW",     "IMMORTAL SEVERANCE"),
-    "eldenring":   ("TARNISHED",    "GUIDED BY GRACE",  "ELDEN LORD"),
+    "berserk":     ("STRUGGLER",    "BLACK SWORDSMAN",  "BERSERKER RAGE",          "ECLIPSE MOMENTUM"),
+    "winter":      ("FROST",        "PERMAFROST",       "ABSOLUTE ZERO",           "GLACIAL CADENCE"),
+    "doom":        ("ARTIFICER",    "SORCERER SUPREME", "GOD EMPEROR DOOM",        "ARCANE DECREE"),
+    "daredevil":   ("VIGILANTE",    "MAN WITHOUT FEAR", "DEVIL OF HELL'S KITCHEN", "SONAR RHYTHM"),
+    "tva":         ("ANALYST",      "TIME KEEPER",      "HE WHO REMAINS",          "TEMPORAL OUTPUT"),
+    "onepiece":    ("ROOKIE",       "CONQUEROR'S HAKI", "GEAR 5 LIBERATION",       "DRUMBEAT TEMPO"),
+    "inscryption": ("CHALLENGER",   "BLOOD SACRIFICE",  "STOAT'S GAMBIT",          "INK & BONE"),
+    "sekiro":      ("SHINOBI",      "DEFLECT FLOW",     "IMMORTAL SEVERANCE",      "BLADE RHYTHM"),
+    "eldenring":   ("TARNISHED",    "GUIDED BY GRACE",  "ELDEN LORD",              "GRACE INSCRIPTION"),
 }
 
 WORLD_QUOTES = {
@@ -735,11 +735,11 @@ STUDY_APPS = {"pdfelement.exe", "acrobat.exe", "acrord32.exe", "foxitpdfreader.e
 
 
 def render_combo_hud_hbitmap(world: str, count: int) -> tuple[int, int, int]:
-    """Render a sleek 244x64 per-pixel alpha Power-Mode Typing Combo badge (top-right)."""
+    """Render a sleek 252x64 per-pixel alpha Power-Mode Typing Combo badge (top-right)."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
-    r1, r2, r3 = WORLD_COMBO_RANKS.get(world, ("FLOW", "UNSTOPPABLE", "LEGENDARY"))
+    r1, r2, r3, sub_lbl = WORLD_COMBO_RANKS.get(world, ("FLOW", "UNSTOPPABLE", "LEGENDARY", "MOMENTUM"))
     rank = r3 if count >= 60 else (r2 if count >= 25 else r1)
-    w, h = 244, 64
+    w, h = 252, 64
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
 
@@ -760,9 +760,9 @@ def render_combo_hud_hbitmap(world: str, count: int) -> tuple[int, int, int]:
     _fill_hgrad(gfx, 20, h - 8, w - 26, 2.0, ac2 & 0x00FFFFFF, ac2)
 
     f_num = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption") else ("Consolas" if world == "tva" else "Segoe UI")
-    _draw_gp_text(gfx, f"{count}x", f_num, 20.0, FontStyleBold, ac if count >= 25 else st["text"], GpRectF(14, 10, 96, 44), align=StringAlignmentFar)
-    _draw_gp_text(gfx, rank, "Segoe UI", 8.0, FontStyleBold, st["sub"], GpRectF(116, 15, 118, 20), align=StringAlignmentNear)
-    _draw_gp_text(gfx, "TYPING STREAK", "Segoe UI", 6.8, FontStyleBold, (st["text"] & 0x00FFFFFF) | 0x99000000, GpRectF(116, 34, 118, 16), align=StringAlignmentNear)
+    _draw_gp_text(gfx, f"{count}x", f_num, 20.0, FontStyleBold, ac if count >= 25 else st["text"], GpRectF(10, 10, 96, 44), align=StringAlignmentFar)
+    _draw_gp_text(gfx, rank, "Segoe UI", 8.0, FontStyleBold, st["sub"], GpRectF(112, 15, 130, 20), align=StringAlignmentNear)
+    _draw_gp_text(gfx, sub_lbl, "Segoe UI", 6.8, FontStyleBold, (st["text"] & 0x00FFFFFF) | 0x99000000, GpRectF(112, 34, 130, 16), align=StringAlignmentNear)
 
     res = _gp_bitmap_to_hbitmap(bmp)
     rt.gp.GdipDeleteGraphics(gfx)
@@ -771,9 +771,9 @@ def render_combo_hud_hbitmap(world: str, count: int) -> tuple[int, int, int]:
 
 
 def render_desktop_clock_hbitmap(world: str, time_str: str, date_str: str, quote: str) -> tuple[int, int, int]:
-    """Render an ultra-clean 460x136 per-pixel alpha minimalist Desktop Clock & World Quote."""
+    """Render an ultra-clean 420x136 centered minimalist Desktop Clock & World Quote for the open upper-center sky."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
-    w, h = 460, 136
+    w, h = 420, 136
     bmp, gfx = _create_gp_canvas(w, h)
     rt = get_rt()
 
@@ -781,19 +781,15 @@ def render_desktop_clock_hbitmap(world: str, time_str: str, date_str: str, quote
     ac2 = st["accent2"]
     f_clk = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption", "doom") else ("Consolas" if world == "tva" else "Segoe UI")
 
-    # Subtle vertical accent bar on left + crisp typography (zero heavy box — floats natively on wallpaper!)
-    br_bar = ctypes.c_void_p(0)
-    rt.gp.GdipCreateSolidFill((ac & 0x00FFFFFF) | 0xCC000000, ctypes.byref(br_bar))
-    rt.gp.GdipFillRectangle(gfx, br_bar, 10, 16, 3.0, 96)
-    rt.gp.GdipDeleteBrush(br_bar)
+    # Soft drop shadow + crisp centered clock typography floating in open sky (zero overlap with left icons or right art!)
+    _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, 0xAA000000, GpRectF(12, 10, w - 20, 60), align=StringAlignmentCenter)
+    _draw_gp_text(gfx, time_str, f_clk, 38.0, FontStyleBold, st["text"], GpRectF(10, 8, w - 20, 60), align=StringAlignmentCenter)
 
-    # Soft dark drop-shadow behind clock digits for crisp legibility over any wallpaper tone
-    _draw_gp_text(gfx, time_str, f_clk, 40.0, FontStyleBold, 0xAA000000, GpRectF(26, 10, 420, 62), align=StringAlignmentNear)
-    _draw_gp_text(gfx, time_str, f_clk, 40.0, FontStyleBold, st["text"], GpRectF(24, 8, 420, 62), align=StringAlignmentNear)
-
-    _draw_gp_text(gfx, date_str.upper(), "Segoe UI", 9.5, FontStyleBold, st["sub"], GpRectF(26, 70, 420, 22), align=StringAlignmentNear)
-    _fill_hgrad(gfx, 26, 94, 240, 1.5, ac, ac2 & 0x00FFFFFF)
-    _draw_gp_text(gfx, quote.upper(), f_clk, 8.5, FontStyleBold, (ac & 0x00FFFFFF) | 0xDD000000, GpRectF(26, 100, 420, 24), align=StringAlignmentNear)
+    _draw_gp_text(gfx, date_str.upper(), "Segoe UI", 9.0, FontStyleBold, st["sub"], GpRectF(10, 68, w - 20, 22), align=StringAlignmentCenter)
+    # Feathered symmetrical accent rule
+    _fill_hgrad(gfx, 70, 93, (w - 140) * 0.5, 1.5, ac & 0x00FFFFFF, ac)
+    _fill_hgrad(gfx, w * 0.5, 93, (w - 140) * 0.5, 1.5, ac, ac2 & 0x00FFFFFF)
+    _draw_gp_text(gfx, quote.upper(), f_clk, 8.2, FontStyleBold, (ac & 0x00FFFFFF) | 0xDD000000, GpRectF(10, 99, w - 20, 24), align=StringAlignmentCenter)
 
     res = _gp_bitmap_to_hbitmap(bmp)
     rt.gp.GdipDeleteGraphics(gfx)
@@ -1123,7 +1119,9 @@ class AlphaStageManager:
             q = quotes[lt.tm_hour % len(quotes)]
             hbmp, iw, ih = render_desktop_clock_hbitmap(self.theme, t_str, d_str, q)
             if hbmp:
-                self.clock_win.set_bitmap(hbmp, iw, ih, 54, 68, alpha=228)
+                sw, _sh = self._screen_size()
+                # Floats cleanly in the open dark sky between left desktop icons and right focal art!
+                self.clock_win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2 + 40, 46, alpha=232)
                 self.clock_visible_now = True
 
     def set_corner_frame(self, enabled: bool):
@@ -1709,33 +1707,47 @@ def get_typing_caret_pos() -> tuple[int, int] | None:
     return None
 
 
-def get_foreground_context() -> tuple[str, bool]:
-    """Return (foreground_exe_lower, is_desktop_focused) at < 0.05ms CPU."""
+def get_foreground_context() -> tuple[str, bool, str]:
+    """Return (foreground_exe_lower, is_desktop_focused, window_title_lower) at < 0.05ms CPU."""
     try:
         u32 = ctypes.windll.user32
         hwnd = u32.GetForegroundWindow()
         if not hwnd:
-            return "", False
+            return "", False, ""
         cls_buf = ctypes.create_unicode_buffer(64)
         u32.GetClassNameW(hwnd, cls_buf, 64)
         cls = cls_buf.value
         if cls in ("Progman", "WorkerW"):
-            return "explorer.exe", True
+            return "explorer.exe", True, ""
+        t_buf = ctypes.create_unicode_buffer(256)
+        u32.GetWindowTextW(hwnd, t_buf, 256)
+        title = t_buf.value.lower()
         pid = wintypes.DWORD(0)
         u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if not pid.value:
-            return "", False
+            return "", False, title
         k32 = ctypes.windll.kernel32
         h = k32.OpenProcess(0x1000, False, pid.value)
         if not h:
-            return "", False
+            return "", False, title
         try:
             buf = ctypes.create_unicode_buffer(260)
             sz = wintypes.DWORD(260)
             if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
-                return Path(buf.value).name.lower(), False
+                return Path(buf.value).name.lower(), False, title
         finally:
             k32.CloseHandle(h)
     except Exception:
         pass
-    return "", False
+    return "", False, ""
+
+
+def get_clipboard_image_seq() -> tuple[int, bool]:
+    """Return (clipboard_sequence_number, has_bitmap_image) at 0% CPU."""
+    try:
+        u32 = ctypes.windll.user32
+        seq = int(u32.GetClipboardSequenceNumber())
+        has_img = bool(u32.IsClipboardFormatAvailable(2))  # CF_BITMAP = 2
+        return seq, has_img
+    except Exception:
+        return 0, False

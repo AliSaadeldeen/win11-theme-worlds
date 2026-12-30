@@ -44,6 +44,7 @@ DEFAULT_VFX_PREFS = {
     "study_mode": True,
     "key_foley": False,
     "micro_echoes": True,
+    "mute_all_audio": False,
 }
 
 PRESETS = {
@@ -52,21 +53,21 @@ PRESETS = {
         "events_auto": False, "event_sound": False, "shake": False, "autopause": True,
         "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": False,
-        "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False,
+        "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False, "mute_all_audio": False,
     },
     "balanced": {
         "intensity": "balanced",
         "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
         "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
-        "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True,
+        "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
     },
     "full": {
         "intensity": "storm",
-        "events_auto": True, "event_sound": True, "shake": True, "autopause": True,
+        "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
         "vol_hud": True, "action_banners": True, "corner_frame": True, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
-        "desktop_clock": True, "study_mode": True, "key_foley": True, "micro_echoes": True,
+        "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
     },
 }
 
@@ -83,7 +84,7 @@ def load_vfx_prefs() -> dict:
                     "events_auto", "event_sound", "shake", "autopause",
                     "vol_hud", "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
-                    "desktop_clock", "study_mode", "key_foley", "micro_echoes",
+                    "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
                 ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
@@ -206,6 +207,7 @@ class WorldSwitcherApp:
         self.study_mode_var = tk.BooleanVar(value=prefs["study_mode"])
         self.key_foley_var = tk.BooleanVar(value=prefs["key_foley"])
         self.micro_echoes_var = tk.BooleanVar(value=prefs["micro_echoes"])
+        self.mute_all_audio_var = tk.BooleanVar(value=prefs["mute_all_audio"])
         self.studio_summary_var = tk.StringVar(value="")
         self.preset_btns: dict[str, tk.Button] = {}
 
@@ -504,6 +506,7 @@ class WorldSwitcherApp:
             "study_mode": self.study_mode_var,
             "key_foley": self.key_foley_var,
             "micro_echoes": self.micro_echoes_var,
+            "mute_all_audio": self.mute_all_audio_var,
         }
 
     def _apply_preset(self, preset_id: str):
@@ -576,12 +579,13 @@ class WorldSwitcherApp:
                 ("Study Sanctuary Auto-Calm (PDFs)", self.study_mode_var),
                 ("Auto-Pause in Fullscreen Games/Videos", self.autopause_var),
             ]),
-            ("Typing & Interactions", [
+            ("Typing & Sound Controls", [
+                ("Mute ALL VFX Sounds (Master Switch)", self.mute_all_audio_var),
                 ("Shake-to-Awaken Mouse Power Surge", self.shake_var),
                 ("Copy (Ctrl+C) & Screenshot Echoes", self.micro_echoes_var),
-                ("Quiet World Keystroke Foley", self.key_foley_var),
-                ("Quiet Event Sound Cues", self.event_sound_var),
-                ("Quiet Looping Ambient Soundscape", self.ambient_audio_var),
+                ("Optional Keystroke Foley (Off by Default)", self.key_foley_var),
+                ("Optional Event Sound Cues", self.event_sound_var),
+                ("Optional Looping Ambient Soundscape", self.ambient_audio_var),
             ]),
             ("Live Desktop HUDs", [
                 ("Themed Volume Bar HUD (No Win11 OSD)", self.vol_hud_var),
