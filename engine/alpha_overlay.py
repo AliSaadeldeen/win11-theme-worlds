@@ -1240,6 +1240,8 @@ class AlphaStageManager:
         self.clock_enabled = False
         self.clock_last_min = ""
         self.clock_visible_now = False
+        self.overdrive_win: AlphaLayeredWindow | None = None
+        self.overdrive_last_key = ""
         self.horizon = LivingAudioHorizon(theme)
         self.taskbar = TaskbarAtmosphereManager(theme)
         self.crisis = RitualCrisisDirector(theme)
@@ -1485,10 +1487,31 @@ class AlphaStageManager:
             self.combo_anim.win.destroy()
             self.combo_anim = None
 
+    def update_overdrive_badge(self, tier: int, rem_sec: int, paused: bool):
+        """Show a sleek persistent top-center Forbidden Overdrive indicator while Stage 1 or 2 reward is active."""
+        hide_now = paused or tier <= 0 or rem_sec <= 0 or self.vol_anim is not None or self.bright_anim is not None or self.crisis.is_active()
+        if hide_now:
+            if self.overdrive_win and self.overdrive_win.visible:
+                self.overdrive_win.hide()
+            return
+        key = f"{tier}|{rem_sec}"
+        if key == self.overdrive_last_key and self.overdrive_win and self.overdrive_win.visible:
+            return
+        self.overdrive_last_key = key
+        hb, iw, ih = render_overdrive_badge_hbitmap(self.theme, tier, rem_sec)
+        if hb:
+            sw, _sh = self._screen_size()
+            if self.overdrive_win is None:
+                self.overdrive_win = AlphaLayeredWindow()
+            self.overdrive_win.set_bitmap(hb, iw, ih, (sw - iw) // 2, 16, alpha=232)
+
     def destroy_all(self):
         self.clear_transient()
         self.set_corner_frame(False)
         self.set_desktop_clock(False)
+        if self.overdrive_win:
+            self.overdrive_win.destroy()
+            self.overdrive_win = None
         self.horizon.destroy()
         self.taskbar.destroy()
         self.crisis.cancel()
@@ -2467,6 +2490,15 @@ class TaskbarAtmosphereManager:
             self.last_rim_t = 0.0
             self.last_tel_t = 0.0
 
+    def _has_widgets_button(self) -> bool:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as k:
+                val, _t = winreg.QueryValueEx(k, "TaskbarDa")
+                return int(val) != 0
+        except Exception:
+            return True
+
     def tick(self, now: float, horizon_active: bool = False):
         if self.paused:
             return
@@ -2485,8 +2517,7 @@ class TaskbarAtmosphereManager:
                 else:
                     self._apply_swca(4, 2, acr_col)
 
-        # 2. Living World Taskbar Rim — sits cleanly ABOVE Shell_TrayWnd (never buried after PDF/fullscreen!)
-        #    Gracefully softens into a unified base line when Living Audio Horizon is dancing above it!
+        # 2. Living World Taskbar Rim — hugs the top edge of the taskbar, fusing cleanly with Living Audio Horizon!
         if self.rim_enabled and (now - self.last_rim_t) >= 0.55:
             self.last_rim_t = now
             rc = self._taskbar_rect()
@@ -2496,8 +2527,8 @@ class TaskbarAtmosphereManager:
             else:
                 l, t, r, _b = rc
                 rw = r - l
-                ry = max(0, t - (3 if horizon_active else 6))
-                ralpha = 110 if horizon_active else 235
+                ry = max(0, t - (3 if horizon_active else 5))
+                ralpha = 110 if horizon_active else 230
                 if self.rim_win is None or self.rim_width != rw:
                     if self.rim_win is None:
                         self.rim_win = AlphaLayeredWindow()
@@ -2508,24 +2539,25 @@ class TaskbarAtmosphereManager:
                 else:
                     self.rim_win.update(alpha=ralpha, x=l, y=ry, raise_top=True)
 
-        # 3. Bespoke Lore Taskbar Telemetry Pill — perched cleanly at far bottom-left ABOVE the taskbar
-        #    (zero z-order fighting with Shell_TrayWnd, zero collision with Widgets or centered Audio Horizon!)
-        if self.telemetry_enabled and (now - self.last_tel_t) >= 1.8:
+        # 3. Bespoke Lore Taskbar Telemetry Pill — docked cleanly INSIDE the empty left space of the centered taskbar!
+        #    (Zero overlap with VS Code / Antigravity / Browser status bars, and auto-shifts past Widgets!)
+        if self.telemetry_enabled and (now - self.last_tel_t) >= 1.1:
             self.last_tel_t = now
             rc = self._taskbar_rect()
-            if not rc:
+            if not rc or not self._is_taskbar_centered():
                 if self.tel_win:
                     self.tel_win.hide()
             else:
-                l, t, _r, _b = rc
+                l, t, _r, b = rc
                 cpu_p, ram_p = self._sample_cpu_ram()
                 hb, iw, ih = render_taskbar_telemetry_hbitmap(self.theme, cpu_p, ram_p)
                 if hb:
                     if self.tel_win is None:
                         self.tel_win = AlphaLayeredWindow()
-                    ty = max(4, t - ih - 8)
-                    self.tel_win.set_bitmap(hb, iw, ih, l + 12, ty, alpha=232)
-                    self.tel_win.update(alpha=232, x=l + 12, y=ty, raise_top=True)
+                    tx = l + (152 if self._has_widgets_button() else 14)
+                    ty = t + max(2, ((b - t) - ih) // 2)
+                    self.tel_win.set_bitmap(hb, iw, ih, tx, ty, alpha=236)
+                    self.tel_win.update(alpha=236, x=tx, y=ty, raise_top=True)
 
     def destroy(self):
         if self.glass_mode != "off":
@@ -2626,7 +2658,8 @@ class SolidAlphaVeilWindow:
         u32.RegisterClassW(ctypes.byref(wc))
 
         ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-        self.hwnd = u32.CreateWindowExW(ex, self._cls, "", WS_POPUP, 0, 0, int(w), int(h), None, None, wc.hInstance, None)
+        # Height = h - 1 prevents Windows SHQueryUserNotificationState from misclassifying our veil as a fullscreen D3D app!
+        self.hwnd = u32.CreateWindowExW(ex, self._cls, "", WS_POPUP, 0, 0, int(w), max(100, int(h) - 1), None, None, wc.hInstance, None)
         self.visible = False
         self.last_alpha = -1
         if self.hwnd:
@@ -2668,6 +2701,44 @@ class SolidAlphaVeilWindow:
         except Exception:
             pass
         self.visible = False
+
+
+def render_overdrive_badge_hbitmap(world: str, tier: int, rem_sec: int) -> tuple[int, int, int]:
+    """Sleek persistent top-center Forbidden Overdrive pill showing active Tier 1 (2X) or Tier 2 (3X CRITICAL) reward!"""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    w, h = 380, 30
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = 0xFFFF384B if tier >= 2 else st["accent"]
+    ac2 = st["accent2"]
+    bg = (st["bg"] & 0x00FFFFFF) | 0xCC000000
+    bg_zero = bg & 0x00FFFFFF
+
+    _fill_hgrad(gfx, 0, 2, 48, h - 4, bg_zero, bg)
+    br = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br))
+    rt.gp.GdipFillRectangle(gfx, br, 47, 2, w - 94, h - 4)
+    rt.gp.GdipDeleteBrush(br)
+    _fill_hgrad(gfx, w - 48, 2, 48, h - 4, bg, bg_zero)
+
+    _fill_hgrad(gfx, 24, 2, (w - 48) * 0.5, 1.5, ac & 0x00FFFFFF, ac)
+    _fill_hgrad(gfx, w * 0.5, 2, (w - 48) * 0.5, 1.5, ac, ac2 & 0x00FFFFFF)
+    _fill_hgrad(gfx, 24, h - 3.5, (w - 48) * 0.5, 1.5, ac2 & 0x00FFFFFF, ac)
+    _fill_hgrad(gfx, w * 0.5, h - 3.5, (w - 48) * 0.5, 1.5, ac, ac & 0x00FFFFFF)
+
+    lbl = (
+        f"SEAL II // CRITICAL OVERDRIVE 3X  ·  {rem_sec}s  ·  1 MORE BREAKS THE WORLD"
+        if tier >= 2
+        else f"SEAL I // FORBIDDEN OVERDRIVE 2X  ·  {rem_sec}s"
+    )
+    f_nm = "Consolas" if world == "tva" else "Segoe UI"
+    _draw_gp_text(gfx, lbl, f_nm, 7.6, FontStyleBold, ac if tier >= 2 else st["text"], GpRectF(12, 5, w - 24, 20))
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
 
 
 def render_deathcard_hbitmap(username: str) -> tuple[int, int, int]:
@@ -2803,16 +2874,15 @@ class RitualCrisisDirector:
                 self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 104, alpha=1)
 
         elif stage == 2:
-            # Hardware-accelerated full-screen veil (0.01ms!) + compact crisp 700x394 Crisis glimpse + Final Warning!
-            self.dur = 3.5
+            # Hardware-accelerated full-screen veil (0.01ms!) + full uncropped 85%-screen Crisis glimpse + Final Warning!
+            self.dur = 3.6
             self.veil_win = SolidAlphaVeilWindow(lore[6], sw, sh)
             self.veil_win.update(1)
             cpath = WORLDS_DIR / self.theme / "sprites" / "crisis.png"
-            aw = min(720, int(sw * 0.56))
-            ah = int(aw * 9 / 16)
+            aw, ah = int(sw * 0.86), int(sh * 0.86)
             hb_a, iw, ih = load_png_hbitmap(cpath, target_size=(aw, ah))
             if hb_a:
-                self._art_base_xy = ((sw - iw) // 2, (sh - ih) // 2 - 16)
+                self._art_base_xy = ((sw - iw) // 2, (sh - ih) // 2)
                 self.art_win = AlphaLayeredWindow()
                 self.art_win.set_bitmap(hb_a, iw, ih, self._art_base_xy[0], self._art_base_xy[1], alpha=1)
             hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[2], lore[3])
@@ -2821,18 +2891,17 @@ class RitualCrisisDirector:
                 self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 104, alpha=1)
 
         else:
-            # Stage 3: Zero-lag Full-Screen World Crisis Takeover! (~6.0s, GPU veil + crisp 920x518 centerpiece + GPU flash!)
-            self.dur = 6.0
+            # Stage 3: FULL-SCREEN UNCROPPED WORLD CRISIS TAKEOVER (~6.2s, ZERO pixels cut, GPU veil/flash + steady hold!)
+            self.dur = 6.2
             self.veil_win = SolidAlphaVeilWindow(lore[6], sw, sh)
             self.veil_win.update(1)
             cpath = WORLDS_DIR / self.theme / "sprites" / "crisis.png"
-            aw = min(920, int(sw * 0.72))
-            ah = int(aw * 9 / 16)
+            aw, ah = sw, max(100, sh - 1)
             hb_a, iw, ih = load_png_hbitmap(cpath, target_size=(aw, ah))
             if hb_a:
-                self._art_base_xy = ((sw - iw) // 2, (sh - ih) // 2 - 24)
+                self._art_base_xy = (0, 0)
                 self.art_win = AlphaLayeredWindow()
-                self.art_win.set_bitmap(hb_a, iw, ih, self._art_base_xy[0], self._art_base_xy[1], alpha=1)
+                self.art_win.set_bitmap(hb_a, iw, ih, 0, 0, alpha=1)
             if self.theme == "inscryption":
                 hb_c, cw, ch = render_deathcard_hbitmap(username)
                 if hb_c:
@@ -2842,7 +2911,6 @@ class RitualCrisisDirector:
             if hb_b:
                 self.banner_win = AlphaLayeredWindow()
                 self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 82, alpha=1)
-            # Flash created LAST so it sits naturally on top of everything without SetWindowPos calls!
             self.flash_win = SolidAlphaVeilWindow(lore[7], sw, sh)
 
         # Start animation clock AFTER all assets are decoded so zero seconds of playback are ever lost!
@@ -2852,8 +2920,8 @@ class RitualCrisisDirector:
     def tick(self, now: float):
         if not self.active:
             return
-        # Cap Crisis compositor cleanly at ~28 FPS (silky smooth & 2x lighter on 8 GB integrated GPUs!)
-        if (now - self._last_step_t) < 0.034:
+        # Smooth ~24 FPS cadence + zero ULW uploads during steady hold = full-screen uncropped at < 1ms CPU!
+        if (now - self._last_step_t) < 0.040:
             return
         self._last_step_t = now
 
@@ -2866,53 +2934,52 @@ class RitualCrisisDirector:
             u = el / self.dur
             a_art = max(1, int(235 * (min(1.0, u / 0.18) if u < 0.65 else max(0.0, (1.0 - u) / 0.35))))
             a_ban = max(1, int(242 * (min(1.0, u / 0.15) if u < 0.72 else max(0.0, (1.0 - u) / 0.28))))
-            if self.art_win and abs(a_art - self._last_art_a) >= 4:
+            if self.art_win and abs(a_art - self._last_art_a) >= 8:
                 self._last_art_a = a_art
                 self.art_win.update(alpha=a_art)
-            if self.banner_win and abs(a_ban - self._last_ban_a) >= 4:
+            if self.banner_win and abs(a_ban - self._last_ban_a) >= 8:
                 self._last_ban_a = a_ban
                 self.banner_win.update(alpha=a_ban)
 
         elif self.stage == 2:
             u = el / self.dur
             env = min(1.0, u / 0.22) if u < 0.72 else max(0.0, (1.0 - u) / 0.28)
-            pulse = 0.88 + 0.12 * math.sin(el * 5.2)
+            pulse = 0.86 + 0.14 * math.sin(el * 5.2)
+            # GPU veil breathes smoothly at 0.01ms while art holds crisp without redundant ULW uploads!
             if self.veil_win:
-                self.veil_win.update(max(1, int(135 * env * pulse)))
+                self.veil_win.update(max(1, int(142 * env * pulse)))
             if self.art_win:
-                aa = max(1, int(155 * env * pulse))
-                if abs(aa - self._last_art_a) >= 4:
+                aa = max(1, int(165 * env))
+                if abs(aa - self._last_art_a) >= 12 or (aa == 165 and self._last_art_a != 165):
                     self._last_art_a = aa
                     self.art_win.update(alpha=aa)
             if self.banner_win:
                 ba = max(1, int(248 * env))
-                if abs(ba - self._last_ban_a) >= 4:
+                if abs(ba - self._last_ban_a) >= 12 or (ba == 248 and self._last_ban_a != 248):
                     self._last_ban_a = ba
                     self.banner_win.update(alpha=ba)
 
         else:
-            # Stage 3 multi-beat choreography — zero SetWindowPos storms, GPU-composited veil/flash!
+            # Stage 3 multi-beat choreography — FULL-SCREEN UNCROPPED art, steady 0-upload hold during climax!
             if el < 0.75:
                 v_env = el / 0.75
-            elif el < 4.95:
-                v_env = 1.0
+            elif el < 5.05:
+                v_env = 0.92 + 0.08 * math.sin(el * 4.5)
             else:
-                v_env = max(0.0, (self.dur - el) / (self.dur - 4.95))
+                v_env = max(0.0, (self.dur - el) / (self.dur - 5.05))
             if self.veil_win:
-                self.veil_win.update(max(1, int(205 * v_env)))
+                self.veil_win.update(max(1, int(208 * v_env)))
 
             if self.art_win:
-                if el < 0.25:
-                    a_env = 0.0
-                elif el < 1.10:
-                    a_env = (el - 0.25) / 0.85
-                elif el < 4.85:
-                    a_env = 0.93 + 0.07 * math.sin(el * 3.8)
+                if el < 0.20:
+                    aa = 1
+                elif el < 1.05:
+                    aa = max(1, int(248 * ((el - 0.20) / 0.85)))
+                elif el < 5.00:
+                    aa = 248  # Steady crisp full-screen hold -> ZERO UpdateLayeredWindow uploads for 4 full seconds!
                 else:
-                    a_env = max(0.0, (self.dur - el) / (self.dur - 4.85))
-                aa = int(248 * a_env)
-                # Only upload during fade or gentle climax breathe (zero redundant full-frame ULW!)
-                if abs(aa - self._last_art_a) >= 4:
+                    aa = max(1, int(248 * max(0.0, (self.dur - el) / (self.dur - 5.00))))
+                if abs(aa - self._last_art_a) >= 14 or (aa == 248 and self._last_art_a != 248):
                     self._last_art_a = aa
                     self.art_win.update(alpha=aa)
 
@@ -2927,26 +2994,25 @@ class RitualCrisisDirector:
 
             # Inscryption personalized Deathcard slam at t=2.25s!
             if self.card_win:
-                if el >= self._card_t and el < 5.15:
+                if el >= self._card_t and el < 5.20:
                     ca = int(250 * min(1.0, (el - self._card_t) / 0.20))
-                elif el >= 5.15:
-                    ca = int(250 * max(0.0, (self.dur - el) / (self.dur - 5.15)))
+                elif el >= 5.20:
+                    ca = int(250 * max(0.0, (self.dur - el) / (self.dur - 5.20)))
                 else:
                     ca = 0
-                if abs(ca - self._last_card_a) >= 4:
+                if abs(ca - self._last_card_a) >= 12 or (ca == 250 and self._last_card_a != 250):
                     self._last_card_a = ca
                     self.card_win.update(alpha=ca)
 
             if self.banner_win:
                 if el < 0.85:
-                    b_env = 0.0
+                    ba = 0
                 elif el < 1.35:
-                    b_env = (el - 0.85) / 0.50
-                elif el < 4.95:
-                    b_env = 1.0
+                    ba = int(250 * ((el - 0.85) / 0.50))
+                elif el < 5.05:
+                    ba = 250
                 else:
-                    b_env = max(0.0, (self.dur - el) / (self.dur - 4.95))
-                ba = int(250 * b_env)
-                if abs(ba - self._last_ban_a) >= 4:
+                    ba = int(250 * max(0.0, (self.dur - el) / (self.dur - 5.05)))
+                if abs(ba - self._last_ban_a) >= 14 or (ba == 250 and self._last_ban_a != 250):
                     self._last_ban_a = ba
                     self.banner_win.update(alpha=ba)

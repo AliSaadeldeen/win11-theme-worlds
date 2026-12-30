@@ -24,7 +24,16 @@
 
 ## Updates Log
 
-### [2026-12-30 18:40 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 19:16 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Fixed the true root cause of Stage 2 & Stage 3 World Crises vanishing mid-playback (`is_fullscreen_busy()` was detecting our own full-screen `SolidAlphaVeilWindow` and calling `crisis.cancel()` within 1.5s!), restored **100% full-screen uncropped `crisis.png`** (zero pixels cut, with 0-upload steady hold during the 4s climax), upgraded **Stage 1 & Stage 2 Forbidden Overdrive visual rewards** (persistent top-center live countdown pill, supercharged double/triple-ring clicks, intense trails, orbiting idle power rings, and `3x`-threshold combo HUD), and docked the **Lore Telemetry Pill cleanly INSIDE the empty taskbar slot** (auto-offset past Widgets, zero overlap with VS Code / IDE status bars).
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Sized `SolidAlphaVeilWindow` to `(sw, sh - 1)` so Windows never flags it as fullscreen D3D, restored full-screen uncropped Stage 3 (`sw × sh-1`) & 86% Stage 2 `crisis.png` with 0-upload steady hold, added `render_overdrive_badge_hbitmap()` & `AlphaStageManager.update_overdrive_badge()`, and docked `TaskbarAtmosphereManager`'s telemetry pill cleanly inside the centered taskbar (`l + 152` if Widgets enabled else `l + 14`, vertically centered with `raise_top=True`).
+  - `engine/cursor_vfx.pyw` — Skipped `is_fullscreen_busy()` while `alpha_stage.crisis.is_active()`, wired persistent live Overdrive countdown badge, and amplified Overdrive mouse trails, idle orbiting power rings, multi-ring left-click shockwaves, and `3x`-entry combo HUD.
+- **Config / Schema / Asset Notes**: None.
+- **Verified**: `py_compile`, live full-screen uncropped Stage 2 & Stage 3 benchmark + `SHQueryUserNotificationState` non-interference check, `render_overdrive_badge_hbitmap` (Stage 1 & 2), and `cursor_vfx.pyw --theme berserk --ambient --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Never create an exact `sw × sh` topmost window without subtracting `1px` from height — Windows `SHQueryUserNotificationState` treats exact `sw × sh` topmost popups as `QUNS_BUSY` fullscreen apps!
+
+### [2026-12-30 18:40 +02:00] — Ali's Agent (Antigravity) — `aba1f58`
 - **Summary**: Eliminated Stage-2 and Stage-3 World Crisis lag/cut-off on 8 GB integrated-GPU laptops by replacing full-screen 5.3 MB GDI+ `UpdateLayeredWindow` veils/flashes with hardware-accelerated `SetLayeredWindowAttributes(LWA_ALPHA)` (`SolidAlphaVeilWindow`, ~0.01ms/frame), resizing Crisis centerpieces to compact `720×405` / `920×518` (~3× fewer pixels), starting the animation clock AFTER asset decode, removing per-frame `SetWindowPos` storms via bottom-to-top window creation order, and throttling Crisis ticks cleanly to ~28 FPS with alpha-delta deduplication.
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `SolidAlphaVeilWindow` (GPU `LWA_ALPHA` + `CreateSolidBrush`), explicit 64-bit Win32 signatures (`SetLayeredWindowAttributes`, `UnregisterClassW`, `CreateSolidBrush`), and optimized `RitualCrisisDirector` (post-load `t0`, 28 FPS throttle, `abs(alpha - last) >= 4` skip, zero mid-animation `SetWindowPos`).

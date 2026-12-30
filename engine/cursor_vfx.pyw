@@ -2568,8 +2568,9 @@ class CursorVFXOverlay:
             if not self.running:
                 return
 
-        # Smart Fullscreen Game & Video Auto-Pause (checked every 1.5s, 0% CPU)
-        if self.autopause_enabled and not self.self_test and (now - self.last_fs_check_t) >= 1.5:
+        # Smart Fullscreen Game & Video Auto-Pause (NEVER self-cancels our own World Crisis Takeover!)
+        crisis_running = bool(self.alpha_stage and self.alpha_stage.crisis.is_active())
+        if self.autopause_enabled and not self.self_test and not crisis_running and (now - self.last_fs_check_t) >= 1.5:
             self.last_fs_check_t = now
             fs_busy = is_fullscreen_busy()
             if fs_busy and not self.fullscreen_paused:
@@ -2600,6 +2601,14 @@ class CursorVFXOverlay:
                         self._spawn_ambient_item(preseed=True)
 
         effective_paused = self.paused or self.fullscreen_paused
+        # Update live Forbidden Overdrive status pill & clear expired overdrive cleanly
+        if now >= self.ritual_overdrive_until and self.ritual_overdrive_tier > 0:
+            self.ritual_overdrive_tier = 0
+            self.ritual_overdrive_until = 0.0
+        if self.alpha_stage and not self.self_test:
+            rem_od = max(0, int(math.ceil(self.ritual_overdrive_until - now))) if self.ritual_overdrive_tier > 0 else 0
+            self.alpha_stage.update_overdrive_badge(self.ritual_overdrive_tier, rem_od, effective_paused)
+
         lbtn = False
         if not effective_paused:
             mx, my = self._get_cursor_local()
@@ -2693,14 +2702,21 @@ class CursorVFXOverlay:
                 dist = math.hypot(mx - self.last_mx, my - self.last_my)
                 if dist >= MOVE_THRESHOLD_PX and (now - self.last_spawn_t) >= SPAWN_COOLDOWN_S:
                     self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
-                    # Extra luminous trail sparks during Forbidden Overdrive (Stage 1 & Stage 2 reward!)
-                    if now < self.ritual_overdrive_until:
-                        for _ in range(self.ritual_overdrive_tier):
+                    # Unmistakable Forbidden Overdrive visual reward (Stage 1 = 2X luminous surge, Stage 2 = 3X unstable crackle!)
+                    if now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0:
+                        tier = self.ritual_overdrive_tier
+                        for idx_o in range(2 * tier):
+                            ang = random.uniform(0, math.tau)
+                            spd = random.uniform(45.0, 105.0 * tier * 0.65)
                             self._spawn_particle(
-                                mx + random.uniform(-6, 6), my + random.uniform(-6, 6),
-                                random.uniform(-35, 35), random.uniform(-45, 25),
-                                random.uniform(2.6, 4.4), 0.42, secondary=(random.random() < 0.5),
+                                mx + random.uniform(-8, 8), my + random.uniform(-8, 8),
+                                math.cos(ang) * spd, math.sin(ang) * spd,
+                                random.uniform(3.2, 5.4), random.uniform(0.45, 0.72),
+                                secondary=(idx_o % 2 == 0),
                             )
+                        if tier >= 2 and len(self.rings) < MAX_RINGS and random.random() < 0.22:
+                            rid = self.canvas.create_oval(mx - 5, my - 5, mx + 5, my + 5, outline=self.cfg["ring_ramp"][0], width=2)
+                            self.rings.append(ShockRing(rid, [], float(mx), float(my), max_r=36.0, life=0.34, ramp=self.cfg["ring_ramp"]))
                     if self.shake_enabled:
                         self._check_mouse_shake(mx, my, now)
                     if self.circle_vortex_enabled:
@@ -2712,8 +2728,13 @@ class CursorVFXOverlay:
                     self.shake_dir = 0
                     self.shake_anchor_x = mx
                     self.shake_anchor_y = my
-                    if self.idle_aura_enabled and (now - self.last_idle_spawn_t) >= 0.42:
+                    od_active = (now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0)
+                    idle_gap = 0.24 if od_active else 0.42
+                    if (self.idle_aura_enabled or od_active) and (now - self.last_idle_spawn_t) >= idle_gap:
                         self._spawn_idle_aura_mote(mx, my)
+                        if od_active and len(self.rings) < MAX_RINGS:
+                            rid = self.canvas.create_oval(mx - 6, my - 6, mx + 6, my + 6, outline=self.cfg["ring_ramp"][0 if self.ritual_overdrive_tier >= 2 else 1], width=2)
+                            self.rings.append(ShockRing(rid, [], float(mx), float(my), max_r=30.0 + 12.0 * self.ritual_overdrive_tier, life=0.45, ramp=self.cfg["ring_ramp"]))
                         self.last_idle_spawn_t = now
 
                 lbtn = self._key_down(VK_LBUTTON)
@@ -2722,6 +2743,17 @@ class CursorVFXOverlay:
                         self.swapper.set_pressed(True)
                     self.hold_age = 0.0
                     self._spawn_left_click_burst(mx, my)
+                    # Amplified multi-ring click shockwave during Forbidden Overdrive!
+                    if now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0:
+                        tier = self.ritual_overdrive_tier
+                        for r_idx in range(tier):
+                            if len(self.rings) < MAX_RINGS:
+                                rid = self.canvas.create_oval(mx - 8, my - 8, mx + 8, my + 8, outline=self.cfg["rclick_ramp"][0], width=3)
+                                self.rings.append(ShockRing(rid, [], float(mx), float(my), max_r=68.0 + r_idx * 26.0, life=0.48 + r_idx * 0.12, ramp=self.cfg["rclick_ramp"]))
+                        for k in range(6 * tier):
+                            ang = (k / float(6 * tier)) * math.tau
+                            spd = random.uniform(75.0, 145.0)
+                            self._spawn_particle(mx, my, math.cos(ang) * spd, math.sin(ang) * spd, random.uniform(3.2, 5.2), 0.55, secondary=(k % 2 == 0))
                     self._update_hold_seal(mx, my, dt)
                 elif lbtn:
                     self._update_hold_seal(mx, my, dt)
@@ -2789,7 +2821,8 @@ class CursorVFXOverlay:
                                     random.uniform(0.32, 0.58),
                                     secondary=(random.random() < 0.45),
                                 )
-                            if self.alpha_stage and self.typing_combo >= 6 and not self.in_study_app:
+                            min_show = 3 if (now < self.ritual_overdrive_until and self.ritual_overdrive_tier > 0) else 6
+                            if self.alpha_stage and self.typing_combo >= min_show and not self.in_study_app:
                                 self.alpha_stage.show_combo_hud(self.typing_combo)
 
                         if self.key_foley_enabled and not self.mute_all_audio and not self.ambient_audio_playing and not self.self_test:
