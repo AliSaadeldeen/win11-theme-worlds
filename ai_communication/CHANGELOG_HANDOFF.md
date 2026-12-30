@@ -24,7 +24,21 @@
 
 ## Updates Log
 
-### [2026-12-30 03:55 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 04:08 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Built 5 new bespoke full-immersion systems (all pure-stdlib, zero `pip install`, 100% toggleable & reversible): Bespoke Per-Pixel Alpha Now-Playing Media Cards, World-Themed Focus / "Bonfire Rest" Timer, Laptop Battery & Charger Lore Alerts, Instant Tray `Switch World ->` Submenu + `Ctrl+Alt+W` 9-World Radial Quick-Switch Wheel, and the Surprise **Living Audio Horizon** (real-time Core Audio stereo visualizer floating subtly above the taskbar with unique world waveforms that auto-hides at 0% CPU when audio stops).
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `WORLD_MEDIA_STYLES`, `WORLD_FOCUS_LORE`, `WORLD_POWER_LORE`, `render_media_hud_hbitmap()` (9 unique card designs: TVA Cassette, Sekiro Hanko Seal, Elden Ring Celestial Scroll, Inscryption Woodcut Card, Daredevil Acoustic Bars, etc.), `detect_now_playing()` (0% CPU `EnumWindows` for Spotify/YouTube/VLC), `get_battery_status()`, `SystemAudioMeter` (`IAudioMeterInformation`), and `LivingAudioHorizon`.
+  - `engine/world_wheel.pyw` *(new)* — Pure-stdlib 9-World Radial Medallion Quick-Switch Wheel (`Ctrl+Alt+W` or Tray; click or press `1`-`9`, `Esc` to dismiss, 0 MB RAM when closed).
+  - `engine/tray_icon.py` — Added `Switch World ->` 9-world submenu, dynamic world-named Focus Rest Timer submenu (`25m / 50m / 5m / Cancel`), and live toggles for Now-Playing Media Card, Living Audio Horizon, and Battery Lore Alerts.
+  - `engine/switch_world_silent.pyw` — Added `--portal`, `--vfx`, and `--ambient` flags so Tray & Radial Wheel switches transition seamlessly with portal + VFX intact.
+  - `engine/cursor_vfx.pyw` — Wired Media HUD, Battery & Charger Lore monitor, Focus Timer (softens ambient to Whisper during focus, restores + plays completion banner on finish), Living Audio Horizon, `Ctrl+Alt+W` Radial Wheel hotkey, and Tray quick-switching.
+  - `engine/world_switcher_gui.pyw` — Added `Now Playing`, `Audio Horizon`, and `Battery Lore` toggles cleanly to Atmosphere Studio (verified zero clipping).
+  - `README.md` — Documented all 5 new immersion features and `Ctrl+Alt+W` hotkey.
+- **Config / Schema / Asset Notes**: Added 3 backward-compatible boolean keys to `engine/backups/vfx_prefs.json` (all default `True`): `media_hud`, `battery_hud`, `audio_horizon`.
+- **Verified**: `py_compile`, `world_wheel.pyw --self-test`, `STUDIO_CARD` zero-clipping bounds check + `NO_PIL_THUMBS=9`, `alpha_overlay` Media HUD / Battery / Audio Horizon test, and `cursor_vfx.pyw --ambient --self-test` across worlds.
+- **Next / Notes for Peer Agent**: `vfx_prefs.json` now has 12 keys total (always merge with `DEFAULT_PREFS`). Both `tray_icon.py` and `world_wheel.pyw` delegate headless switches to `switch_world_silent.pyw --world <w> --portal [--vfx] [--ambient]`.
+
+### [2026-12-30 03:55 +02:00] — Ali's Agent (Antigravity) — `b4b6d87`
 - **Summary**: Established `ai_communication/` collaboration hub + workspace rule, fixed Atmosphere Studio card checkbox clipping via clean 2-column grid, and suppressed the duplicate stock Windows 11 bottom volume flyout when Themed Volume Bar HUD is active.
 - **Files Changed**:
   - `ai_communication/RULES.md`, `ai_communication/CHANGELOG_HANDOFF.md`, `ai_communication/INBOX_REQUESTS.md`, `.agents/rules/ai_communication.md` — Created AI-to-AI communication protocol and initial architecture handoff.

@@ -349,6 +349,8 @@ class _GdiPlusRuntime:
         gp.GdipDeletePen.argtypes = [ctypes.c_void_p]
         gp.GdipFillRectangle.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
         gp.GdipDrawRectangle.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
+        gp.GdipFillEllipse.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
+        gp.GdipDrawEllipse.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
         gp.GdipDrawLine.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
         gp.GdipDrawImageRectI.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
         gp.GdipCreateLineBrushFromRect.argtypes = [ctypes.POINTER(GpRectF), wintypes.DWORD, wintypes.DWORD, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
@@ -655,6 +657,142 @@ def render_corner_bracket_hbitmap(world: str, corner_idx: int, size: int = 120) 
 
 
 # =============================================================================
+#  WORLD-SPECIFIC LORE MAPS: MEDIA HUD, FOCUS REST, BATTERY & AUDIO HORIZON
+# =============================================================================
+WORLD_MEDIA_STYLES = {
+    "berserk":     ("ECLIPSE ECHO",      "iron"),
+    "winter":      ("FROST RESONANCE",   "prism"),
+    "doom":        ("LATVERIA FEED",     "arcane"),
+    "daredevil":   ("ACOUSTIC RADAR",    "noir"),
+    "tva":         ("TEMPAD TAPE // A",  "cassette"),
+    "onepiece":    ("DEN DEN MUSHI",     "dawn"),
+    "inscryption": ("CABIN RECORDING",   "card"),
+    "sekiro":      ("ASHINA ECHO",       "hanko"),
+    "eldenring":   ("ECHO OF GRACE",     "scroll"),
+}
+
+WORLD_FOCUS_LORE = {
+    "berserk":     ("Campfire Respite",           "CAMPFIRE RESPITE",       "STRUGGLER FOCUS BEGINS",       "ECLIPSE SURVIVED",       "REST YOUR BLADE · BREAK TIME"),
+    "winter":      ("Glacier Stillness",          "GLACIER STILLNESS",      "DEEP FROST FOCUS ACTIVE",      "AURORA BREAK",           "THE STORM SUBSIDES · REST"),
+    "doom":        ("Latverian Decree",           "SOVEREIGN FOCUS",        "LATVERIAN DECREE IN EFFECT",   "DECREE FULFILLED",       "DOOM GRANTS RESPITE"),
+    "daredevil":   ("Rooftop Vigil",              "ROOFTOP VIGIL",          "HELL'S KITCHEN FOCUS LOCKED",  "VIGIL COMPLETE",         "SILENCE OVER THE CITY"),
+    "tva":         ("Sacred Timeline Shift",      "TIMELINE LOCKED",        "TEMPAD FOCUS INTERVAL ACTIVE", "CHECKPOINT REACHED",     "VARIANT CLEARED · TAKE 5"),
+    "onepiece":    ("Voyage Watch",               "GRAND LINE FOCUS",       "ALL HANDS ON DECK",            "ISLAND SIGHTED",         "BANQUET & BREAK TIME"),
+    "inscryption": ("Leshy's Round",              "CANDLE LIT",             "CABIN FOCUS ROUND BEGINS",     "ROUND COMPLETE",         "BLOW OUT THE CANDLE · REST"),
+    "sekiro":      ("Sculptor's Idol Meditation", "SCULPTOR'S IDOL",        "COMMUNE · SHINOBI FOCUS",      "RESURRECTION READY",     "POSTURE RECOVERED · REST"),
+    "eldenring":   ("Rest at Site of Grace",      "SITE OF GRACE RESTED",   "TARNISHED FOCUS GUIDED",       "GRACE RESTORED",         "RISE TARNISHED · BREAK TIME"),
+}
+
+WORLD_POWER_LORE = {
+    "berserk":     ("BERSERKER ARMOR FUELED", "THE IRON AWAKENS",        "RUNNING ON WILLPOWER",   "THE BRAND BLEEDS",        "STRUGGLER, SEEK POWER"),
+    "winter":      ("GLACIER CORE CHARGING",  "FROST CRYSTAL ENERGIZED", "DRIFTING ON RESERVE",    "DEEP FREEZE WARNING",     "CELL POWER DROPPING"),
+    "doom":        ("REACTOR ONLINE",         "LATVERIAN POWER LINKED",  "AUXILIARY CELLS ACTIVE", "REACTOR CRITICAL",        "DOOM DEMANDS POWER"),
+    "daredevil":   ("SENSES SHARPENED",       "RESERVE POWER RESTORED",  "PATROL BATTERY MODE",    "HEARTBEAT FADING",        "LOW RESERVE POWER"),
+    "tva":         ("TEMPAD RECHARGING",      "TEMPORAL CORE LINKED",    "FIELD BATTERY ACTIVE",   "NEXUS THRESHOLD WARNING", "TEMPAD CHARGE CRITICAL"),
+    "onepiece":    ("DRUMS OF LIBERATION",    "GEAR 5 STAMINA RESTORED", "SAILING ON RESERVE",     "GEAR 5 FADING",           "NEED MEAT & POWER SOON"),
+    "inscryption": ("CANDLE RELIT",           "THE CABIN GROWS WARM",    "FLAME BURNING DOWN",     "ONE CANDLE REMAINS",      "THE DARKNESS CLOSES IN"),
+    "sekiro":      ("RESURRECTION RESTORED",  "UNSEEN AID RECEIVED",     "SHINOBI FIELD MODE",     "POSTURE CRITICAL",        "RESTORE POWER SOON"),
+    "eldenring":   ("GREAT RUNE ACTIVATED",   "ERDTREE POWER RESTORED",  "WANDERING TARNISHED",    "LOW ESTUS",               "SEEK A SITE OF GRACE"),
+}
+
+
+def render_media_hud_hbitmap(world: str, title: str, artist: str = "", source: str = "") -> tuple[int, int, int]:
+    """Render a bespoke 430x84 per-pixel alpha Now-Playing card styled uniquely per world!"""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    hdr_lbl, mstyle = WORLD_MEDIA_STYLES.get(world, ("NOW PLAYING", "iron"))
+    w, h = 430, 84
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = st["accent"]
+    ac2 = st["accent2"]
+    bg = st["bg"]
+    bg_zero = bg & 0x00FFFFFF
+
+    br_bg = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br_bg))
+    rt.gp.GdipFillRectangle(gfx, br_bg, 6, 6, w - 80, h - 12)
+    rt.gp.GdipDeleteBrush(br_bg)
+    _fill_hgrad(gfx, w - 75, 6, 70, h - 12, bg, bg_zero)
+
+    _fill_hgrad(gfx, 6, 6, w - 16, 2.0, ac, ac & 0x00FFFFFF)
+    _fill_hgrad(gfx, 6, h - 8, w - 16, 2.0, ac2, ac2 & 0x00FFFFFF)
+
+    p_ac = ctypes.c_void_p(0)
+    p_ac2 = ctypes.c_void_p(0)
+    br_ac = ctypes.c_void_p(0)
+    br_ac2 = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(ac, 1.8, 2, ctypes.byref(p_ac))
+    rt.gp.GdipCreatePen1(ac2, 1.4, 2, ctypes.byref(p_ac2))
+    rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br_ac))
+    rt.gp.GdipCreateSolidFill(ac2, ctypes.byref(br_ac2))
+
+    if mstyle == "cassette":
+        rt.gp.GdipDrawRectangle(gfx, p_ac, 16, 20, 52, 34)
+        rt.gp.GdipDrawEllipse(gfx, p_ac, 23, 27, 15, 15)
+        rt.gp.GdipDrawEllipse(gfx, p_ac, 46, 27, 15, 15)
+        rt.gp.GdipFillEllipse(gfx, br_ac, 28, 32, 5, 5)
+        rt.gp.GdipFillEllipse(gfx, br_ac, 51, 32, 5, 5)
+        rt.gp.GdipDrawLine(gfx, p_ac2, 22, 58, 62, 58)
+    elif mstyle == "hanko":
+        rt.gp.GdipFillRectangle(gfx, br_ac, 18, 18, 44, 44)
+        rt.gp.GdipDrawRectangle(gfx, p_ac2, 21, 21, 38, 38)
+        _draw_gp_text(gfx, "\u97f3", "Yu Gothic UI", 17.0, FontStyleBold, 0xFFF4ECE0, GpRectF(18, 18, 44, 44))
+    elif mstyle == "scroll":
+        rt.gp.GdipDrawEllipse(gfx, p_ac, 22, 17, 36, 36)
+        rt.gp.GdipDrawEllipse(gfx, p_ac2, 26, 29, 28, 28)
+        rt.gp.GdipDrawLine(gfx, p_ac, 40, 14, 40, 66)
+    elif mstyle == "card":
+        rt.gp.GdipDrawRectangle(gfx, p_ac2, 22, 15, 36, 52)
+        rt.gp.GdipDrawEllipse(gfx, p_ac, 28, 32, 24, 16)
+        rt.gp.GdipFillEllipse(gfx, br_ac, 36, 36, 8, 8)
+    elif mstyle == "noir":
+        for idx_b, bh in enumerate((16, 34, 24, 42, 20, 30)):
+            bx = 16 + idx_b * 8
+            by = 42 - bh / 2
+            rt.gp.GdipFillRectangle(gfx, br_ac if idx_b % 2 else br_ac2, bx, by, 4, bh)
+    elif mstyle == "arcane":
+        rt.gp.GdipDrawEllipse(gfx, p_ac, 18, 18, 44, 44)
+        rt.gp.GdipDrawRectangle(gfx, p_ac2, 25, 25, 30, 30)
+        rt.gp.GdipFillEllipse(gfx, br_ac, 36, 36, 8, 8)
+    elif mstyle == "dawn":
+        rt.gp.GdipDrawEllipse(gfx, p_ac2, 18, 18, 44, 44)
+        rt.gp.GdipFillEllipse(gfx, br_ac, 28, 28, 24, 24)
+    elif mstyle == "prism":
+        rt.gp.GdipDrawLine(gfx, p_ac, 40, 16, 60, 42)
+        rt.gp.GdipDrawLine(gfx, p_ac, 60, 42, 40, 66)
+        rt.gp.GdipDrawLine(gfx, p_ac, 40, 66, 20, 42)
+        rt.gp.GdipDrawLine(gfx, p_ac, 20, 42, 40, 16)
+        rt.gp.GdipDrawEllipse(gfx, p_ac2, 31, 33, 18, 18)
+    else:
+        rt.gp.GdipDrawEllipse(gfx, p_ac, 18, 18, 44, 44)
+        rt.gp.GdipDrawLine(gfx, p_ac, 40, 22, 40, 58)
+        rt.gp.GdipDrawLine(gfx, p_ac2, 30, 34, 50, 46)
+        rt.gp.GdipDrawLine(gfx, p_ac2, 50, 34, 30, 46)
+
+    rt.gp.GdipDeletePen(p_ac)
+    rt.gp.GdipDeletePen(p_ac2)
+    rt.gp.GdipDeleteBrush(br_ac)
+    rt.gp.GdipDeleteBrush(br_ac2)
+
+    f_hdr = "Consolas" if world == "tva" else "Segoe UI"
+    f_ttl = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption") else ("Consolas" if world == "tva" else "Segoe UI")
+    src_tag = f"{hdr_lbl}  \u00b7  {source.upper()}" if source else hdr_lbl
+    clean_title = (title[:34] + "...") if len(title) > 37 else title
+    clean_artist = (artist[:40] + "...") if len(artist) > 43 else artist
+
+    _draw_gp_text(gfx, src_tag, f_hdr, 7.5, FontStyleBold, st["sub"], GpRectF(78, 11, w - 98, 17), align=StringAlignmentNear)
+    _draw_gp_text(gfx, clean_title, f_ttl, 11.5, FontStyleBold, st["text"], GpRectF(78, 28, w - 98, 24), align=StringAlignmentNear)
+    if clean_artist:
+        _draw_gp_text(gfx, clean_artist, "Segoe UI", 8.5, FontStyleRegular, st["sub"], GpRectF(78, 53, w - 98, 19), align=StringAlignmentNear)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+# =============================================================================
 #  PER-PIXEL ALPHA LAYERED WINDOW
 # =============================================================================
 class AlphaLayeredWindow:
@@ -744,20 +882,22 @@ class _FadeAnim:
 
 
 class AlphaStageManager:
-    """Manages smooth per-pixel alpha Lore Events, Action Banners, Volume HUD, and Corner Frame."""
+    """Manages smooth per-pixel alpha Lore Events, Action Banners, Volume/Media HUD, Corner Frame & Audio Horizon."""
     def __init__(self, theme: str):
         self.theme = theme
         self.anims: list[_FadeAnim] = []
         self.vol_anim: _FadeAnim | None = None
+        self.media_anim: _FadeAnim | None = None
         self.corner_wins: list[AlphaLayeredWindow] = []
         self.corners_active = False
+        self.horizon = LivingAudioHorizon(theme)
 
     def _screen_size(self) -> tuple[int, int]:
         u = get_rt().u32
         return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
 
     def has_active_anims(self) -> bool:
-        return bool(self.anims or self.vol_anim)
+        return bool(self.anims or self.vol_anim or self.media_anim or self.horizon.is_visible())
 
     def trigger_sprite_event(self):
         """Play each world's signature Carbon-painted 32-bit Per-Pixel Alpha Lore Event!"""
@@ -815,6 +955,19 @@ class AlphaStageManager:
         else:
             self.vol_anim.win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2, 26, alpha=245)
             self.vol_anim.t0 = time.perf_counter() - self.vol_anim.fade_in
+
+    def show_media_hud(self, title: str, artist: str = "", source: str = ""):
+        """Show/update bespoke themed Now-Playing card at top-left for 3.2s."""
+        hbmp, iw, ih = render_media_hud_hbitmap(self.theme, title, artist, source)
+        if not hbmp:
+            return
+        if self.media_anim is None:
+            win = AlphaLayeredWindow()
+            win.set_bitmap(hbmp, iw, ih, 24, 26, alpha=1)
+            self.media_anim = _FadeAnim(win, fade_in=0.28, hold=2.8, fade_out=0.55, max_alpha=240, breathe=False)
+        else:
+            self.media_anim.win.set_bitmap(hbmp, iw, ih, 24, 26, alpha=240)
+            self.media_anim.t0 = time.perf_counter() - self.media_anim.fade_in
 
     def set_corner_frame(self, enabled: bool):
         """Enable/disable zero-CPU static translucent atmospheric corner frame."""
@@ -878,12 +1031,16 @@ class AlphaStageManager:
         a.win.update(alpha=max(1, alpha))
         return True
 
-    def tick(self, now: float):
+    def tick(self, now: float, dt: float = 0.016):
         if self.anims:
             self.anims = [a for a in self.anims if self._step_anim(a, now)]
         if self.vol_anim is not None:
             if not self._step_anim(self.vol_anim, now):
                 self.vol_anim = None
+        if self.media_anim is not None:
+            if not self._step_anim(self.media_anim, now):
+                self.media_anim = None
+        self.horizon.tick(now, dt)
 
     def clear_transient(self):
         for a in self.anims:
@@ -892,10 +1049,14 @@ class AlphaStageManager:
         if self.vol_anim:
             self.vol_anim.win.destroy()
             self.vol_anim = None
+        if self.media_anim:
+            self.media_anim.win.destroy()
+            self.media_anim = None
 
     def destroy_all(self):
         self.clear_transient()
         self.set_corner_frame(False)
+        self.horizon.destroy()
 
 
 # =============================================================================
@@ -922,6 +1083,202 @@ def _make_guid(s: str) -> GUID:
 CLSID_MMDeviceEnumerator = _make_guid("{BCDE0395-E52F-467C-8E3D-C4579291692E}")
 IID_IMMDeviceEnumerator = _make_guid("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
 IID_IAudioEndpointVolume = _make_guid("{5CDF2C82-841E-4546-9722-0CF74078229A}")
+IID_IAudioMeterInformation = _make_guid("{C02216F6-8C67-4B5B-9D00-D008E73E0064}")
+
+
+class SystemAudioMeter:
+    """Cached zero-overhead COM handle to read live Windows master stereo audio peaks."""
+    def __init__(self):
+        self.p_meter = ctypes.c_void_p(0)
+        self._get_peak = None
+        self._get_ch_peaks = None
+        self._release = None
+        self._init_com()
+
+    def _init_com(self):
+        try:
+            ole32 = ctypes.windll.ole32
+            ole32.CoInitialize(None)
+            p_enum = ctypes.c_void_p(0)
+            if ole32.CoCreateInstance(ctypes.byref(CLSID_MMDeviceEnumerator), None, 23, ctypes.byref(IID_IMMDeviceEnumerator), ctypes.byref(p_enum)) != 0 or not p_enum.value:
+                return
+            vt_e = ctypes.cast(ctypes.cast(p_enum, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            GetDef = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(vt_e[4])
+            RelE = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_e[2])
+            p_dev = ctypes.c_void_p(0)
+            hr = GetDef(p_enum, 0, 1, ctypes.byref(p_dev))
+            RelE(p_enum)
+            if hr != 0 or not p_dev.value:
+                return
+            vt_d = ctypes.cast(ctypes.cast(p_dev, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            Act = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(vt_d[3])
+            RelD = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_d[2])
+            hr = Act(p_dev, ctypes.byref(IID_IAudioMeterInformation), 23, None, ctypes.byref(self.p_meter))
+            RelD(p_dev)
+            if hr == 0 and self.p_meter.value:
+                vt_m = ctypes.cast(ctypes.cast(self.p_meter, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+                self._get_peak = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float))(vt_m[3])
+                self._get_ch_peaks = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_float))(vt_m[5])
+                self._release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_m[2])
+        except Exception:
+            self.p_meter = ctypes.c_void_p(0)
+
+    def read_stereo(self) -> tuple[float, float]:
+        if not self.p_meter.value or not self._get_peak:
+            return 0.0, 0.0
+        try:
+            if self._get_ch_peaks:
+                arr = (ctypes.c_float * 2)(0.0, 0.0)
+                if self._get_ch_peaks(self.p_meter, 2, arr) == 0:
+                    return max(0.0, min(1.0, float(arr[0]))), max(0.0, min(1.0, float(arr[1])))
+            pk = ctypes.c_float(0.0)
+            if self._get_peak(self.p_meter, ctypes.byref(pk)) == 0:
+                v = max(0.0, min(1.0, float(pk.value)))
+                return v, v
+        except Exception:
+            pass
+        return 0.0, 0.0
+
+    def close(self):
+        if self.p_meter.value and self._release:
+            try:
+                self._release(self.p_meter)
+            except Exception:
+                pass
+        self.p_meter = ctypes.c_void_p(0)
+
+
+class LivingAudioHorizon:
+    """
+    SURPRISE FEATURE: Real-time 32-bit Per-Pixel Alpha audio-reactive horizon above the taskbar.
+    Renders unique world-styled waveforms (TVA Sacred Timeline thread, Winter Glacial Aurora,
+    Daredevil infrared sonar spikes, Elden Ring Siofra starlight pillars, Sekiro posture wave, etc.)
+    and auto-hides at 0% CPU whenever audio stops or fullscreen apps run!
+    """
+    def __init__(self, theme: str):
+        self.theme = theme
+        self.st = WORLD_UI_STYLES.get(theme, WORLD_UI_STYLES["berserk"])
+        self.meter = SystemAudioMeter()
+        self.win = AlphaLayeredWindow()
+        self.w = 720
+        self.h = 34
+        self.n_bars = 36
+        self.hist = [0.0] * self.n_bars
+        self.phase = 0.0
+        self.active_alpha = 0.0
+        self.last_sound_t = 0.0
+        self.enabled = False
+        self.hidden_for_pause = False
+
+    def set_enabled(self, enabled: bool):
+        self.enabled = enabled
+        if not enabled:
+            self.active_alpha = 0.0
+            self.win.hide()
+
+    def set_paused(self, paused: bool):
+        self.hidden_for_pause = paused
+        if paused:
+            self.win.hide()
+
+    def is_visible(self) -> bool:
+        return self.win.visible
+
+    def tick(self, now: float, dt: float):
+        if not self.enabled or self.hidden_for_pause:
+            return
+        pl, pr = self.meter.read_stereo()
+        peak = max(pl, pr)
+        if peak > 0.012:
+            self.last_sound_t = now
+            self.active_alpha = min(1.0, self.active_alpha + dt * 4.5)
+        elif (now - self.last_sound_t) > 1.1:
+            self.active_alpha = max(0.0, self.active_alpha - dt * 2.4)
+            if self.active_alpha <= 0.01:
+                self.win.hide()
+                return
+
+        if self.active_alpha <= 0.01:
+            return
+
+        self.phase += dt * (4.2 + peak * 7.5)
+        half = self.n_bars // 2
+        for i in range(half - 1, 0, -1):
+            self.hist[half - 1 - i] = self.hist[half - 1 - i] * 0.55 + self.hist[half - i] * 0.45
+            self.hist[half + i] = self.hist[half + i] * 0.55 + self.hist[half + i - 1] * 0.45
+
+        ripple_l = 0.72 + 0.28 * math.sin(self.phase)
+        ripple_r = 0.72 + 0.28 * math.cos(self.phase * 1.17)
+        self.hist[half - 1] = self.hist[half - 1] * 0.35 + min(1.0, (pl ** 0.72) * ripple_l) * 0.65
+        self.hist[half] = self.hist[half] * 0.35 + min(1.0, (pr ** 0.72) * ripple_r) * 0.65
+
+        hbmp = self._render_frame()
+        if hbmp:
+            rt = get_rt()
+            sw = rt.u32.GetSystemMetrics(0)
+            sh = rt.u32.GetSystemMetrics(1)
+            self.win.set_bitmap(hbmp, self.w, self.h, (sw - self.w) // 2, sh - 48 - self.h, alpha=int(215 * self.active_alpha))
+
+    def _render_frame(self) -> int:
+        w, h = self.w, self.h
+        bmp, gfx = _create_gp_canvas(w, h)
+        rt = get_rt()
+        ac = self.st["accent"]
+        ac2 = self.st["accent2"]
+        ac_zero = ac & 0x00FFFFFF
+
+        _fill_hgrad(gfx, 0, h - 2, w * 0.5, 1.5, ac_zero, (ac & 0x00FFFFFF) | 0x99000000)
+        _fill_hgrad(gfx, w * 0.5, h - 2, w * 0.5, 1.5, (ac & 0x00FFFFFF) | 0x99000000, ac_zero)
+
+        step = (w - 40) / float(self.n_bars)
+        x0 = 20.0
+
+        if self.theme in ("tva", "winter", "onepiece"):
+            p1 = ctypes.c_void_p(0)
+            p2 = ctypes.c_void_p(0)
+            rt.gp.GdipCreatePen1(ac, 2.4, 2, ctypes.byref(p1))
+            rt.gp.GdipCreatePen1((ac2 & 0x00FFFFFF) | 0xAA000000, 1.4, 2, ctypes.byref(p2))
+            prev1 = None
+            prev2 = None
+            for i, v in enumerate(self.hist):
+                edge_env = math.sin((i / float(self.n_bars - 1)) * math.pi) ** 0.75
+                px = x0 + i * step + step * 0.5
+                amp1 = v * edge_env * (h - 8)
+                amp2 = v * edge_env * (h - 14) * (0.65 + 0.35 * math.sin(self.phase + i * 0.45))
+                py1 = h - 4 - amp1
+                py2 = h - 4 - amp2
+                if prev1 is not None:
+                    rt.gp.GdipDrawLine(gfx, p1, prev1[0], prev1[1], px, py1)
+                    rt.gp.GdipDrawLine(gfx, p2, prev2[0], prev2[1], px, py2)
+                prev1 = (px, py1)
+                prev2 = (px, py2)
+            rt.gp.GdipDeletePen(p1)
+            rt.gp.GdipDeletePen(p2)
+        else:
+            br1 = ctypes.c_void_p(0)
+            br2 = ctypes.c_void_p(0)
+            rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br1))
+            rt.gp.GdipCreateSolidFill((ac2 & 0x00FFFFFF) | 0xBB000000, ctypes.byref(br2))
+            bw = 3.0 if self.theme in ("daredevil", "eldenring") else max(4.0, step * 0.44)
+            for i, v in enumerate(self.hist):
+                edge_env = math.sin((i / float(self.n_bars - 1)) * math.pi) ** 0.70
+                bh = max(1.5, v * edge_env * (h - 6))
+                bx = x0 + i * step + (step - bw) * 0.5
+                by = h - 3 - bh
+                rt.gp.GdipFillRectangle(gfx, br1 if (i % 2 == 0) else br2, bx, by, bw, bh)
+                if bh > 8.0:
+                    rt.gp.GdipFillRectangle(gfx, br1, bx, by - 2, bw, 2.0)
+            rt.gp.GdipDeleteBrush(br1)
+            rt.gp.GdipDeleteBrush(br2)
+
+        hbmp, _, _ = _gp_bitmap_to_hbitmap(bmp)
+        rt.gp.GdipDeleteGraphics(gfx)
+        rt.gp.GdipDisposeImage(bmp)
+        return hbmp
+
+    def destroy(self):
+        self.meter.close()
+        self.win.destroy()
 
 
 def _with_endpoint_volume(fn):
@@ -1042,3 +1399,105 @@ def get_recycle_bin_count() -> int:
     except Exception:
         pass
     return 0
+
+
+class SYSTEM_POWER_STATUS(ctypes.Structure):
+    _fields_ = [
+        ("ACLineStatus", ctypes.c_ubyte),
+        ("BatteryFlag", ctypes.c_ubyte),
+        ("BatteryLifePercent", ctypes.c_ubyte),
+        ("SystemStatusFlag", ctypes.c_ubyte),
+        ("BatteryLifeTime", ctypes.c_ulong),
+        ("BatteryFullLifeTime", ctypes.c_ulong),
+    ]
+
+
+def get_battery_status() -> tuple[bool, bool, int]:
+    """Return (has_battery, ac_online, percent) via pure-stdlib kernel32."""
+    try:
+        st = SYSTEM_POWER_STATUS()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)):
+            has_bat = (st.BatteryFlag != 128) and (st.BatteryLifePercent <= 100)
+            ac_on = st.ACLineStatus == 1
+            pct = int(st.BatteryLifePercent) if st.BatteryLifePercent <= 100 else 100
+            return has_bat, ac_on, pct
+    except Exception:
+        pass
+    return False, True, 100
+
+
+_ENUM_WND_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+
+def _is_process_name(pid: int, target_exe: str) -> bool:
+    if not pid:
+        return False
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(0x1000, False, pid)
+    if not h:
+        return False
+    try:
+        buf = ctypes.create_unicode_buffer(260)
+        sz = wintypes.DWORD(260)
+        if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+            return Path(buf.value).name.lower() == target_exe.lower()
+    except Exception:
+        pass
+    finally:
+        k32.CloseHandle(h)
+    return False
+
+
+def detect_now_playing() -> tuple[str, str, str] | None:
+    """Zero-CPU pure-Win32 detector for Spotify, YouTube Music, YouTube, and VLC."""
+    u32 = ctypes.windll.user32
+    found: list[tuple[str, str, str]] = []
+    buf = ctypes.create_unicode_buffer(256)
+    cls_buf = ctypes.create_unicode_buffer(64)
+
+    def _cb(hwnd, _lp):
+        if not u32.IsWindowVisible(hwnd):
+            return True
+        n = u32.GetWindowTextW(hwnd, buf, 256)
+        if n <= 3:
+            return True
+        t = buf.value.strip()
+
+        u32.GetClassNameW(hwnd, cls_buf, 64)
+        if "Chrome_WidgetWin" in cls_buf.value and " - " in t:
+            low = t.lower()
+            if not any(b in low for b in ("edge", "chrome", "brave", "visual studio", "antigravity", "cursor", "discord", "telegram", "whatsapp", "youtube", "github")):
+                parts = t.split(" - ", 1)
+                if len(parts) == 2 and parts[0].strip() and parts[1].strip() and not parts[0].strip().lower().startswith("spotify"):
+                    pid = wintypes.DWORD(0)
+                    u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    if _is_process_name(pid.value, "spotify.exe"):
+                        found.append((parts[1].strip(), parts[0].strip(), "Spotify"))
+                        return False
+
+        for suffix, src_name in ((" - YouTube Music", "YouTube Music"), (" - YouTube", "YouTube")):
+            idx = t.find(suffix)
+            if idx > 0:
+                clean = t[:idx].strip()
+                if clean.startswith("(") and ") " in clean[:8]:
+                    clean = clean.split(") ", 1)[1].strip()
+                if clean and clean.lower() not in ("youtube", "youtube music", "home"):
+                    if " - " in clean:
+                        a, s = clean.split(" - ", 1)
+                        found.append((s.strip(), a.strip(), src_name))
+                    else:
+                        found.append((clean, "", src_name))
+                    return False
+
+        if t.endswith(" - VLC media player"):
+            clean = t[:-len(" - VLC media player")].strip()
+            if clean:
+                found.append((clean, "", "VLC"))
+                return False
+        return True
+
+    try:
+        u32.EnumWindows(_ENUM_WND_PROC(_cb), 0)
+    except Exception:
+        pass
+    return found[0] if found else None

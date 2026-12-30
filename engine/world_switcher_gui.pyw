@@ -37,6 +37,9 @@ DEFAULT_VFX_PREFS = {
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
+    "media_hud": True,
+    "battery_hud": True,
+    "audio_horizon": True,
 }
 
 
@@ -48,7 +51,11 @@ def load_vfx_prefs() -> dict:
             if isinstance(data, dict):
                 if data.get("intensity") in ("whisper", "balanced", "storm"):
                     prefs["intensity"] = data["intensity"]
-                for k in ("events_auto", "event_sound", "shake", "autopause", "vol_hud", "action_banners", "corner_frame", "ambient_audio"):
+                for k in (
+                    "events_auto", "event_sound", "shake", "autopause",
+                    "vol_hud", "action_banners", "corner_frame", "ambient_audio",
+                    "media_hud", "battery_hud", "audio_horizon",
+                ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
     except Exception:
@@ -163,6 +170,9 @@ class WorldSwitcherApp:
         self.action_banners_var = tk.BooleanVar(value=prefs["action_banners"])
         self.corner_frame_var = tk.BooleanVar(value=prefs["corner_frame"])
         self.ambient_audio_var = tk.BooleanVar(value=prefs["ambient_audio"])
+        self.media_hud_var = tk.BooleanVar(value=prefs["media_hud"])
+        self.battery_hud_var = tk.BooleanVar(value=prefs["battery_hud"])
+        self.audio_horizon_var = tk.BooleanVar(value=prefs["audio_horizon"])
 
         self.ambient_lbl_var = tk.StringVar(value="")
         self.insp_title_var = tk.StringVar(value="")
@@ -332,14 +342,16 @@ class WorldSwitcherApp:
         grid_items = [
             (0, 0, "Art Events",    self.events_auto_var),
             (0, 1, "Volume HUD",    self.vol_hud_var),
-            (1, 0, "Lore Banners",  self.action_banners_var),
-            (1, 1, "Corner Frame",  self.corner_frame_var),
-            (2, 0, "Ambient Audio", self.ambient_audio_var),
-            (2, 1, "Shake Surge",   self.shake_var),
+            (1, 0, "Now Playing",   self.media_hud_var),
+            (1, 1, "Audio Horizon", self.audio_horizon_var),
+            (2, 0, "Battery Lore",  self.battery_hud_var),
+            (2, 1, "Lore Banners",  self.action_banners_var),
+            (3, 0, "Corner Frame",  self.corner_frame_var),
+            (3, 1, "Shake Surge",   self.shake_var),
         ]
         for r, c, label, var in grid_items:
             tk.Checkbutton(chk_grid, text=label, variable=var, **chk_opts).grid(row=r, column=c, sticky="w")
-        tk.Checkbutton(st_card, text="Auto-Pause in Fullscreen", variable=self.autopause_var, **chk_opts).pack(fill="x", padx=7, pady=(2, 0))
+        tk.Checkbutton(st_card, text="Quiet Ambient Soundscape", variable=self.ambient_audio_var, **chk_opts).pack(fill="x", padx=7, pady=(1, 0))
 
         # Character-Select Inspector Strip
         insp = tk.Frame(self.root, bg=STRIP_BG, padx=16, pady=10)
@@ -461,6 +473,9 @@ class WorldSwitcherApp:
             "action_banners": self.action_banners_var.get(),
             "corner_frame": self.corner_frame_var.get(),
             "ambient_audio": self.ambient_audio_var.get(),
+            "media_hud": self.media_hud_var.get(),
+            "battery_hud": self.battery_hud_var.get(),
+            "audio_horizon": self.audio_horizon_var.get(),
         })
 
     def _refresh_intensity_pills(self):

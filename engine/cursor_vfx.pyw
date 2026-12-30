@@ -55,7 +55,9 @@ try:
         CMD_EVENTS_TOGGLE, CMD_EVENT_SOUND, CMD_EVENT,
         CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE,
         CMD_VOL_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
-        CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE,
+        CMD_MEDIA_HUD, CMD_BATTERY_HUD, CMD_AUDIO_HORIZON, CMD_WORLD_WHEEL,
+        CMD_FOCUS_25, CMD_FOCUS_50, CMD_FOCUS_5, CMD_FOCUS_CANCEL,
+        CMD_VOL_UP, CMD_VOL_DOWN, CMD_VOL_MUTE, CMD_SWITCH_BASE, WORLD_IDS,
         CMD_SWITCHER, CMD_QUIT,
     )
     HAS_TRAY = True
@@ -104,10 +106,14 @@ VK_E = 0x45
 VK_I = 0x49
 VK_K = 0x4B
 VK_S = 0x53
+VK_W = 0x57
 VK_Q = 0x51
 VK_VOLUME_MUTE = 0xAD
 VK_VOLUME_DOWN = 0xAE
 VK_VOLUME_UP = 0xAF
+VK_MEDIA_NEXT = 0xB0
+VK_MEDIA_PREV = 0xB1
+VK_MEDIA_PLAY_PAUSE = 0xB3
 
 # Common typing VKs for lightweight keyboard micro-sparks
 TYPING_VKS = (
@@ -276,6 +282,9 @@ DEFAULT_PREFS = {
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
+    "media_hud": True,
+    "battery_hud": True,
+    "audio_horizon": True,
 }
 
 
@@ -287,7 +296,11 @@ def load_vfx_prefs() -> dict:
             if isinstance(data, dict):
                 if data.get("intensity") in INTENSITY_CFG:
                     prefs["intensity"] = data["intensity"]
-                for k in ("events_auto", "event_sound", "shake", "autopause", "vol_hud", "action_banners", "corner_frame", "ambient_audio"):
+                for k in (
+                    "events_auto", "event_sound", "shake", "autopause",
+                    "vol_hud", "action_banners", "corner_frame", "ambient_audio",
+                    "media_hud", "battery_hud", "audio_horizon",
+                ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
     except Exception:
@@ -571,15 +584,32 @@ class CursorVFXOverlay:
         self.action_banners_enabled = prefs["action_banners"]
         self.corner_frame_enabled = prefs["corner_frame"]
         self.ambient_audio_enabled = prefs["ambient_audio"]
+        self.media_hud_enabled = prefs["media_hud"]
+        self.battery_hud_enabled = prefs["battery_hud"]
+        self.audio_horizon_enabled = prefs["audio_horizon"]
         self.ambient_audio_playing = False
         self.fullscreen_paused = False
 
-        # True 32-bit Per-Pixel Alpha Compositor for Lore Events, Action Banners, Volume HUD & Corner Frame
+        # True 32-bit Per-Pixel Alpha Compositor for Lore Events, Action Banners, Volume/Media HUD, Corner Frame & Audio Horizon
         self.alpha_stage = ao.AlphaStageManager(theme) if HAS_ALPHA else None
         self.last_recycle_count = ao.get_recycle_bin_count() if (HAS_ALPHA and not self_test) else 0
         self.last_recycle_check_t = time.perf_counter()
         self.last_usb_banner_t = 0.0
         self.last_vol_trigger_t = 0.0
+
+        # Now-Playing Media detector state (0% CPU EnumWindows)
+        self.last_media_check_t = time.perf_counter()
+        self.last_media_key = ao.detect_now_playing() if (HAS_ALPHA and not self_test) else None
+
+        # Battery & Charger Lore monitor state
+        self.last_bat_check_t = time.perf_counter()
+        self.has_battery, self.last_ac_online, self.last_bat_pct = ao.get_battery_status() if (HAS_ALPHA and not self_test) else (False, True, 100)
+        self.low_bat_warned = False
+        self.crit_bat_warned = False
+
+        # Focus / Bonfire Rest Timer state
+        self.focus_end_t = 0.0
+        self.focus_prev_intensity: str | None = None
 
         self.swapper = None if (self_test or not cursor_vfx_enabled) else LiveClickCursorSwapper(user32, theme)
 
@@ -663,6 +693,7 @@ class CursorVFXOverlay:
         self.prev_kb_hotkey = False
         self.prev_amb_hotkey = False
         self.prev_idle_hotkey = False
+        self.prev_wheel_hotkey = False
 
         self.toast_ids: list[int] = []
         self.toast_expire_t = 0.0
@@ -687,6 +718,8 @@ class CursorVFXOverlay:
 
         if self.alpha_stage and self.corner_frame_enabled and not self.self_test:
             self.alpha_stage.set_corner_frame(True)
+        if self.alpha_stage and self.audio_horizon_enabled and not self.self_test:
+            self.alpha_stage.horizon.set_enabled(True)
         if self.ambient_audio_enabled and not self.self_test:
             self._sync_ambient_audio()
 
@@ -777,6 +810,9 @@ class CursorVFXOverlay:
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
+            "media_hud": self.media_hud_enabled,
+            "battery_hud": self.battery_hud_enabled,
+            "audio_horizon": self.audio_horizon_enabled,
         })
 
     def _sync_ambient_audio(self):
@@ -810,7 +846,10 @@ class CursorVFXOverlay:
                 pass
 
     def _get_tray_state(self) -> dict:
+        flore = ao.WORLD_FOCUS_LORE.get(self.theme, ("Focus Rest Timer",))[0] if HAS_ALPHA else "Focus Rest Timer"
+        rem_min = max(0, int(math.ceil((self.focus_end_t - time.perf_counter()) / 60.0))) if self.focus_end_t > 0 else 0
         return {
+            "theme": self.theme,
             "paused": self.paused,
             "fullscreen_paused": self.fullscreen_paused,
             "cursor_vfx": self.cursor_vfx_enabled,
@@ -820,14 +859,69 @@ class CursorVFXOverlay:
             "events_auto": self.events_auto_enabled,
             "event_sound": self.event_sound_enabled,
             "vol_hud": self.vol_hud_enabled,
+            "media_hud": self.media_hud_enabled,
+            "battery_hud": self.battery_hud_enabled,
+            "audio_horizon": self.audio_horizon_enabled,
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
+            "focus_menu_label": flore,
+            "focus_rem_min": rem_min,
             "idle": self.idle_aura_enabled,
             "keys": self.kb_sparks_enabled,
             "shake": self.shake_enabled,
             "autopause": self.autopause_enabled,
         }
+
+    def _start_focus_timer(self, minutes: int):
+        if self.focus_prev_intensity is None:
+            self.focus_prev_intensity = self.intensity
+        self.focus_end_t = time.perf_counter() + minutes * 60.0
+        # Soften ambient to Whisper during deep focus so you stay in flow!
+        self.intensity = "whisper"
+        if self.alpha_stage:
+            fl = ao.WORLD_FOCUS_LORE.get(self.theme, ao.WORLD_FOCUS_LORE["eldenring"])
+            self.alpha_stage.show_lore_banner(fl[1], f"{fl[2]}  ·  {minutes} MIN", hold=2.0)
+        self._play_focus_chime()
+
+    def _cancel_focus_timer(self):
+        self.focus_end_t = 0.0
+        if self.focus_prev_intensity:
+            self.intensity = self.focus_prev_intensity
+            self.focus_prev_intensity = None
+        self._show_toast(f"{self.cfg['label']} · FOCUS TIMER CANCELLED", self.cfg["toast_fg"], 1.3)
+
+    def _play_focus_chime(self):
+        if self.self_test or self.ambient_audio_playing:
+            return
+        wav = WORLDS_DIR / self.theme / "sounds" / "notify.wav"
+        if wav.exists():
+            try:
+                winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            except Exception:
+                pass
+
+    def _open_world_wheel(self):
+        pyw = str(Path(sys.executable).with_name("pythonw.exe"))
+        args = [pyw, str(ENGINE_DIR / "world_wheel.pyw"), "--active", self.theme]
+        if self.cursor_vfx_enabled:
+            args.append("--relaunch-vfx")
+        if self.ambient_enabled:
+            args.append("--relaunch-ambient")
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen(args, cwd=str(ROOT_DIR), creationflags=flags)
+
+    def _quick_switch_world(self, target_world: str):
+        if target_world == self.theme:
+            return
+        pyw = str(Path(sys.executable).with_name("pythonw.exe"))
+        args = [pyw, str(ENGINE_DIR / "switch_world_silent.pyw"), "--world", target_world, "--portal"]
+        if self.cursor_vfx_enabled:
+            args.append("--vfx")
+        if self.ambient_enabled:
+            args.append("--ambient")
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen(args, cwd=str(ROOT_DIR), creationflags=flags)
 
     def _toggle_cursor_vfx(self):
         self.cursor_vfx_enabled = not self.cursor_vfx_enabled
@@ -923,6 +1017,32 @@ class CursorVFXOverlay:
             self._sync_ambient_audio()
             self._persist_prefs()
             self._show_toast(f"{self.cfg['label']} · AMBIENT SOUNDSCAPE {'ON' if self.ambient_audio_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_MEDIA_HUD:
+            self.media_hud_enabled = not self.media_hud_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · NOW-PLAYING CARD {'ON' if self.media_hud_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_BATTERY_HUD:
+            self.battery_hud_enabled = not self.battery_hud_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · BATTERY LORE ALERTS {'ON' if self.battery_hud_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_AUDIO_HORIZON:
+            self.audio_horizon_enabled = not self.audio_horizon_enabled
+            if self.alpha_stage:
+                self.alpha_stage.horizon.set_enabled(self.audio_horizon_enabled and not self.paused and not self.fullscreen_paused)
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · LIVING AUDIO HORIZON {'ON' if self.audio_horizon_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_WORLD_WHEEL:
+            self._open_world_wheel()
+        elif cmd == CMD_FOCUS_25:
+            self._start_focus_timer(25)
+        elif cmd == CMD_FOCUS_50:
+            self._start_focus_timer(50)
+        elif cmd == CMD_FOCUS_5:
+            self._start_focus_timer(5)
+        elif cmd == CMD_FOCUS_CANCEL:
+            self._cancel_focus_timer()
+        elif CMD_SWITCH_BASE <= cmd < CMD_SWITCH_BASE + len(WORLD_IDS):
+            self._quick_switch_world(WORLD_IDS[cmd - CMD_SWITCH_BASE])
         elif cmd == CMD_USB_ARRIVED:
             now = time.perf_counter()
             if self.action_banners_enabled and self.alpha_stage and not self.paused and not self.fullscreen_paused and (now - self.last_usb_banner_t) >= 3.0:
@@ -953,12 +1073,15 @@ class CursorVFXOverlay:
             if self.alpha_stage:
                 self.alpha_stage.clear_transient()
                 self.alpha_stage.set_corners_hidden(True)
+                self.alpha_stage.horizon.set_paused(True)
             self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · PAUSED  (Ctrl+Alt+S)", "#FF5E6C", 1.3)
         else:
             self.last_mx, self.last_my = self._get_cursor_local()
-            if self.alpha_stage and self.corner_frame_enabled:
-                self.alpha_stage.set_corners_hidden(False)
+            if self.alpha_stage:
+                if self.corner_frame_enabled:
+                    self.alpha_stage.set_corners_hidden(False)
+                self.alpha_stage.horizon.set_paused(False)
             self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · RESUMED", self.cfg["toast_fg"], 1.1)
 
@@ -1560,6 +1683,11 @@ class CursorVFXOverlay:
             self._show_toast(f"{self.cfg['label']} · IDLE AURA {st}  (Ctrl+Alt+I)", self.cfg["toast_fg"], 1.2)
         self.prev_idle_hotkey = idle_combo
 
+        wheel_combo = ctrl and alt and self._key_down(VK_W)
+        if wheel_combo and not self.prev_wheel_hotkey:
+            self._open_world_wheel()
+        self.prev_wheel_hotkey = wheel_combo
+
         return True
 
     def _update_vfx(self, dt: float, now: float):
@@ -1821,13 +1949,16 @@ class CursorVFXOverlay:
                 if self.alpha_stage:
                     self.alpha_stage.clear_transient()
                     self.alpha_stage.set_corners_hidden(True)
+                    self.alpha_stage.horizon.set_paused(True)
                 self._sync_ambient_audio()
                 self._ensure_hidden()
             elif not fs_busy and self.fullscreen_paused:
                 self.fullscreen_paused = False
                 self.last_mx, self.last_my = self._get_cursor_local()
-                if self.alpha_stage and self.corner_frame_enabled and not self.paused:
-                    self.alpha_stage.set_corners_hidden(False)
+                if self.alpha_stage and not self.paused:
+                    if self.corner_frame_enabled:
+                        self.alpha_stage.set_corners_hidden(False)
+                    self.alpha_stage.horizon.set_paused(False)
                 self._sync_ambient_audio()
                 if self.ambient_enabled and not self.paused:
                     for _ in range(min(6, INTENSITY_CFG[self.intensity]["max_amb"])):
@@ -1854,6 +1985,53 @@ class CursorVFXOverlay:
                     st = ao.WORLD_UI_STYLES.get(self.theme, ao.WORLD_UI_STYLES["berserk"])
                     self.alpha_stage.show_lore_banner(st["bin_title"], st["bin_sub"], hold=1.9)
                 self.last_recycle_count = cur_rb
+
+            # Now-Playing Media HUD: detects Spotify / YouTube / VLC track changes + Media keys!
+            if self.media_hud_enabled and self.alpha_stage and not self.self_test:
+                media_key_hit = (
+                    (self.user32.GetAsyncKeyState(VK_MEDIA_NEXT) & 1)
+                    or (self.user32.GetAsyncKeyState(VK_MEDIA_PREV) & 1)
+                    or (self.user32.GetAsyncKeyState(VK_MEDIA_PLAY_PAUSE) & 1)
+                )
+                if media_key_hit or (now - self.last_media_check_t) >= 2.2:
+                    self.last_media_check_t = now
+                    cur_m = ao.detect_now_playing()
+                    if cur_m and (media_key_hit or cur_m != self.last_media_key):
+                        self.alpha_stage.show_media_hud(cur_m[0], cur_m[1], cur_m[2])
+                    self.last_media_key = cur_m
+
+            # Laptop Battery & Charger Lore Alerts (checked every 2.5s, 0% CPU!)
+            if self.battery_hud_enabled and self.alpha_stage and self.has_battery and not self.self_test and (now - self.last_bat_check_t) >= 2.5:
+                self.last_bat_check_t = now
+                _hb, ac_on, pct = ao.get_battery_status()
+                pl = ao.WORLD_POWER_LORE.get(self.theme, ao.WORLD_POWER_LORE["eldenring"])
+                if ac_on and not self.last_ac_online:
+                    self.low_bat_warned = False
+                    self.crit_bat_warned = False
+                    self.alpha_stage.show_lore_banner(pl[0], f"{pl[1]}  ·  {pct}%", hold=2.0)
+                    self._play_focus_chime()
+                elif not ac_on and self.last_ac_online:
+                    self.alpha_stage.show_lore_banner(pl[2], f"BATTERY RESERVE  ·  {pct}%", hold=1.7)
+                elif not ac_on and pct <= 10 and not self.crit_bat_warned:
+                    self.crit_bat_warned = True
+                    self.alpha_stage.show_lore_banner(pl[3], f"{pl[4]}  ·  {pct}%", hold=2.6)
+                    self._play_focus_chime()
+                elif not ac_on and pct <= 20 and not self.low_bat_warned:
+                    self.low_bat_warned = True
+                    self.alpha_stage.show_lore_banner(pl[3], f"{pl[4]}  ·  {pct}%", hold=2.2)
+                self.last_ac_online = ac_on
+                self.last_bat_pct = pct
+
+            # Focus / Bonfire Rest Timer completion check
+            if self.focus_end_t > 0 and now >= self.focus_end_t:
+                self.focus_end_t = 0.0
+                if self.focus_prev_intensity:
+                    self.intensity = self.focus_prev_intensity
+                    self.focus_prev_intensity = None
+                if self.alpha_stage:
+                    fl = ao.WORLD_FOCUS_LORE.get(self.theme, ao.WORLD_FOCUS_LORE["eldenring"])
+                    self.alpha_stage.show_lore_banner(fl[3], fl[4], hold=3.2)
+                self._play_focus_chime()
 
             if self.cursor_vfx_enabled:
                 dist = math.hypot(mx - self.last_mx, my - self.last_my)
@@ -1928,8 +2106,8 @@ class CursorVFXOverlay:
                     self._raise_topmost()
                     self.last_topmost_t = now
 
-        if self.alpha_stage and self.alpha_stage.has_active_anims():
-            self.alpha_stage.tick(now)
+        if self.alpha_stage and (self.alpha_stage.has_active_anims() or (self.audio_horizon_enabled and not effective_paused)):
+            self.alpha_stage.tick(now, dt)
 
         has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.hold_ids or self.toast_ids)
         if has_visuals:

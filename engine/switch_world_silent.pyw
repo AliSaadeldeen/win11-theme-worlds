@@ -29,10 +29,28 @@ def main():
         return
 
     py = str(Path(sys.executable).with_name("python.exe"))
+    pyw = str(Path(sys.executable).with_name("pythonw.exe"))
+    if not Path(pyw).exists():
+        pyw = py
+
     run_hidden([py, str(ENGINE_DIR / "cursor_vfx.pyw"), "--stop"])
     run_hidden(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "apply_world.ps1"), "-World", world])
     run_hidden([py, str(ENGINE_DIR / "world_extras.py"), world])
     run_hidden([py, str(ENGINE_DIR / "cursor_manager.py"), world])
+
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    if "--portal" in sys.argv and (ENGINE_DIR / "portal_transition.pyw").exists():
+        subprocess.Popen([pyw, str(ENGINE_DIR / "portal_transition.pyw"), "--theme", world], cwd=str(ROOT_DIR), creationflags=flags)
+
+    want_vfx = "--vfx" in sys.argv
+    want_amb = "--ambient" in sys.argv
+    if want_vfx or want_amb:
+        vargs = [pyw, str(ENGINE_DIR / "cursor_vfx.pyw"), "--theme", world]
+        if want_amb:
+            vargs.append("--ambient")
+        if not want_vfx:
+            vargs.append("--no-cursor-vfx")
+        subprocess.Popen(vargs, cwd=str(ROOT_DIR), creationflags=flags)
 
 
 if __name__ == "__main__":

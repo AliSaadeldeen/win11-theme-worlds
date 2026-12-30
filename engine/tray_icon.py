@@ -46,6 +46,7 @@ LR_LOADFROMFILE = 0x0010
 LR_DEFAULTSIZE = 0x0040
 
 MF_STRING = 0x00000000
+MF_POPUP = 0x00000010
 MF_SEPARATOR = 0x00000800
 MF_CHECKED = 0x00000008
 MF_UNCHECKED = 0x00000000
@@ -69,10 +70,24 @@ CMD_VOL_HUD = 1014
 CMD_ACTION_BANNERS = 1015
 CMD_CORNER_FRAME = 1016
 CMD_AMBIENT_AUDIO = 1017
+CMD_MEDIA_HUD = 1018
+CMD_BATTERY_HUD = 1019
+CMD_AUDIO_HORIZON = 1020
+CMD_WORLD_WHEEL = 1021
+CMD_FOCUS_25 = 1031
+CMD_FOCUS_50 = 1032
+CMD_FOCUS_5 = 1033
+CMD_FOCUS_CANCEL = 1034
 CMD_USB_ARRIVED = 1099
 CMD_VOL_UP = 1101
 CMD_VOL_DOWN = 1102
 CMD_VOL_MUTE = 1103
+CMD_SWITCH_BASE = 1200  # 1200..1208 -> instant Switch World submenu
+WORLD_IDS = ("berserk", "winter", "doom", "daredevil", "tva", "onepiece", "inscryption", "sekiro", "eldenring")
+WORLD_LABELS = (
+    "Berserk World", "Winter World", "Doom World", "Daredevil World", "TVA World",
+    "One Piece World", "Inscryption World", "Sekiro World", "Elden Ring World",
+)
 CMD_SWITCHER = 1006
 CMD_QUIT = 1007
 
@@ -230,6 +245,29 @@ class NativeTrayIcon:
 
         add_chk(CMD_PAUSE, "Pause All VFX (Ctrl+Alt+S)", st.get("paused", False))
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+
+        # Instant Switch World -> Submenu (all 9 worlds!)
+        h_worlds = self.u32.CreatePopupMenu()
+        cur_w = st.get("theme", "berserk")
+        for idx, (wid, wlbl) in enumerate(zip(WORLD_IDS, WORLD_LABELS)):
+            fl = MF_STRING | (MF_CHECKED if wid == cur_w else MF_UNCHECKED)
+            self.u32.AppendMenuW(h_worlds, fl, CMD_SWITCH_BASE + idx, wlbl)
+        self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_worlds), "Switch World")
+        self.u32.AppendMenuW(hmenu, MF_STRING, CMD_WORLD_WHEEL, "Quick-Switch Radial Wheel (Ctrl+Alt+W)")
+
+        # Focus / Bonfire Rest -> Submenu
+        h_focus = self.u32.CreatePopupMenu()
+        focus_lbl = st.get("focus_menu_label", "Focus Rest Timer")
+        rem_min = st.get("focus_rem_min", 0)
+        if rem_min > 0:
+            self.u32.AppendMenuW(h_focus, MF_STRING, CMD_FOCUS_CANCEL, f"Cancel Active Focus ({rem_min}m left)")
+            self.u32.AppendMenuW(h_focus, MF_SEPARATOR, 0, None)
+        self.u32.AppendMenuW(h_focus, MF_STRING, CMD_FOCUS_25, f"{focus_lbl} (25 min)")
+        self.u32.AppendMenuW(h_focus, MF_STRING, CMD_FOCUS_50, f"Deep {focus_lbl} (50 min)")
+        self.u32.AppendMenuW(h_focus, MF_STRING, CMD_FOCUS_5, "Short Respite (5 min)")
+        self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_focus), f"{focus_lbl} [{rem_min}m]" if rem_min > 0 else focus_lbl)
+
+        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         add_chk(CMD_CURSOR_VFX, "Cursor VFX: Trails + Clicks (Ctrl+Alt+C)", st.get("cursor_vfx", True))
         add_chk(CMD_AMBIENT, f"Ambient: {st.get('ambient_label', 'Screen Particles')} (Ctrl+Alt+A)", st.get("ambient", False))
         inten = st.get("intensity", "balanced").title()
@@ -240,6 +278,9 @@ class NativeTrayIcon:
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_EVENT, "Trigger World Event Now!")
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         add_chk(CMD_VOL_HUD, "Themed Volume Bar HUD", st.get("vol_hud", True))
+        add_chk(CMD_MEDIA_HUD, "Now-Playing Media Card", st.get("media_hud", True))
+        add_chk(CMD_AUDIO_HORIZON, "Living Audio Horizon (Visualizer)", st.get("audio_horizon", True))
+        add_chk(CMD_BATTERY_HUD, "Battery & Charger Lore Alerts", st.get("battery_hud", True))
         add_chk(CMD_ACTION_BANNERS, "Action Lore Banners (Bin / USB)", st.get("action_banners", True))
         add_chk(CMD_CORNER_FRAME, "Atmospheric Corner Frame", st.get("corner_frame", False))
         add_chk(CMD_AMBIENT_AUDIO, "Quiet Ambient Soundscape", st.get("ambient_audio", False))
