@@ -63,6 +63,8 @@ class WorldRadialWheel:
         self.relaunch_ambient = relaunch_ambient
         self.self_test = self_test
         self.hovered = active_world
+        self._closing = False
+        self._chosen_world: str | None = None
 
         self.size = 460
         self.cx = self.cy = self.size // 2
@@ -89,7 +91,7 @@ class WorldRadialWheel:
         self._bind_events()
 
         if self.self_test:
-            self.root.after(280, self.root.destroy)
+            self.root.after(280, self._safe_close)
         else:
             self.root.after(10, lambda: self.root.focus_force())
 
@@ -158,19 +160,39 @@ class WorldRadialWheel:
             else:
                 self.canvas.itemconfigure(rid, outline="#2A2E3E", width=2)
 
+    def _safe_close(self):
+        """Re-entrancy-safe exit: unbinds events & lets Tcl finish unwinding before quitting."""
+        if self._closing:
+            return
+        self._closing = True
+        try:
+            self.root.unbind("<FocusOut>")
+            self.root.unbind("<Escape>")
+            self.root.withdraw()
+        except Exception:
+            pass
+        self.root.after(15, self.root.quit)
+
     def _choose(self, wid: str):
-        if not self.self_test:
-            switch_world_detached(wid, self.relaunch_vfx, self.relaunch_ambient)
-        self.root.destroy()
+        if self._closing:
+            return
+        self._chosen_world = wid
+        self._safe_close()
 
     def _bind_events(self):
-        self.root.bind("<Escape>", lambda _e: self.root.destroy())
-        self.root.bind("<FocusOut>", lambda _e: self.root.destroy())
+        self.root.bind("<Escape>", lambda _e: self._safe_close())
+        self.root.bind("<FocusOut>", lambda _e: self._safe_close())
         for idx, (wid, *_rest) in enumerate(WORLDS):
             self.root.bind(str(idx + 1), lambda _e, w=wid: self._choose(w))
 
     def run(self):
         self.root.mainloop()
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+        if self._chosen_world and not self.self_test:
+            switch_world_detached(self._chosen_world, self.relaunch_vfx, self.relaunch_ambient)
 
 
 if __name__ == "__main__":

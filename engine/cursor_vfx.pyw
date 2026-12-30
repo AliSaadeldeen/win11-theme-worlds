@@ -37,6 +37,7 @@ from ctypes import wintypes
 import json
 import math
 from pathlib import Path
+import queue
 import random
 import subprocess
 import sys
@@ -671,7 +672,8 @@ class CursorVFXOverlay:
         self.shake_flips: list[float] = []
         self.last_shake_t = 0.0
 
-        # Pure-stdlib Win32 System Tray Icon (zero extra processes)
+        # Pure-stdlib Win32 System Tray Icon (zero extra processes; thread-safe queue -> main Tk thread!)
+        self.tray_cmd_q: queue.SimpleQueue[int] = queue.SimpleQueue()
         self.tray = None
         if HAS_TRAY and not self_test:
             ico = WORLDS_DIR / theme / "icons" / "this_pc.ico"
@@ -679,7 +681,7 @@ class CursorVFXOverlay:
                 f"Win11 Worlds - {self.cfg['label']}",
                 ico if ico.exists() else None,
                 self._get_tray_state,
-                lambda cmd: self.root.after(0, lambda c=cmd: self._handle_tray_cmd(c)),
+                self.tray_cmd_q.put,
             )
             self.tray.start()
 
@@ -1936,6 +1938,16 @@ class CursorVFXOverlay:
         if not self._check_stop_and_hotkeys():
             return
 
+        # Drain thread-safe tray command queue strictly on the main Tk thread (prevents Tcl alloc crashes!)
+        while True:
+            try:
+                cmd = self.tray_cmd_q.get_nowait()
+            except queue.Empty:
+                break
+            self._handle_tray_cmd(cmd)
+            if not self.running:
+                return
+
         # Smart Fullscreen Game & Video Auto-Pause (checked every 1.5s, 0% CPU)
         if self.autopause_enabled and not self.self_test and (now - self.last_fs_check_t) >= 1.5:
             self.last_fs_check_t = now
@@ -2159,12 +2171,16 @@ class CursorVFXOverlay:
         self._clear_all_vfx()
         self._clear_toast()
         try:
-            self.root.destroy()
+            self.root.quit()
         except Exception:
             pass
 
     def run(self):
         self.root.mainloop()
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
 
 
 def parse_theme(argv: list[str]) -> str:

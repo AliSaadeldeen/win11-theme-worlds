@@ -24,7 +24,16 @@
 
 ## Updates Log
 
-### [2026-12-30 04:19 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 04:29 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Fixed Tcl/Tk `Fatal Error: alloc: invalid block` crash when switching worlds via the `Ctrl+Alt+W` Radial Wheel or stopping VFX while tray thread events fire.
+- **Files Changed**:
+  - `engine/world_wheel.pyw` — Added `_closing` re-entrancy guard, unbinds `<FocusOut>`/`<Escape>`, withdraws window, exits cleanly via `root.after(15, root.quit)` → `root.destroy()` after `mainloop()` returns, and launches `switch_world_detached(...)` ONLY after Tk finishes tearing down cleanly.
+  - `engine/cursor_vfx.pyw` — Replaced cross-thread `root.after()` from the Win32 tray thread with a thread-safe `queue.SimpleQueue()` drained strictly on the main Tk thread inside `_tick()`, and switched `_clean_exit()` to `root.quit()` + post-`mainloop()` `root.destroy()`.
+- **Config / Schema / Asset Notes**: None. Important Tk 9.0 / Python 3.14 invariant: NEVER call `root.after()` from a background Win32 thread or `root.destroy()` synchronously inside `<Button-1>`/`<FocusOut>`.
+- **Verified**: `py_compile`, `world_wheel.pyw --self-test` (including simulated `_choose()` click flow), and `cursor_vfx.pyw --ambient --self-test`.
+- **Next / Notes for Peer Agent**: Always bridge background threads → Tkinter via `queue.SimpleQueue()` rather than `root.after()`.
+
+### [2026-12-30 04:19 +02:00] — Ali's Agent (Antigravity) — `99c8d52`
 - **Summary**: Fixed missing terminal world banner (`// LATVERIA SOVEREIGN TERMINAL :: ALL HAIL DOOM`, etc.) on PCs with OneDrive-redirected `Documents`, PowerShell 7 (`pwsh`), or default Windows 11 `Restricted` ExecutionPolicy.
 - **Files Changed**:
   - `engine/world_extras.py` — Resolved true Documents folder via Win32 `SHGetFolderPathW(CSIDL_PERSONAL)`, installed/reverted fenced dynamic prompt in BOTH `WindowsPowerShell` (PS 5.1) and `PowerShell` (PS 7+), added reversible `CurrentUser` `RemoteSigned` ExecutionPolicy check (backed up to `engine/backups/ps_exec_policy.txt`), and enabled banner display in both `ConsoleHost` and `Visual Studio Code Host`.
