@@ -53,11 +53,18 @@ try:
         NativeTrayIcon,
         CMD_PAUSE, CMD_CURSOR_VFX, CMD_AMBIENT, CMD_INTENSITY,
         CMD_EVENTS_TOGGLE, CMD_EVENT_SOUND, CMD_EVENT,
-        CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE, CMD_SWITCHER, CMD_QUIT,
+        CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE,
+        CMD_VOL_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
+        CMD_SWITCHER, CMD_QUIT,
     )
     HAS_TRAY = True
 except Exception:
     HAS_TRAY = False
+try:
+    import alpha_overlay as ao
+    HAS_ALPHA = True
+except Exception:
+    HAS_ALPHA = False
 ROOT_DIR = ENGINE_DIR.parent
 WORLDS_DIR = ROOT_DIR / "worlds"
 ACTIVE_THEME_FILE = ENGINE_DIR / "active_theme.txt"
@@ -97,6 +104,9 @@ VK_I = 0x49
 VK_K = 0x4B
 VK_S = 0x53
 VK_Q = 0x51
+VK_VOLUME_MUTE = 0xAD
+VK_VOLUME_DOWN = 0xAE
+VK_VOLUME_UP = 0xAF
 
 # Common typing VKs for lightweight keyboard micro-sparks
 TYPING_VKS = (
@@ -121,59 +131,62 @@ CHROMA_KEY = "#FF00FE"
 THEME_CFG = {
     "berserk": {
         "label": "BERSERK VFX",
-        "ambient_label": "Rising Crimson Embers & Ash",
+        "ambient_label": "Eclipse Ash & Blood Corona",
         "toast_fg": "#FFD6DA",
         "toast_border": "#E62234",
+        # Cold Dragonslayer tempered-steel silver sparks on movement, visceral crimson on Brand click!
         "primary_ramp": ("#FF384B", "#D61F32", "#A31621", "#6E0D16", "#38070B"),
-        "secondary_ramp": ("#FF8C94", "#E62234", "#99121E", "#5E0B13", "#2E0509"),
+        "secondary_ramp": ("#F2F6FA", "#C8D0D8", "#8A929C", "#545862", "#282A30"),
         "ring_ramp": ("#FF3044", "#D61F32", "#A31621", "#6E0E17", "#38070B"),
-        "rclick_ramp": ("#D61F32", "#A31621", "#6E0E17", "#42080E", "#240407"),
-        "slash_ramp": ("#E62234", "#A31621", "#660E16", "#33070B"),
+        "rclick_ramp": ("#E6ECF2", "#D61F32", "#8E121D", "#4A0A10", "#240407"),
+        "slash_ramp": ("#F0F4F8", "#D0D8E0", "#A31621", "#4A0910"),
         "hold_outer": "#FF3044",
-        "hold_inner": "#FFD6DA",
+        "hold_inner": "#EEF4F8",
     },
     "winter": {
         "label": "WINTER VFX",
-        "ambient_label": "Falling Snowflakes",
+        "ambient_label": "Margin Snow & 4-Corner Frost",
         "toast_fg": "#EBF7FF",
-        "toast_border": "#6ECBFF",
-        "primary_ramp": ("#FFFFFF", "#E6F5FF", "#B8E4FF", "#6EB5E6", "#365F7D"),
-        "secondary_ramp": ("#D6F2FF", "#9AD8FF", "#63B8F2", "#3A7CA8", "#1F445E"),
-        "ring_ramp": ("#FFFFFF", "#B8E8FF", "#6ECBFF", "#3E86B8", "#204763"),
-        "rclick_ramp": ("#EBF7FF", "#9EDBFF", "#5CB3ED", "#34729E", "#1D4059"),
-        "slash_ramp": ("#FFFFFF", "#A3DCFF", "#59ADE6", "#2B5B7D"),
-        "hold_outer": "#6ECBFF",
+        "toast_border": "#4EE0E8",
+        # Contrasting Aurora-Teal & Ice-Cyan cursor trail (no more white-on-white clutter!)
+        "primary_ramp": ("#6BF0F5", "#48CFE0", "#3898D6", "#236494", "#123452"),
+        "secondary_ramp": ("#FFFFFF", "#B8E8FF", "#6ECBFF", "#3A7CA8", "#1F445E"),
+        "ring_ramp": ("#8CF6FA", "#48CFE0", "#3898D6", "#236494", "#123452"),
+        "rclick_ramp": ("#D6FAFF", "#6BF0F5", "#3898D6", "#1F5885", "#112E47"),
+        "slash_ramp": ("#8CF6FA", "#48CFE0", "#2D8AC4", "#174A70"),
+        "hold_outer": "#4EE0E8",
         "hold_inner": "#FFFFFF",
     },
     "doom": {
         "label": "DOOM VFX",
-        "ambient_label": "Latverian Emerald Arcane Motes",
+        "ambient_label": "Latverian Arcane Motes & Sigil",
         "toast_fg": "#D6F5E3",
         "toast_border": "#2ECC71",
         "primary_ramp": ("#A8FFD0", "#2ECC71", "#1F8A4C", "#135730", "#0A2E1A"),
         "secondary_ramp": ("#E6F0EA", "#B8C2BC", "#6E8278", "#3B4A42", "#1B2420"),
         "ring_ramp": ("#A8FFD0", "#2ECC71", "#1F8A4C", "#135730", "#0A2E1A"),
         "rclick_ramp": ("#D6DFDA", "#96B8A4", "#1F8A4C", "#124D2B", "#092616"),
-        "slash_ramp": ("#2ECC71", "#1F8A4C", "#135730", "#0A2E1A"),
+        "slash_ramp": ("#E0ECE5", "#2ECC71", "#135730", "#0A2E1A"),
         "hold_outer": "#2ECC71",
         "hold_inner": "#D6F5E3",
     },
     "daredevil": {
         "label": "DAREDEVIL VFX",
-        "ambient_label": "Hell's Kitchen Night Rain & Sonar",
-        "toast_fg": "#FFD8DA",
+        "ambient_label": "Noir Night Rain & Radar Spire",
+        "toast_fg": "#F0ECEE",
         "toast_border": "#FF5A5F",
-        "primary_ramp": ("#FF5A5F", "#E0313A", "#C81D25", "#7A1217", "#3D090C"),
-        "secondary_ramp": ("#FFA3A6", "#FF5A5F", "#B31920", "#660E12", "#2E0608"),
+        # Frank Miller Noir: stark silver-white + razor-thin infrared crimson sonar echoes
+        "primary_ramp": ("#FFFFFF", "#D8D4D8", "#9A949A", "#565258", "#26242A"),
+        "secondary_ramp": ("#FF5A5F", "#E0313A", "#C81D25", "#7A1217", "#38080A"),
         "ring_ramp": ("#FF5A5F", "#E0313A", "#C81D25", "#7A1217", "#3D090C"),
-        "rclick_ramp": ("#FF8C90", "#C81D25", "#8A141A", "#4D0B0F", "#240507"),
-        "slash_ramp": ("#FF5A5F", "#C81D25", "#7A1217", "#38080A"),
+        "rclick_ramp": ("#FFFFFF", "#FF5A5F", "#C81D25", "#5C0D11", "#240507"),
+        "slash_ramp": ("#FFFFFF", "#C8C2C6", "#C81D25", "#4A0A0D"),
         "hold_outer": "#FF5A5F",
         "hold_inner": "#FFFFFF",
     },
     "tva": {
         "label": "TVA VFX",
-        "ambient_label": "Sacred Timeline Amber Ticks",
+        "ambient_label": "Sacred Timeline Stream & Prism",
         "toast_fg": "#FAF0D7",
         "toast_border": "#F4C95D",
         "primary_ramp": ("#FAF0D7", "#F4C95D", "#D48B28", "#8A5616", "#42280A"),
@@ -186,7 +199,7 @@ THEME_CFG = {
     },
     "onepiece": {
         "label": "ONE PIECE VFX",
-        "ambient_label": "Nika Clouds, Dawn Gold & Haki",
+        "ambient_label": "Hagoromo Clouds & DOOM!! Brush",
         "toast_fg": "#F4F1EA",
         "toast_border": "#F5B700",
         "primary_ramp": ("#FFFFFF", "#F4F1EA", "#FFE494", "#F5B700", "#7D5D0A"),
@@ -199,16 +212,45 @@ THEME_CFG = {
     },
     "inscryption": {
         "label": "INSCRYPTION VFX",
-        "ambient_label": "Candle Dust & Sage Fireflies",
-        "toast_fg": "#D8CCB8",
-        "toast_border": "#E08E45",
-        "primary_ramp": ("#FFE0AD", "#E08E45", "#AD6528", "#6B3D17", "#331D0B"),
-        "secondary_ramp": ("#D8CCB8", "#98AD9A", "#5C705E", "#3B473C", "#1F2620"),
-        "ring_ramp": ("#FFE0AD", "#E08E45", "#B86E2E", "#6B3D17", "#301B0B"),
-        "rclick_ramp": ("#D8CCB8", "#8BA68D", "#5C705E", "#3B473C", "#1D241E"),
-        "slash_ramp": ("#E08E45", "#B0692A", "#6B3D17", "#331D0B"),
-        "hold_outer": "#E08E45",
-        "hold_inner": "#D8CCB8",
+        "ambient_label": "Leshy Sage Fireflies & Beast Card",
+        "toast_fg": "#DCE8DF",
+        "toast_border": "#6B9E78",
+        # Shifted to Leshy phosphor sage-green + bleached bone (distinct from TVA amber!)
+        "primary_ramp": ("#B4E6BF", "#6B9E78", "#4D7A58", "#2F4D37", "#18291D"),
+        "secondary_ramp": ("#EFE6D4", "#D8CCB8", "#E08E45", "#6B4420", "#2E1C0D"),
+        "ring_ramp": ("#B4E6BF", "#6B9E78", "#E08E45", "#4D7A58", "#1F3324"),
+        "rclick_ramp": ("#EFE6D4", "#6B9E78", "#466E50", "#28402E", "#162419"),
+        "slash_ramp": ("#B4E6BF", "#6B9E78", "#3B5E44", "#1A2B1F"),
+        "hold_outer": "#6B9E78",
+        "hold_inner": "#EFE6D4",
+    },
+    "sekiro": {
+        "label": "SEKIRO VFX",
+        "ambient_label": "Ashina Sakura Petals & Perilous Kanji",
+        "toast_fg": "#FCE4EA",
+        "toast_border": "#E89BAE",
+        # Pale Sakura petals + Golden Katana Deflect sparks on click!
+        "primary_ramp": ("#FFE49E", "#F5B700", "#E0463A", "#8F261E", "#42110D"),
+        "secondary_ramp": ("#FFE8EE", "#F4B8C4", "#E89BAE", "#A85E70", "#542C36"),
+        "ring_ramp": ("#FFF0B8", "#FFD166", "#E0463A", "#9E2820", "#47110D"),
+        "rclick_ramp": ("#FFE8EE", "#F4B8C4", "#E0463A", "#7A201A", "#380E0B"),
+        "slash_ramp": ("#FFF2C6", "#F4B8C4", "#E0463A", "#611712"),
+        "hold_outer": "#FFD166",
+        "hold_inner": "#FFE8EE",
+    },
+    "eldenring": {
+        "label": "ELDEN RING VFX",
+        "ambient_label": "Siofra Starlight & Great Rune",
+        "toast_fg": "#E6FAF4",
+        "toast_border": "#7FD8BE",
+        # Siofra Starlight Mint + Golden Guidance of Grace!
+        "primary_ramp": ("#FFF4CC", "#E8C97A", "#C49E48", "#7A6024", "#3B2E10"),
+        "secondary_ramp": ("#E6FFF7", "#7FD8BE", "#48A890", "#266355", "#12332C"),
+        "ring_ramp": ("#FFF4CC", "#E8C97A", "#7FD8BE", "#3E8C78", "#183B33"),
+        "rclick_ramp": ("#E6FFF7", "#7FD8BE", "#E8C97A", "#5E4A1C", "#29200C"),
+        "slash_ramp": ("#FFF4CC", "#E8C97A", "#7FD8BE", "#245C4E"),
+        "hold_outer": "#E8C97A",
+        "hold_inner": "#7FD8BE",
     },
 }
 
@@ -218,9 +260,9 @@ MAX_SLASHES = 10
 
 INTENSITY_LEVELS = ("whisper", "balanced", "storm")
 INTENSITY_CFG = {
-    "whisper":  {"max_amb": 12, "interval_mult": 2.10, "speed_mult": 0.78},
-    "balanced": {"max_amb": 28, "interval_mult": 1.00, "speed_mult": 1.00},
-    "storm":    {"max_amb": 48, "interval_mult": 0.52, "speed_mult": 1.32},
+    "whisper":  {"max_amb": 10, "interval_mult": 2.20, "speed_mult": 0.78},
+    "balanced": {"max_amb": 22, "interval_mult": 1.00, "speed_mult": 1.00},
+    "storm":    {"max_amb": 40, "interval_mult": 0.55, "speed_mult": 1.30},
 }
 
 DEFAULT_PREFS = {
@@ -229,6 +271,10 @@ DEFAULT_PREFS = {
     "event_sound": False,
     "shake": True,
     "autopause": True,
+    "vol_hud": True,
+    "action_banners": True,
+    "corner_frame": False,
+    "ambient_audio": False,
 }
 
 
@@ -240,7 +286,7 @@ def load_vfx_prefs() -> dict:
             if isinstance(data, dict):
                 if data.get("intensity") in INTENSITY_CFG:
                     prefs["intensity"] = data["intensity"]
-                for k in ("events_auto", "event_sound", "shake", "autopause"):
+                for k in ("events_auto", "event_sound", "shake", "autopause", "vol_hud", "action_banners", "corner_frame", "ambient_audio"):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
     except Exception:
@@ -520,7 +566,19 @@ class CursorVFXOverlay:
         self.event_sound_enabled = prefs["event_sound"]
         self.shake_enabled = prefs["shake"]
         self.autopause_enabled = prefs["autopause"]
+        self.vol_hud_enabled = prefs["vol_hud"]
+        self.action_banners_enabled = prefs["action_banners"]
+        self.corner_frame_enabled = prefs["corner_frame"]
+        self.ambient_audio_enabled = prefs["ambient_audio"]
+        self.ambient_audio_playing = False
         self.fullscreen_paused = False
+
+        # True 32-bit Per-Pixel Alpha Compositor for Lore Events, Action Banners, Volume HUD & Corner Frame
+        self.alpha_stage = ao.AlphaStageManager(theme) if HAS_ALPHA else None
+        self.last_recycle_count = ao.get_recycle_bin_count() if (HAS_ALPHA and not self_test) else 0
+        self.last_recycle_check_t = time.perf_counter()
+        self.last_usb_banner_t = 0.0
+        self.last_vol_trigger_t = 0.0
 
         self.swapper = None if (self_test or not cursor_vfx_enabled) else LiveClickCursorSwapper(user32, theme)
 
@@ -626,6 +684,11 @@ class CursorVFXOverlay:
             for _ in range(seed_n):
                 self._spawn_ambient_item(preseed=True)
 
+        if self.alpha_stage and self.corner_frame_enabled and not self.self_test:
+            self.alpha_stage.set_corner_frame(True)
+        if self.ambient_audio_enabled and not self.self_test:
+            self._sync_ambient_audio()
+
         if self.self_test:
             self._schedule_self_test()
 
@@ -709,10 +772,34 @@ class CursorVFXOverlay:
             "event_sound": self.event_sound_enabled,
             "shake": self.shake_enabled,
             "autopause": self.autopause_enabled,
+            "vol_hud": self.vol_hud_enabled,
+            "action_banners": self.action_banners_enabled,
+            "corner_frame": self.corner_frame_enabled,
+            "ambient_audio": self.ambient_audio_enabled,
         })
 
+    def _sync_ambient_audio(self):
+        """Start or cleanly stop the optional quiet looping ambient soundscape."""
+        if self.self_test:
+            return
+        should_play = self.ambient_audio_enabled and not self.paused and not self.fullscreen_paused
+        if should_play and not self.ambient_audio_playing:
+            wav = WORLDS_DIR / self.theme / "sounds" / "ambient_loop.wav"
+            if wav.exists():
+                try:
+                    winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+                    self.ambient_audio_playing = True
+                except Exception:
+                    pass
+        elif not should_play and self.ambient_audio_playing:
+            try:
+                winsound.PlaySound(None, winsound.SND_PURGE)
+            except Exception:
+                pass
+            self.ambient_audio_playing = False
+
     def _play_event_sound(self):
-        if self.self_test or not self.event_sound_enabled:
+        if self.self_test or not self.event_sound_enabled or self.ambient_audio_playing:
             return
         wav = WORLDS_DIR / self.theme / "sounds" / "notify.wav"
         if wav.exists():
@@ -730,6 +817,10 @@ class CursorVFXOverlay:
             "intensity": self.intensity,
             "events_auto": self.events_auto_enabled,
             "event_sound": self.event_sound_enabled,
+            "vol_hud": self.vol_hud_enabled,
+            "action_banners": self.action_banners_enabled,
+            "corner_frame": self.corner_frame_enabled,
+            "ambient_audio": self.ambient_audio_enabled,
             "idle": self.idle_aura_enabled,
             "keys": self.kb_sparks_enabled,
             "shake": self.shake_enabled,
@@ -811,6 +902,31 @@ class CursorVFXOverlay:
                 self.fullscreen_paused = False
             self._persist_prefs()
             self._show_toast(f"{self.cfg['label']} · FULLSCREEN AUTO-PAUSE {'ON' if self.autopause_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_VOL_HUD:
+            self.vol_hud_enabled = not self.vol_hud_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · VOLUME BAR HUD {'ON' if self.vol_hud_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_ACTION_BANNERS:
+            self.action_banners_enabled = not self.action_banners_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · ACTION LORE BANNERS {'ON' if self.action_banners_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_CORNER_FRAME:
+            self.corner_frame_enabled = not self.corner_frame_enabled
+            if self.alpha_stage:
+                self.alpha_stage.set_corner_frame(self.corner_frame_enabled and not self.paused and not self.fullscreen_paused)
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · CORNER FRAME {'ON' if self.corner_frame_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_AMBIENT_AUDIO:
+            self.ambient_audio_enabled = not self.ambient_audio_enabled
+            self._sync_ambient_audio()
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · AMBIENT SOUNDSCAPE {'ON' if self.ambient_audio_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
+        elif cmd == CMD_USB_ARRIVED:
+            now = time.perf_counter()
+            if self.action_banners_enabled and self.alpha_stage and not self.paused and not self.fullscreen_paused and (now - self.last_usb_banner_t) >= 3.0:
+                self.last_usb_banner_t = now
+                st = ao.WORLD_UI_STYLES.get(self.theme, ao.WORLD_UI_STYLES["berserk"])
+                self.alpha_stage.show_lore_banner(st["usb_title"], st["usb_sub"], hold=1.6)
         elif cmd == CMD_SWITCHER:
             pyw = str(Path(sys.executable).with_name("pythonw.exe"))
             subprocess.Popen([pyw, str(ENGINE_DIR / "world_switcher_gui.pyw")], cwd=str(ROOT_DIR))
@@ -823,9 +939,16 @@ class CursorVFXOverlay:
             if self.swapper:
                 self.swapper.set_pressed(False)
             self._clear_all_vfx()
+            if self.alpha_stage:
+                self.alpha_stage.clear_transient()
+                self.alpha_stage.set_corners_hidden(True)
+            self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · PAUSED  (Ctrl+Alt+S)", "#FF5E6C", 1.3)
         else:
             self.last_mx, self.last_my = self._get_cursor_local()
+            if self.alpha_stage and self.corner_frame_enabled:
+                self.alpha_stage.set_corners_hidden(False)
+            self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · RESUMED", self.cfg["toast_fg"], 1.1)
 
     def _toggle_ambient(self):
@@ -839,169 +962,17 @@ class CursorVFXOverlay:
             self.next_event_t = time.perf_counter() + random.uniform(14.0, 26.0)
             self._show_toast(f"AMBIENT · {self.cfg['ambient_label']}  (Ctrl+Alt+A)", self.cfg["toast_fg"], 1.5)
 
-    # --- RARE CINEMATIC WORLD EVENTS (UNMISTAKABLE FULL-IMMERSION MOMENTS) ---
+    # --- RARE CINEMATIC WORLD EVENTS (TRUE 32-BIT PER-PIXEL ALPHA PAINTED ARTWORK!) ---
     def _trigger_world_event(self):
+        self._play_event_sound()
+        if self.alpha_stage:
+            self.alpha_stage.trigger_sprite_event()
+            if self.theme == "winter":
+                self.wind_gust_until = time.perf_counter() + 2.8
+            return
+        # Fallback if alpha compositor unavailable
         self._ensure_visible()
         self._raise_topmost()
-        self._play_event_sound()
-        pw = self.user32.GetSystemMetrics(0)
-        ph = self.user32.GetSystemMetrics(1)
-        # Choose a dramatic, clearly visible position in the upper-right / mid-right third
-        cx = (pw - self.vx) - random.randint(210, 340)
-        cy = (0 - self.vy) + random.randint(155, 270)
-
-        if self.theme == "berserk":
-            # THE ECLIPSE AWAKENING & BEAST OF DARKNESS:
-            # A large burning Brand of Sacrifice + Eclipse solar ring + glowing Beast of Darkness wolf-eyes & fangs!
-            cids = []
-            # 1. Dark Solar Eclipse corona ring behind the Brand
-            er = 86.0
-            cids.append(self.canvas.create_oval(cx - er, cy - er, cx + er, cy + er, outline="#A31621", width=4))
-            cids.append(self.canvas.create_oval(cx - er + 4, cy - er + 4, cx + er - 4, cy + er - 4, outline="#FF384B", width=2))
-            # 2. Large blazing Brand of Sacrifice centerpiece (s = 46px)
-            s = 44.0
-            cids.extend([
-                self.canvas.create_line(cx, cy - s * 1.55, cx, cy + s * 1.55, fill="#FF3044", width=4),
-                self.canvas.create_line(cx - s * 0.68, cy - s * 1.32, cx, cy - s * 0.58, fill="#FF3044", width=4),
-                self.canvas.create_line(cx + s * 0.68, cy - s * 1.32, cx, cy - s * 0.58, fill="#FF3044", width=4),
-                self.canvas.create_polygon(
-                    cx, cy - s * 0.90, cx + s * 0.78, cy - s * 0.14,
-                    cx, cy + s * 0.40, cx - s * 0.78, cy - s * 0.14,
-                    outline="#FF384B", fill="", width=3,
-                ),
-                self.canvas.create_polygon(
-                    cx, cy + s * 0.26, cx + s * 0.62, cy + s * 0.88,
-                    cx, cy + s * 1.48, cx - s * 0.62, cy + s * 0.88,
-                    outline="#FF384B", fill="", width=3,
-                ),
-            ])
-            # 3. Menacing Beast of Darkness jagged wolf-eyes & fangs flanking the Eclipse!
-            l_eye = [cx - 118, cy - 34, cx - 72, cy - 18, cx - 96, cy - 8]
-            r_eye = [cx + 118, cy - 34, cx + 72, cy - 18, cx + 96, cy - 8]
-            cids.append(self.canvas.create_polygon(*l_eye, fill="#FF3044", outline="#FFD6DA", width=2))
-            cids.append(self.canvas.create_polygon(*r_eye, fill="#FF3044", outline="#FFD6DA", width=2))
-            # Jagged spectral beast jaw fangs underneath
-            fangs = [
-                cx - 98, cy + 56, cx - 74, cy + 92, cx - 50, cy + 64,
-                cx - 24, cy + 102, cx, cy + 70, cx + 24, cy + 102,
-                cx + 50, cy + 64, cx + 74, cy + 92, cx + 98, cy + 56,
-            ]
-            cids.append(self.canvas.create_line(*fangs, fill="#D61F32", width=3, joinstyle=tk.MITER))
-            self.events.append(WorldEventEffect("berserk_awakening", cids, cx, cy, life=3.2))
-            # Burst of crimson embers erupting outward
-            for i in range(16):
-                ang = (i / 16.0) * math.tau + random.uniform(-0.15, 0.15)
-                spd = random.uniform(55, 145)
-                self._spawn_particle(cx, cy, math.cos(ang) * spd, math.sin(ang) * spd - 30, random.uniform(2.8, 5.0), random.uniform(0.9, 1.6), secondary=(i % 3 == 0))
-
-        elif self.theme == "winter":
-            # GLACIAL AURORA RIBBON + ROTATING FROST MANDALA + BLIZZARD GUST!
-            self.wind_gust_until = time.perf_counter() + 3.0
-            cids = []
-            # Sweeping glacial aurora arc across upper-right sky
-            a_pts1 = [cx - 220, cy - 30, cx - 90, cy - 75, cx + 50, cy - 42, cx + 190, cy - 82]
-            a_pts2 = [cx - 200, cy - 12, cx - 70, cy - 52, cx + 70, cy - 22, cx + 200, cy - 60]
-            cids.append(self.canvas.create_line(*a_pts1, fill="#6ECBFF", width=5, smooth=True))
-            cids.append(self.canvas.create_line(*a_pts2, fill="#FFFFFF", width=2, smooth=True))
-            # Large rotating 6-point crystalline frost mandala
-            r = 56.0
-            for k in range(6):
-                ang = math.radians(k * 60)
-                cids.append(self.canvas.create_line(cx, cy, cx + math.cos(ang) * r, cy + math.sin(ang) * r, fill="#E6F5FF", width=2))
-            hex_pts = []
-            for k in range(6):
-                ang = math.radians(k * 60)
-                hex_pts.extend((cx + math.cos(ang) * (r * 0.52), cy + math.sin(ang) * (r * 0.52)))
-            cids.append(self.canvas.create_polygon(*hex_pts, outline="#FFFFFF", fill="", width=2))
-            self.events.append(WorldEventEffect("winter_aurora", cids, cx, cy, life=3.2, extra={"r": r}))
-            for _ in range(10):
-                self._spawn_ambient_item(preseed=False)
-                if self.ambient:
-                    self.ambient[-1].vx += 95.0
-
-        elif self.theme == "daredevil":
-            # FULL-SCREEN RADAR SENSE SONAR SWEEP (5 giant concentric waves + targeting crosshair!)
-            for idx_w, (delay_ms, max_r) in enumerate(((0, 180.0), (140, 260.0), (280, 340.0), (420, 420.0), (560, 500.0))):
-                def spawn_wave(mr=max_r):
-                    if not self.running or self.paused:
-                        return
-                    self._ensure_visible()
-                    rid = self.canvas.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#FF5A5F", width=3)
-                    self.rings.append(ShockRing(rid, [], float(cx), float(cy), max_r=mr, life=1.15, ramp=self.cfg["ring_ramp"]))
-                self.root.after(delay_ms, spawn_wave)
-            # Crisp glowing radar origin crosshair
-            cids = [
-                self.canvas.create_line(cx - 42, cy, cx + 42, cy, fill="#FF5A5F", width=2),
-                self.canvas.create_line(cx, cy - 42, cx, cy + 42, fill="#FF5A5F", width=2),
-                self.canvas.create_oval(cx - 14, cy - 14, cx + 14, cy + 14, outline="#FFFFFF", width=2),
-            ]
-            self.events.append(WorldEventEffect("dd_beacon", cids, cx, cy, life=1.9))
-
-        elif self.theme == "tva":
-            # NEXUS EVENT DETECTED - WIDE SACRED TIMELINE SPLITS INTO RED BRANCH & PRUNES!
-            x0, x1 = cx - 260, cx + 220
-            cids = [
-                self.canvas.create_line(x0, cy - 64, x1, cy - 64, fill="#A31621", width=1, dash=(6, 6)),  # Red threshold line
-                self.canvas.create_line(x0, cy, x1, cy, fill="#F4C95D", width=4),                         # Main Sacred Timeline
-                self.canvas.create_line(x0 + 140, cy, x0 + 240, cy - 42, x0 + 340, cy - 58, x0 + 410, cy - 72, fill="#FF5252", width=3),  # Rogue branch
-                self.canvas.create_oval(x0 + 132, cy - 8, x0 + 148, cy + 8, fill="#FAF0D7", outline="#D48B28", width=2),
-                self.canvas.create_text(x0 + 270, cy - 82, text="NEXUS EVENT // PRUNING", fill="#F4C95D", font=("Consolas", 9, "bold")),
-            ]
-            self.events.append(WorldEventEffect("tva_branch", cids, x0 + 140, cy, life=3.0))
-
-        elif self.theme == "onepiece":
-            # GEAR 5 CONQUEROR'S HAKI CLASH: Dramatic jagged violet-white lightning + Nika sun shockwave!
-            pts1 = [cx - 150, cy - 65, cx - 70, cy - 15, cx - 95, cy + 25, cx + 10, cy + 62, cx + 85, cy + 12, cx + 165, cy + 58]
-            pts2 = [cx - 40, cy - 110, cx - 10, cy - 35, cx + 35, cy - 52, cx + 15, cy + 35, cx + 65, cy + 105]
-            cids = [
-                self.canvas.create_line(*pts1, fill="#9B5DE5", width=6, joinstyle=tk.MITER),
-                self.canvas.create_line(*pts1, fill="#FFFFFF", width=2, joinstyle=tk.MITER),
-                self.canvas.create_line(*pts2, fill="#F5B700", width=5, joinstyle=tk.MITER),
-                self.canvas.create_line(*pts2, fill="#FFFFFF", width=2, joinstyle=tk.MITER),
-            ]
-            self.events.append(WorldEventEffect("haki_bolt", cids, cx, cy, life=0.85))
-            rid = self.canvas.create_oval(cx - 12, cy - 12, cx + 12, cy + 12, outline="#F5B700", width=4)
-            self.rings.append(ShockRing(rid, [], float(cx), float(cy), max_r=150.0, life=0.75, ramp=self.cfg["ring_ramp"]))
-            for i in range(14):
-                ang = (i / 14.0) * math.tau
-                spd = random.uniform(70, 155)
-                self._spawn_particle(cx, cy, math.cos(ang) * spd, math.sin(ang) * spd, random.uniform(3.4, 5.8), random.uniform(0.6, 1.1), secondary=(i % 2 == 0))
-
-        elif self.theme == "doom":
-            # SOVEREIGN ARCANE CITADEL SIGIL: Large counter-rotating double-octagonal magic circle + emerald visor core!
-            r1, r2 = 78.0, 52.0
-            p1, p2 = [], []
-            for k in range(8):
-                a1, a2 = math.radians(k * 45), math.radians(22.5 + k * 45)
-                p1.extend((cx + math.cos(a1) * r1, cy + math.sin(a1) * r1))
-                p2.extend((cx + math.cos(a2) * r2, cy + math.sin(a2) * r2))
-            cids = [
-                self.canvas.create_polygon(*p1, outline="#2ECC71", fill="", width=3),
-                self.canvas.create_polygon(*p2, outline="#B8C2BC", fill="", width=2),
-                self.canvas.create_oval(cx - r1 * 1.12, cy - r1 * 1.12, cx + r1 * 1.12, cy + r1 * 1.12, outline="#1F8A4C", width=2),
-                # Doom glowing emerald visor slits in the center!
-                self.canvas.create_polygon(cx - 28, cy - 6, cx - 8, cy - 2, cx - 22, cy + 7, fill="#A8FFD0", outline="#2ECC71"),
-                self.canvas.create_polygon(cx + 28, cy - 6, cx + 8, cy - 2, cx + 22, cy + 7, fill="#A8FFD0", outline="#2ECC71"),
-            ]
-            self.events.append(WorldEventEffect("doom_seal", cids, cx, cy, life=3.2, extra={"r1": r1, "r2": r2}))
-            for i in range(12):
-                ang = (i / 12.0) * math.tau
-                self._spawn_particle(cx, cy, math.cos(ang) * 75, math.sin(ang) * 75 - 20, 3.6, 0.9, secondary=(i % 3 == 0))
-
-        elif self.theme == "inscryption":
-            # LESHY AWAKENS IN THE SHADOWS: Large glowing spiral amber eyes blinking + spectral etched-bone card!
-            cids = []
-            for dx in (-48, 48):
-                ex, ey = cx + dx, cy - 26
-                cids.append(self.canvas.create_oval(ex - 24, ey - 13, ex + 24, ey + 13, fill="#E08E45", outline="#FFE0AD", width=2))
-                cids.append(self.canvas.create_oval(ex - 11, ey - 9, ex + 11, ey + 9, outline="#5C705E", fill="", width=2))
-                cids.append(self.canvas.create_oval(ex - 5, ey - 6, ex + 5, ey + 6, fill="#120D0A", outline=""))
-            # Spectral etched-bone card materializing below Leshy's gaze
-            cw, ch = 36, 52
-            card_y = cy + 62
-            cids.append(self.canvas.create_rectangle(cx - cw, card_y - ch, cx + cw, card_y + ch, outline="#D8CCB8", fill="#18120E", width=2))
-            cids.append(self.canvas.create_polygon(cx - 20, card_y, cx, card_y - 14, cx + 20, card_y, cx, card_y + 14, outline="#E08E45", fill="", width=2))
-            self.events.append(WorldEventEffect("leshy_eyes", cids, cx, cy - 26, life=3.4))
 
     # --- SHAKE-TO-AWAKEN GESTURE (Rapid Side-to-Side Mouse Shake -> Power Surge!) ---
     def _check_mouse_shake(self, mx: int, my: int, now: float):
@@ -1116,10 +1087,32 @@ class CursorVFXOverlay:
         elif self.theme == "inscryption":
             # 3 fanned spectral etched-bone beast cards flashing around cursor
             cids = []
-            for ox, oy, col in ((-34, 8, "#D8CCB8"), (0, -8, "#FFE0AD"), (34, 8, "#98AD9A")):
-                cids.append(self.canvas.create_rectangle(cx + ox - 16, cy + oy - 24, cx + ox + 16, cy + oy + 24, outline=col, fill="#18120E", width=2))
-                cids.append(self.canvas.create_oval(cx + ox - 5, cy + oy - 5, cx + ox + 5, cy + oy + 5, outline="#E08E45", width=2))
+            for ox, oy, col in ((-34, 8, "#D8CCB8"), (0, -8, "#B4E6BF"), (34, 8, "#6B9E78")):
+                cids.append(self.canvas.create_rectangle(cx + ox - 16, cy + oy - 24, cx + ox + 16, cy + oy + 24, outline=col, fill="#151412", width=2))
+                cids.append(self.canvas.create_oval(cx + ox - 5, cy + oy - 5, cx + ox + 5, cy + oy + 5, outline="#6B9E78", width=2))
             self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.95))
+
+        elif self.theme == "sekiro":
+            # Katana Deflect Golden X-Slash + Sakura Petal Whirlwind!
+            cids = [
+                self.canvas.create_line(cx - 54, cy - 42, cx + 54, cy + 42, fill="#FFE49E", width=4),
+                self.canvas.create_line(cx + 54, cy - 42, cx - 54, cy + 42, fill="#E0463A", width=4),
+                self.canvas.create_oval(cx - 34, cy - 34, cx + 34, cy + 34, outline="#F4B8C4", width=2),
+            ]
+            self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.80))
+            rid = self.canvas.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#FFE49E", width=3)
+            self.rings.append(ShockRing(rid, [], cx, cy, max_r=96.0, life=0.52, ramp=self.cfg["ring_ramp"]))
+
+        elif self.theme == "eldenring":
+            # Celestial Elden Ring Great Rune + Starlight Mint Guidance Surge!
+            cids = [
+                self.canvas.create_oval(cx - 42, cy - 50, cx + 42, cy + 34, outline="#E8C97A", width=3),
+                self.canvas.create_oval(cx - 32, cy - 26, cx + 32, cy + 46, outline="#7FD8BE", width=2),
+                self.canvas.create_line(cx, cy - 64, cx, cy + 64, fill="#FFF4CC", width=3),
+            ]
+            self.events.append(WorldEventEffect("shake_fade", cids, cx, cy, life=0.95))
+            rid = self.canvas.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#7FD8BE", width=3)
+            self.rings.append(ShockRing(rid, [], cx, cy, max_r=102.0, life=0.56, ramp=self.cfg["ring_ramp"]))
 
         # Radial burst of 14 signature particles for every world
         for i in range(14):
@@ -1177,6 +1170,19 @@ class CursorVFXOverlay:
             return self.canvas.create_oval(x - size * 1.15, y - size * 0.85, x + size * 1.15, y + size * 0.85, fill=col, outline=""), "ember"
         if self.theme == "inscryption":
             return self.canvas.create_oval(x - size * 0.9, y - size * 0.9, x + size * 0.9, y + size * 0.9, fill=col, outline=""), "ember"
+        if self.theme == "sekiro":
+            if secondary:
+                # Delicate angled sakura petal oval
+                pts = (x, y - size * 0.8, x + size * 1.1, y - size * 0.2, x + size * 0.3, y + size * 0.9, x - size * 0.9, y + size * 0.3)
+                return self.canvas.create_polygon(pts, fill=col, outline=""), "snow"
+            # Sharp katana deflect spark sliver
+            pts = (x, y - size * 1.4, x + size * 0.45, y, x, y + size * 1.4, x - size * 0.45, y)
+            return self.canvas.create_polygon(pts, fill=col, outline=""), "ember"
+        if self.theme == "eldenring":
+            inner = size * 0.30
+            pts = (x, y - size * 1.25, x + inner, y - inner, x + size * 1.25, y, x + inner, y + inner,
+                   x, y + size * 1.25, x - inner, y + inner, x - size * 1.25, y, x - inner, y - inner)
+            return self.canvas.create_polygon(pts, fill=col, outline=""), "ember"
         # Berserk
         if secondary:
             pts = (x, y - size, x + size * 0.75, y, x, y + size, x - size * 0.75, y)
@@ -1212,11 +1218,24 @@ class CursorVFXOverlay:
             self._spawn_particle(ox, oy, random.uniform(-14, 14), random.uniform(-18, -5), random.uniform(2.4, 4.0), random.uniform(0.65, 1.05), secondary=(random.random() < 0.35))
         elif self.theme == "inscryption":
             self._spawn_particle(ox, oy, random.uniform(-9, 9), random.uniform(-22, -8), random.uniform(1.8, 3.2), random.uniform(0.75, 1.25), secondary=(random.random() < 0.35))
+        elif self.theme == "sekiro":
+            self._spawn_particle(ox, oy, random.uniform(8, 22), random.uniform(10, 22), random.uniform(2.8, 4.4), random.uniform(0.85, 1.3), secondary=True)
+        elif self.theme == "eldenring":
+            # Subtle golden Guidance of Grace wisp drifting rightward-up
+            self._spawn_particle(ox, oy, random.uniform(14, 30), random.uniform(-16, -6), random.uniform(2.2, 3.8), random.uniform(0.70, 1.15), secondary=(random.random() < 0.40))
         else:
             # Berserk & Doom: calm rising ember / arcane mote off cursor tip
             self._spawn_particle(ox, oy, random.uniform(-10, 10), random.uniform(-26, -10), random.uniform(1.9, 3.2), random.uniform(0.65, 1.05), secondary=(random.random() < 0.35))
 
-    # --- TIER 3: Full-Screen Ambient World Particles (Full-Height Lifespan & Distinct Shapes) ---
+    def _pick_margin_x(self) -> float:
+        """Keep ambient particles gracefully framing the outer 22% screen flanks so central text stays crisp."""
+        if random.random() < 0.82:
+            if random.random() < 0.5:
+                return random.uniform(8.0, self.vw * 0.22)
+            return random.uniform(self.vw * 0.78, self.vw - 8.0)
+        return random.uniform(self.vw * 0.22, self.vw * 0.78)
+
+    # --- TIER 3: Full-Screen Ambient World Particles (Edge-Framed for Zero Text Clutter!) ---
     def _spawn_ambient_item(self, preseed: bool = False):
         icfg = INTENSITY_CFG.get(self.intensity, INTENSITY_CFG["balanced"])
         if len(self.ambient) >= icfg["max_amb"]:
@@ -1226,62 +1245,82 @@ class CursorVFXOverlay:
         ramp = self.cfg["primary_ramp"] if random.random() < 0.65 else self.cfg["secondary_ramp"]
 
         if self.theme == "winter":
-            # Multi-depth falling 4-point snowflakes traversing full screen top -> bottom
-            x = random.uniform(0, self.vw)
+            # Soft minimalist snow bokeh framing the outer screen flanks (contrasts with aurora-teal cursor!)
+            x = self._pick_margin_x()
             y = random.uniform(0, self.vh) if preseed else random.uniform(-24, -4)
-            sz = random.uniform(3.2, 6.8)
-            vx, vy = random.uniform(-14, 14) * spd_m, random.uniform(44, 88) * spd_m
-            cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=False)
-            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), kind, ramp, sway_amp=26.0))
+            sz = random.uniform(2.6, 5.2)
+            vx, vy = random.uniform(-12, 12) * spd_m, random.uniform(40, 82) * spd_m
+            cid = self.canvas.create_oval(x - sz, y - sz, x + sz, y + sz, fill="#EBF7FF", outline="")
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), "snow", self.cfg["secondary_ramp"], sway_amp=22.0))
+
+        elif self.theme == "sekiro":
+            # Drifting pale Ashina Sakura cherry blossom petals gliding diagonally across flanks!
+            x = self._pick_margin_x()
+            y = random.uniform(0, self.vh) if preseed else random.uniform(-20, -4)
+            sz = random.uniform(3.4, 6.0)
+            vx, vy = random.uniform(22, 52) * spd_m, random.uniform(36, 68) * spd_m
+            cid, kind = self._create_shape(x, y, sz, "#F4B8C4", secondary=True)
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 22.0), kind, self.cfg["secondary_ramp"], sway_amp=26.0))
+
+        elif self.theme == "eldenring":
+            # Rising Siofra starlight-mint motes & occasional golden Grace glints at flanks!
+            x = self._pick_margin_x()
+            y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 14, self.vh + 8)
+            is_gold = random.random() < 0.28
+            sz = random.uniform(2.6, 4.8)
+            vx, vy = random.uniform(-10, 14) * spd_m, random.uniform(-68, -34) * spd_m
+            r_use = self.cfg["primary_ramp"] if is_gold else self.cfg["secondary_ramp"]
+            cid, kind = self._create_shape(x, y, sz, r_use[0], secondary=(not is_gold))
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(15.0, 24.0), kind, r_use, sway_amp=18.0))
 
         elif self.theme == "daredevil":
-            # Angled Hell's Kitchen night rain + occasional crimson sonar splash near bottom!
+            # Noir Hell's Kitchen night rain strictly along flanks + subtle crimson sonar splash
             if random.random() < 0.14 and len(self.rings) < MAX_RINGS:
-                rx, ry = random.uniform(80, self.vw - 80), random.uniform(self.vh - 140, self.vh - 25)
+                rx, ry = self._pick_margin_x(), random.uniform(self.vh - 140, self.vh - 25)
                 rid = self.canvas.create_oval(rx - 4, ry - 4, rx + 4, ry + 4, outline="#C81D25", width=1)
                 self.rings.append(ShockRing(rid, [], rx, ry, max_r=38.0, life=0.65, ramp=self.cfg["rclick_ramp"]))
-            x = random.uniform(0, self.vw + 200)
+            x = self._pick_margin_x()
             y = random.uniform(0, self.vh) if preseed else random.uniform(-60, -10)
-            length = random.uniform(18, 36)
-            col = "#504A58" if random.random() < 0.70 else "#C81D25"
+            length = random.uniform(18, 34)
+            col = "#72707A" if random.random() < 0.78 else "#C81D25"
             cid = self.canvas.create_line(x, y, x - length * 0.25, y + length, fill=col, width=1)
             self.ambient.append(AmbientItem(cid, x, y, -110.0 * spd_m, 440.0 * spd_m, length, random.uniform(2.6, 4.0), "rain", (col, col), sway_amp=0.0))
 
         elif self.theme == "tva":
-            # Streaming golden-amber Sacred Timeline telemetry bars gliding cleanly left -> right
+            # Streaming golden-amber Sacred Timeline telemetry bars gliding along top/bottom bands
             x = random.uniform(0, self.vw) if preseed else random.uniform(-40, -6)
-            y = random.uniform(40, self.vh - 40)
-            sz = random.uniform(3.2, 6.2)
-            vx, vy = random.uniform(55, 115) * spd_m, random.uniform(-4, 4)
+            y = random.uniform(18, 120) if random.random() < 0.5 else random.uniform(self.vh - 150, self.vh - 55)
+            sz = random.uniform(3.0, 5.6)
+            vx, vy = random.uniform(55, 115) * spd_m, random.uniform(-3, 3)
             cid, kind = self._create_shape(x, y, sz, ramp[1], secondary=(random.random() < 0.45))
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), "tick", ramp, sway_amp=2.0))
 
         elif self.theme == "onepiece":
-            # Stylized Nika cloud wisps, golden dawn glints & tiny violet Haki sparks drifting full-screen
-            x = random.uniform(0, self.vw) if preseed else random.uniform(-20, self.vw * 0.85)
+            # Stylized Nika cloud wisps & golden dawn glints drifting across flanks
+            x = self._pick_margin_x()
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 15, self.vh + 10)
             sec = random.random() < 0.30
-            sz = random.uniform(3.8, 7.2)
-            vx, vy = random.uniform(24, 58) * spd_m, random.uniform(-62, -32) * spd_m
+            sz = random.uniform(3.6, 6.8)
+            vx, vy = random.uniform(18, 46) * spd_m, random.uniform(-62, -32) * spd_m
             cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=sec)
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(14.0, 24.0), kind, ramp, sway_amp=22.0))
 
         elif self.theme == "inscryption":
-            # Full-height drifting warm candlelit dust, amber embers & glowing sage fireflies
-            x = random.uniform(0, self.vw)
+            # Drifting Leshy sage fireflies & warm cabin dust motes along flanks
+            x = self._pick_margin_x()
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 15, self.vh + 10)
-            sec = random.random() < 0.38
-            sz = random.uniform(2.4, 4.5)
-            vx, vy = random.uniform(-16, 16) * spd_m, random.uniform(-58, -28) * spd_m
+            sec = random.random() < 0.35
+            sz = random.uniform(2.4, 4.4)
+            vx, vy = random.uniform(-14, 14) * spd_m, random.uniform(-56, -26) * spd_m
             cid, kind = self._create_shape(x, y, sz, ramp[0], secondary=sec)
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(16.0, 26.0), kind, ramp, sway_amp=24.0))
 
         elif self.theme == "doom":
-            # Rising Latverian emerald plasma diamonds & hollow arcane mini-octagons traveling full-height!
-            x = random.uniform(0, self.vw)
+            # Rising Latverian emerald plasma diamonds & hollow arcane mini-octagons along flanks
+            x = self._pick_margin_x()
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 12, self.vh + 10)
-            sz = random.uniform(3.4, 6.4)
-            vx, vy = random.uniform(-18, 18) * spd_m, random.uniform(-95, -52) * spd_m
+            sz = random.uniform(3.2, 6.0)
+            vx, vy = random.uniform(-16, 16) * spd_m, random.uniform(-92, -50) * spd_m
             if random.random() < 0.35:
                 pts = []
                 for k in range(8):
@@ -1294,19 +1333,18 @@ class CursorVFXOverlay:
             self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(13.0, 22.0), kind, ramp, sway_amp=22.0))
 
         else:
-            # Berserk: Jagged crimson Eclipse embers & tumbling ash shards rising ALL THE WAY to the top!
-            x = random.uniform(0, self.vw)
+            # Berserk: Jagged crimson Eclipse embers & tumbling ash shards rising full-height along flanks!
+            x = self._pick_margin_x()
             y = random.uniform(0, self.vh) if preseed else random.uniform(self.vh - 12, self.vh + 10)
-            sz = random.uniform(3.0, 6.0)
-            vx, vy = random.uniform(-24, 24) * spd_m, random.uniform(-125, -68) * spd_m
+            sz = random.uniform(3.0, 5.8)
+            vx, vy = random.uniform(-22, 22) * spd_m, random.uniform(-125, -68) * spd_m
             if random.random() < 0.55:
-                # Sharp jagged Eclipse ember / cinder shard (NOT a plain dot!)
                 pts = (x, y - sz * 1.4, x + sz * 0.75, y - sz * 0.2, x + sz * 0.35, y + sz * 1.1, x - sz * 0.65, y + sz * 0.4)
-                cid = self.canvas.create_polygon(*pts, fill=ramp[0], outline="")
+                cid = self.canvas.create_polygon(*pts, fill=self.cfg["primary_ramp"][0], outline="")
                 kind = "ember"
             else:
-                cid, kind = self._create_shape(x, y, sz * 0.85, ramp[0], secondary=True)
-            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(12.0, 20.0), kind, ramp, sway_amp=28.0))
+                cid, kind = self._create_shape(x, y, sz * 0.85, self.cfg["primary_ramp"][1], secondary=False)
+            self.ambient.append(AmbientItem(cid, x, y, vx, vy, sz, random.uniform(12.0, 20.0), kind, self.cfg["primary_ramp"], sway_amp=26.0))
 
     def _spawn_slash(self, x1: float, y1: float, x2: float, y2: float):
         self._ensure_visible()
@@ -1389,15 +1427,32 @@ class CursorVFXOverlay:
         elif self.theme == "inscryption":
             cw, ch = 10.0, 14.0
             rune_ids = [
-                self.canvas.create_rectangle(mx - cw, my - ch, mx + cw, my + ch, outline="#D8CCB8", fill="", width=2),
-                self.canvas.create_oval(mx - 4, my - 4, mx + 4, my + 4, outline="#E08E45", fill="", width=2),
+                self.canvas.create_rectangle(mx - cw, my - ch, mx + cw, my + ch, outline="#EFE6D4", fill="", width=2),
+                self.canvas.create_oval(mx - 4, my - 4, mx + 4, my + 4, outline="#6B9E78", fill="", width=2),
+            ]
+        elif self.theme == "sekiro":
+            # Crisp Golden Katana Deflect Cross-Sparks!
+            s = 16.0
+            rune_ids = [
+                self.canvas.create_line(mx - s, my - s * 0.75, mx + s, my + s * 0.75, fill="#FFF0B8", width=2),
+                self.canvas.create_line(mx + s, my - s * 0.75, mx - s, my + s * 0.75, fill="#E0463A", width=2),
+                self.canvas.create_line(mx, my - s, mx, my + s, fill="#FFD166", width=1.5),
+            ]
+        elif self.theme == "eldenring":
+            # Ethereal Elden Ring Great Rune + Grace Cross
+            s = 14.0
+            rune_ids = [
+                self.canvas.create_oval(mx - s, my - s * 1.1, mx + s, my + s * 0.9, outline="#E8C97A", width=2),
+                self.canvas.create_line(mx, my - s * 1.35, mx, my + s * 1.35, fill="#FFF4CC", width=2),
+                self.canvas.create_oval(mx - s * 0.6, my - s * 0.4, mx + s * 0.6, my + s * 0.8, outline="#7FD8BE", width=1.5),
             ]
         else:
-            s = 13.0
+            # Winter: sharp thin-ice fracture rays in aurora-teal!
+            s = 14.0
             for k in range(3):
                 ang = k * (math.pi / 3.0)
                 dx, dy = math.cos(ang) * s, math.sin(ang) * s
-                rune_ids.append(self.canvas.create_line(mx - dx, my - dy, mx + dx, my + dy, fill=col0, width=2))
+                rune_ids.append(self.canvas.create_line(mx - dx, my - dy, mx + dx, my + dy, fill="#6BF0F5", width=2))
 
         self.rings.append(ShockRing(ring_id, rune_ids, float(mx), float(my), max_r=44.0, life=0.36, ramp=self.cfg["ring_ramp"]))
 
@@ -1752,10 +1807,17 @@ class CursorVFXOverlay:
                     self.swapper.set_pressed(False)
                 self._clear_all_vfx()
                 self._clear_toast()
+                if self.alpha_stage:
+                    self.alpha_stage.clear_transient()
+                    self.alpha_stage.set_corners_hidden(True)
+                self._sync_ambient_audio()
                 self._ensure_hidden()
             elif not fs_busy and self.fullscreen_paused:
                 self.fullscreen_paused = False
                 self.last_mx, self.last_my = self._get_cursor_local()
+                if self.alpha_stage and self.corner_frame_enabled and not self.paused:
+                    self.alpha_stage.set_corners_hidden(False)
+                self._sync_ambient_audio()
                 if self.ambient_enabled and not self.paused:
                     for _ in range(min(6, INTENSITY_CFG[self.intensity]["max_amb"])):
                         self._spawn_ambient_item(preseed=True)
@@ -1764,6 +1826,22 @@ class CursorVFXOverlay:
         lbtn = False
         if not effective_paused:
             mx, my = self._get_cursor_local()
+
+            # Themed Volume Bar HUD (reacts instantly to keyboard volume / mute keys!)
+            if self.vol_hud_enabled and self.alpha_stage and not self.self_test and (now - self.last_vol_trigger_t) >= 0.08:
+                if (self.user32.GetAsyncKeyState(VK_VOLUME_UP) & 1) or (self.user32.GetAsyncKeyState(VK_VOLUME_DOWN) & 1) or (self.user32.GetAsyncKeyState(VK_VOLUME_MUTE) & 1):
+                    self.last_vol_trigger_t = now
+                    pct, mut = ao.get_system_volume()
+                    self.alpha_stage.show_volume_hud(pct, mut)
+
+            # Action Lore Banner: Recycle Bin Emptied (0% CPU check every 1.2s!)
+            if self.action_banners_enabled and self.alpha_stage and not self.self_test and (now - self.last_recycle_check_t) >= 1.2:
+                self.last_recycle_check_t = now
+                cur_rb = ao.get_recycle_bin_count()
+                if self.last_recycle_count > 0 and cur_rb == 0:
+                    st = ao.WORLD_UI_STYLES.get(self.theme, ao.WORLD_UI_STYLES["berserk"])
+                    self.alpha_stage.show_lore_banner(st["bin_title"], st["bin_sub"], hold=1.9)
+                self.last_recycle_count = cur_rb
 
             if self.cursor_vfx_enabled:
                 dist = math.hypot(mx - self.last_mx, my - self.last_my)
@@ -1838,6 +1916,9 @@ class CursorVFXOverlay:
                     self._raise_topmost()
                     self.last_topmost_t = now
 
+        if self.alpha_stage and self.alpha_stage.has_active_anims():
+            self.alpha_stage.tick(now)
+
         has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.hold_ids or self.toast_ids)
         if has_visuals:
             self._update_vfx(dt, now)
@@ -1846,8 +1927,8 @@ class CursorVFXOverlay:
         if not has_visuals:
             self._ensure_hidden()
 
-        # Adaptive frame cadence: 60 FPS for snappy mouse/click motion, 30 FPS for calm ambient/idle!
-        if self.rings or self.slashes or lbtn or (now - self.last_move_t < 0.65 and self.particles):
+        # Adaptive frame cadence: 60 FPS for snappy mouse/click/alpha fades, 30 FPS for calm ambient/idle!
+        if self.rings or self.slashes or lbtn or (self.alpha_stage and self.alpha_stage.has_active_anims()) or (now - self.last_move_t < 0.65 and self.particles):
             delay = ACTIVE_FRAME_MS
         elif self.ambient or self.particles or self.events:
             delay = AMBIENT_FRAME_MS
@@ -1873,6 +1954,14 @@ class CursorVFXOverlay:
         if not self.running:
             return
         self.running = False
+        if self.ambient_audio_playing:
+            try:
+                winsound.PlaySound(None, winsound.SND_PURGE)
+            except Exception:
+                pass
+            self.ambient_audio_playing = False
+        if self.alpha_stage:
+            self.alpha_stage.destroy_all()
         if self.tray:
             self.tray.stop()
         if self.swapper:

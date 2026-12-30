@@ -1,6 +1,6 @@
-# Win11 Theme Worlds — Zero-Bloat 7-World Switcher
+# Win11 Theme Worlds — Zero-Bloat 9-World Switcher
 
-A **0 MB extra RAM**, **100% native**, and **1-click reversible** Windows 11 multi-world theming engine with a sleek visual launcher. Switch your entire PC — wallpapers, lock screen, accent color, smoky dark-glass taskbar, 9 multi-size system/folder icons, native Windows sound scheme, dynamic PowerShell prompt, Windows Terminal, VS Code, Cursor, Chrome/Edge theme, circular login avatars, and 15 custom cursors (with subtle breathing idle animations + optional click-state VFX) — in **one click**.
+A **0 MB extra RAM**, **100% native**, and **1-click reversible** Windows 11 multi-world theming engine with a sleek native dark-mode 5×2 visual launcher. Switch your entire PC — wallpapers, lock screen, accent color, smoky dark-glass taskbar, 9 multi-size system/folder icons, native Windows sound scheme, dynamic PowerShell prompt, Windows Terminal (with subtle world watermarks!), VS Code, Cursor, Chrome/Edge theme, circular login avatars, and 15 custom cursors (with subtle breathing idle animations + optional click-state VFX) — in **one click**.
 
 No Rainmeter. No Wallpaper Engine. No background services required.
 
@@ -10,25 +10,27 @@ No Rainmeter. No Wallpaper Engine. No background services required.
 
 ```text
 win11-theme-worlds/
-├── World_Switcher.bat    <- Sleek 7-World visual GUI launcher (auto-closes on apply -> 0 MB RAM)
+├── World_Switcher.bat    <- Sleek 9-World + Atmosphere Studio GUI (auto-closes on apply -> 0 MB RAM)
 ├── Revert_To_Stock.bat   <- 1-click total revert back to your stock Windows 11 setup
-├── worlds/               <- All 7 worlds (berserk, winter, doom, daredevil, tva, onepiece, inscryption)
-└── engine/               <- Unified PowerShell/Python engine + local-only backups (auto-ignored by git)
+├── worlds/               <- All 9 worlds (berserk, winter, doom, daredevil, tva, onepiece, inscryption, sekiro, eldenring)
+└── engine/               <- Unified PowerShell/Python engine + pure-stdlib 32-bit Per-Pixel Alpha HUD engine
 ```
 
 ---
 
-## The 7 Worlds
+## The 9 Worlds
 
 | World | Aesthetic & Accent | Signature Cursor & Prompt |
 | :--- | :--- | :--- |
-| **1. Berserk** | Obsidian `#0B0C10` · Deep Crimson `#A31621` | Sculpted Brand of Sacrifice · `[ECLIPSE]` |
-| **2. Winter** | Midnight Glacier `#08111D` · Ice Cyan `#3898D6` | Hexagonal Snow Crystal · `[GLACIER]` |
+| **1. Berserk** | Obsidian `#0B0C10` · Deep Crimson `#A31621` · Cold Steel | Sculpted Brand of Sacrifice · `[ECLIPSE]` |
+| **2. Winter** | Midnight Glacier `#08111D` · Ice Cyan `#3898D6` · Aurora Teal | Hexagonal Snow Crystal · `[GLACIER]` |
 | **3. Doom** | Gunmetal `#101412` · Brushed Steel · Emerald `#1F8A4C` | Arcane Gauntlet Chevron · `[LATVERIA]` |
-| **4. Daredevil** | Wet Asphalt `#0B0B0E` · Radar Crimson `#C81D25` | Billy-Club Sonar Spire · `[RADAR]` |
+| **4. Daredevil** | Noir Asphalt `#0B0B0E` · Silver · Infrared Crimson `#C81D25` | Billy-Club Sonar Spire · `[RADAR]` |
 | **5. TVA** | Warm Charcoal `#14110E` · Brass Amber `#D48B28` | Temporal Pruning Baton · `[SACRED TIMELINE]` |
-| **6. One Piece** | Twilight Indigo `#1A1B2E` · Dawn Gold `#F5B700` | Log Pose & Gear 5 Haki Crest · `[DAWN]` |
-| **7. Inscryption** | Dark Walnut `#18120E` · Candle Amber `#E08E45` | Carved-Bone Quill & Eye Card · `[CABIN]` |
+| **6. One Piece** | Twilight Indigo `#1A1B2E` · Dawn Gold `#F5B700` · Haki Violet | Log Pose & Gear 5 Crest · `[DAWN]` |
+| **7. Inscryption** | Shadowed Cabin `#151412` · Leshy Sage `#5E9E72` · Bone | Carved-Bone Quill & Card · `[CABIN]` |
+| **8. Sekiro** | Sumi-e Charcoal `#121114` · Sakura `#E89BAE` · Vermilion `#E0463A` | Kusabimaru Katana Tip · `[ASHINA]` |
+| **9. Elden Ring** | Siofra Teal-Indigo `#0A171F` · Starlight `#7FD8BE` · Grace `#E8C97A` | Dark Moon & Grace Spear · `[GRACE]` |
 
 ### Visual Previews
 
@@ -37,10 +39,15 @@ win11-theme-worlds/
 | ![Berserk Wallpaper](worlds/berserk/assets/berserk_wallpaper.png) | ![Winter Wallpaper](worlds/winter/assets/winter_wallpaper.png) | ![Doom Wallpaper](worlds/doom/assets/doom_wallpaper.png) |
 | ![Berserk Cursors](worlds/berserk/cursors/preview.png) | ![Winter Cursors](worlds/winter/cursors/preview.png) | ![Doom Cursors](worlds/doom/cursors/preview.png) |
 
-| Daredevil | TVA | One Piece | Inscryption |
-| :---: | :---: | :---: | :---: |
-| ![Daredevil Wallpaper](worlds/daredevil/assets/daredevil_wallpaper.png) | ![TVA Wallpaper](worlds/tva/assets/tva_wallpaper.png) | ![One Piece Wallpaper](worlds/onepiece/assets/onepiece_wallpaper.png) | ![Inscryption Wallpaper](worlds/inscryption/assets/inscryption_wallpaper.png) |
-| ![Daredevil Cursors](worlds/daredevil/cursors/preview.png) | ![TVA Cursors](worlds/tva/cursors/preview.png) | ![One Piece Cursors](worlds/onepiece/cursors/preview.png) | ![Inscryption Cursors](worlds/inscryption/cursors/preview.png) |
+| Daredevil | TVA | One Piece |
+| :---: | :---: | :---: |
+| ![Daredevil Wallpaper](worlds/daredevil/assets/daredevil_wallpaper.png) | ![TVA Wallpaper](worlds/tva/assets/tva_wallpaper.png) | ![One Piece Wallpaper](worlds/onepiece/assets/onepiece_wallpaper.png) |
+| ![Daredevil Cursors](worlds/daredevil/cursors/preview.png) | ![TVA Cursors](worlds/tva/cursors/preview.png) | ![One Piece Cursors](worlds/onepiece/cursors/preview.png) |
+
+| Inscryption | Sekiro | Elden Ring |
+| :---: | :---: | :---: |
+| ![Inscryption Wallpaper](worlds/inscryption/assets/inscryption_wallpaper.png) | ![Sekiro Wallpaper](worlds/sekiro/assets/sekiro_wallpaper.png) | ![Elden Ring Wallpaper](worlds/eldenring/assets/eldenring_wallpaper.png) |
+| ![Inscryption Cursors](worlds/inscryption/cursors/preview.png) | ![Sekiro Cursors](worlds/sekiro/cursors/preview.png) | ![Elden Ring Cursors](worlds/eldenring/cursors/preview.png) |
 
 ---
 
@@ -63,26 +70,21 @@ Double-click **`World_Switcher.bat`** → click any of the 7 world cards → cli
 
 ---
 
-## Optional VFX Overlay, Ambient World Particles & Rare World Events
-The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our native dark-mode Character-Select launcher featuring a live **Atmosphere Studio** card, **Avatar & Cursor previews**, **Preview Sound**, **Preview Portal**, **Surprise Me**, and **Day/Night Auto-Switch**), you can independently toggle:
-- **Cinematic World Portal Transitions**: Switching worlds plays a crisp 0.85s click-through signature portal splash (TVA Time Door, Berserk Eclipse + Brand, Winter Frost Iris, Doom Arcane Octagon, Daredevil Sonar Sweep, One Piece Haki Rays, Inscryption Fanned Cards) + sound cue, then exits immediately (`0 MB RAM`).
-- **Cursor VFX & Shake-to-Awaken**: Subtle **Idle Cursor Aura** (ON by default) + kinetic trails + **Typing Micro-Sparks** (ON by default) + live click-down/hold cursor swap + right-click & middle-click signature bursts + **Shake-to-Awaken** (rapidly wiggle the mouse side-to-side to unleash a unique Power Surge right around your cursor!).
-- **Ambient World Particles + Rare Cinematic World Events** *(mouse-independent full-screen atmosphere)*:
-  - **Berserk**: Rising jagged crimson Eclipse embers + **Beast of Darkness Awakening** (glowing wolf eyes, fangs, Eclipse ring & Brand of Sacrifice)
-  - **Winter**: Full-screen falling snowflakes + **Glacial Aurora Ribbon**, rotating Frost Mandala & wind gust
-  - **Doom**: Rising emerald arcane motes & mini-octagons + **Sovereign Arcane Citadel Sigil** & glowing visor core
-  - **Daredevil**: Hell's Kitchen night rain + **Full-Screen 5-Wave Radar Sense Sweep**
-  - **TVA**: Streaming Sacred Timeline telemetry + **Nexus Event Branch & Pruning**
-  - **One Piece**: Nika dawn clouds & sparks + **Gear 5 Conqueror's Haki Clash** lightning & sun shockwave
-  - **Inscryption**: Candle dust & sage fireflies + **Blinking Leshy Eyes** & etched-bone spectral card
-- **Atmosphere Studio & Smart Auto-Pause**: Pick **Whisper / Balanced / Storm** ambient intensity, independently toggle **Auto Rare World Events** and **Quiet Event Sound Cues**, and enjoy **Smart Fullscreen Auto-Pause** (automatically pauses & hides VFX during fullscreen games or videos at 0% CPU and resumes when you exit).
-- **Built-In System Tray Menu (Zero Extra Processes)**: Right-click the themed icon in your Windows System Tray to pause VFX, toggle Cursor VFX / Ambient / Auto Rare Events / Event Sound Cues / Idle Aura / Key Sparks / Shake-to-Awaken / Fullscreen Auto-Pause, cycle **Intensity**, **Trigger a World Event on demand**, open World Switcher, or quit — no hotkeys to memorize!
+## 32-Bit Per-Pixel Alpha Immersion Engine (Optional, 100% Pure-Stdlib)
+The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our native dark-mode 5×2 launcher with an **Atmosphere Studio** card, **Avatar & Cursor previews**, **Preview Sound**, **Preview Portal**, **Surprise Me**, and **Day/Night Auto-Switch**), you can independently control:
+- **32-Bit Per-Pixel Alpha World Portals & Lore Art Events** *(built-in Windows `gdiplus.dll` + `UpdateLayeredWindow`, ZERO `pip install` needed!)*:
+  - Switching worlds or triggering a Rare Lore Event smoothly fades in real, soft-blooming translucent artwork at the screen corners/margins — never hard strokes over your text (e.g., 4-corner hyper-detailed frosted glass crystals in **Winter**, brushstroke Perilous Kanji `危` in **Sekiro**, golden Great Rune sigil in **Elden Ring**, etched Wolf Beast Card + Leshy sage eyes in **Inscryption**, crimson Eclipse + Brand in **Berserk**, concentric Latverian magic circle in **Doom**, topographic radar spire in **Daredevil**, `ドン!!` brush calligraphy in **One Piece**, and CRT hourglass prism in **TVA**).
+- **Themed Volume Bar HUD**: Pressing keyboard Volume/Mute keys fades in a sleek 1.4s themed bar reading real Windows audio (**Sekiro center-out Posture Bar**, **Elden Ring Grace Bar**, **TVA/Doom/Daredevil segmented telemetry gauge**, etc.).
+- **Action-Triggered Lore Banners**: Emptying Recycle Bin (`DEATHBLOW`, `LOST GRACE DISCOVERED`, `SACRIFICE OFFERED`, `BRANCH PRUNED`, `CARD SACRIFICED`) or plugging in USB/headphones (`SHINOBI PROSTHETIC EQUIPPED`, `TALISMAN EQUIPPED`, `TEMPAD LINK ESTABLISHED`) fades in a sleek FromSoftware-style translucent banner.
+- **Screen-Corner Atmospheric Frame & Quiet Ambient Soundscapes**: Optional zero-CPU static translucent corner framing (e.g., 4-corner frost in Winter) + optional quiet looping procedural ambient soundscapes (cabin hearth, night rain, Ashina temple wind, glacial wind, Siofra hum) — all auto-paused cleanly during fullscreen games & videos!
+- **3-Layer Contrast Separation + Shake-to-Awaken**: Margin-framed ambient particles (`Whisper / Balanced / Storm`), contrasting cursor & click bursts (Aurora-teal ice cracks in Winter, tempered-steel swipes in Berserk, golden katana deflect sparks in Sekiro, starlight Guidance of Grace in Elden Ring), plus rapid side-to-side **Shake-to-Awaken** power surges.
+- **Self-Healing System Tray Menu**: Right-click the themed tray icon anytime to toggle every single layer live (survives Explorer/taskbar restarts automatically via `TaskbarCreated` + 5s watchdog).
 
 **Hotkeys while running:**
 - `Ctrl + Alt + S` — Pause / Resume ALL VFX instantly (gaming / PDFs)
 - `Ctrl + Alt + C` — Toggle **Cursor VFX** (trails, clicks & swaps) ON / OFF live
 - `Ctrl + Alt + A` — Toggle **Ambient Screen Particles** ON / OFF live
-- `Ctrl + Alt + E` — Toggle **Auto Rare World Events** ON / OFF live
+- `Ctrl + Alt + E` — Toggle **Auto Rare Art Events** ON / OFF live
 - `Ctrl + Alt + K` — Toggle **Typing Micro-Sparks** ON / OFF (ON by default)
 - `Ctrl + Alt + I` — Toggle **Idle Cursor Aura** ON / OFF (ON by default)
 - `Ctrl + Alt + Q` — Cleanly exit the background VFX app

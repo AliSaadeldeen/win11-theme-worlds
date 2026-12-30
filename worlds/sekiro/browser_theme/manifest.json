@@ -1,0 +1,79 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "Sekiro World - Ashina Ink & Sakura",
+  "description": "Minimalist sumi-e ink charcoal browser theme with pale sakura accents and Ashina moonlit new-tab art.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [
+        18,
+        17,
+        20
+      ],
+      "frame_inactive": [
+        12,
+        11,
+        14
+      ],
+      "toolbar": [
+        28,
+        25,
+        30
+      ],
+      "tab_text": [
+        240,
+        230,
+        210
+      ],
+      "tab_background_text": [
+        168,
+        156,
+        152
+      ],
+      "bookmark_text": [
+        240,
+        230,
+        210
+      ],
+      "ntp_background": [
+        18,
+        17,
+        20
+      ],
+      "ntp_text": [
+        240,
+        230,
+        210
+      ],
+      "ntp_link": [
+        244,
+        184,
+        196
+      ],
+      "omnibox_background": [
+        14,
+        13,
+        16
+      ],
+      "omnibox_text": [
+        240,
+        230,
+        210
+      ]
+    },
+    "tints": {
+      "buttons": [
+        0.96,
+        0.45,
+        0.78
+      ]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

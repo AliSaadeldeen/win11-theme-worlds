@@ -67,6 +67,8 @@ THEME_META = {
     "tva":         {"sound_key": "TVA",         "sound_label": "TVA Sacred Timeline",    "main_ico": "folder_tva.ico"},
     "onepiece":    {"sound_key": "OnePiece",    "sound_label": "One Piece Nika Dawn",    "main_ico": "folder_onepiece.ico"},
     "inscryption": {"sound_key": "Inscryption", "sound_label": "Inscryption Cabin Noir", "main_ico": "folder_inscryption.ico"},
+    "sekiro":      {"sound_key": "Sekiro",      "sound_label": "Sekiro Ashina Sakura",   "main_ico": "folder_sekiro.ico"},
+    "eldenring":   {"sound_key": "EldenRing",   "sound_label": "Elden Ring Grace",       "main_ico": "folder_eldenring.ico"},
 }
 
 WT_SCHEMES = {
@@ -210,26 +212,72 @@ WT_SCHEMES = {
     },
     "inscryption": {
         "name": "Inscryption Cabin Noir",
-        "background": "#18120E",
-        "foreground": "#D8CCB8",
-        "cursorColor": "#E08E45",
-        "selectionBackground": "#4A311B",
-        "black": "#120D0A",
+        "background": "#151412",
+        "foreground": "#DDD4C4",
+        "cursorColor": "#6B9E78",
+        "selectionBackground": "#2C4232",
+        "black": "#11100E",
         "red": "#B84A39",
-        "green": "#5C705E",
+        "green": "#6B9E78",
         "yellow": "#E08E45",
         "blue": "#5B7482",
         "purple": "#8E6374",
         "cyan": "#668578",
         "white": "#C4B7A2",
-        "brightBlack": "#544539",
+        "brightBlack": "#4E4A42",
         "brightRed": "#D66856",
-        "brightGreen": "#829E85",
+        "brightGreen": "#98D4A8",
         "brightYellow": "#F5B06E",
         "brightBlue": "#7D9AA8",
         "brightPurple": "#AD8293",
         "brightCyan": "#87A89A",
         "brightWhite": "#EFE5D4",
+    },
+    "sekiro": {
+        "name": "Sekiro Ashina Sakura",
+        "background": "#121114",
+        "foreground": "#F0E6D2",
+        "cursorColor": "#E0463A",
+        "selectionBackground": "#4A1E28",
+        "black": "#17151A",
+        "red": "#E0463A",
+        "green": "#6D967A",
+        "yellow": "#E8C06A",
+        "blue": "#6C7D9C",
+        "purple": "#E89BAE",
+        "cyan": "#749C9E",
+        "white": "#DCD2C2",
+        "brightBlack": "#524C56",
+        "brightRed": "#FF6458",
+        "brightGreen": "#8AB598",
+        "brightYellow": "#FFE08A",
+        "brightBlue": "#8C9EBD",
+        "brightPurple": "#F4B8C4",
+        "brightCyan": "#92BABC",
+        "brightWhite": "#FFF8EC",
+    },
+    "eldenring": {
+        "name": "Elden Ring Siofra Grace",
+        "background": "#0A171F",
+        "foreground": "#E6F4EE",
+        "cursorColor": "#E8C97A",
+        "selectionBackground": "#1B4248",
+        "black": "#0D1E28",
+        "red": "#D46A6A",
+        "green": "#7FD8BE",
+        "yellow": "#E8C97A",
+        "blue": "#5FA2C4",
+        "purple": "#9E84D4",
+        "cyan": "#7FD8BE",
+        "white": "#CFE6DF",
+        "brightBlack": "#3F5E6B",
+        "brightRed": "#ED8A8A",
+        "brightGreen": "#A6F2DC",
+        "brightYellow": "#FFF0B3",
+        "brightBlue": "#85C4E3",
+        "brightPurple": "#BDA6ED",
+        "brightCyan": "#B4FAEA",
+        "brightWhite": "#FFFFFF",
     },
 }
 
@@ -379,28 +427,76 @@ EDITOR_COLORS = {
         "terminalCursor.foreground": "#F5B700",
     },
     "inscryption": {
-        "titleBar.activeBackground": "#18120E",
-        "titleBar.activeForeground": "#D8CCB8",
-        "titleBar.inactiveBackground": "#120D0A",
-        "titleBar.border": "#E08E4566",
-        "activityBar.background": "#1C1510",
-        "activityBar.foreground": "#D8CCB8",
-        "activityBar.activeBorder": "#E08E45",
-        "activityBarBadge.background": "#5C705E",
+        "titleBar.activeBackground": "#151412",
+        "titleBar.activeForeground": "#DDD4C4",
+        "titleBar.inactiveBackground": "#100F0D",
+        "titleBar.border": "#6B9E7866",
+        "activityBar.background": "#181714",
+        "activityBar.foreground": "#DDD4C4",
+        "activityBar.activeBorder": "#6B9E78",
+        "activityBarBadge.background": "#5E9E72",
         "activityBarBadge.foreground": "#EFE5D4",
-        "sideBar.background": "#1E1712",
-        "sideBar.border": "#2F251D",
-        "statusBar.background": "#18120E",
-        "statusBar.foreground": "#D8CCB8",
-        "statusBar.border": "#E08E4577",
-        "statusBarItem.remoteBackground": "#5C705E",
-        "tab.activeBorderTop": "#E08E45",
-        "editor.selectionBackground": "#E08E4548",
-        "editorCursor.foreground": "#E08E45",
-        "focusBorder": "#E08E45",
-        "terminal.background": "#18120E",
-        "terminal.foreground": "#D8CCB8",
-        "terminalCursor.foreground": "#E08E45",
+        "sideBar.background": "#1A1916",
+        "sideBar.border": "#2B2D26",
+        "statusBar.background": "#151412",
+        "statusBar.foreground": "#DDD4C4",
+        "statusBar.border": "#6B9E7877",
+        "statusBarItem.remoteBackground": "#5E9E72",
+        "tab.activeBorderTop": "#6B9E78",
+        "editor.selectionBackground": "#6B9E7845",
+        "editorCursor.foreground": "#98D4A8",
+        "focusBorder": "#6B9E78",
+        "terminal.background": "#151412",
+        "terminal.foreground": "#DDD4C4",
+        "terminalCursor.foreground": "#6B9E78",
+    },
+    "sekiro": {
+        "titleBar.activeBackground": "#121114",
+        "titleBar.activeForeground": "#F0E6D2",
+        "titleBar.inactiveBackground": "#0D0C0F",
+        "titleBar.border": "#E89BAE66",
+        "activityBar.background": "#161418",
+        "activityBar.foreground": "#F0E6D2",
+        "activityBar.activeBorder": "#E0463A",
+        "activityBarBadge.background": "#E0463A",
+        "activityBarBadge.foreground": "#FFFFFF",
+        "sideBar.background": "#17151A",
+        "sideBar.border": "#2B252C",
+        "statusBar.background": "#121114",
+        "statusBar.foreground": "#F0E6D2",
+        "statusBar.border": "#E89BAE66",
+        "statusBarItem.remoteBackground": "#E0463A",
+        "tab.activeBorderTop": "#E89BAE",
+        "editor.selectionBackground": "#E0463A44",
+        "editorCursor.foreground": "#F4B8C4",
+        "focusBorder": "#E0463A",
+        "terminal.background": "#121114",
+        "terminal.foreground": "#F0E6D2",
+        "terminalCursor.foreground": "#E0463A",
+    },
+    "eldenring": {
+        "titleBar.activeBackground": "#0A171F",
+        "titleBar.activeForeground": "#E6F4EE",
+        "titleBar.inactiveBackground": "#071117",
+        "titleBar.border": "#7FD8BE66",
+        "activityBar.background": "#0C1B24",
+        "activityBar.foreground": "#E6F4EE",
+        "activityBar.activeBorder": "#E8C97A",
+        "activityBarBadge.background": "#3B8C78",
+        "activityBarBadge.foreground": "#FFFFFF",
+        "sideBar.background": "#0E1E28",
+        "sideBar.border": "#1B3642",
+        "statusBar.background": "#0A171F",
+        "statusBar.foreground": "#E6F4EE",
+        "statusBar.border": "#7FD8BE66",
+        "statusBarItem.remoteBackground": "#3B8C78",
+        "tab.activeBorderTop": "#E8C97A",
+        "editor.selectionBackground": "#7FD8BE40",
+        "editorCursor.foreground": "#E8C97A",
+        "focusBorder": "#7FD8BE",
+        "terminal.background": "#0A171F",
+        "terminal.foreground": "#E6F4EE",
+        "terminalCursor.foreground": "#E8C97A",
     },
 }
 
@@ -632,8 +728,18 @@ def apply_terminal_theme(theme: str):
     defaults["useAcrylic"] = True
     defaults["opacity"] = 92
 
+    # Native 0 MB RAM Windows Terminal bottom-right World Watermark!
+    wm_path = WORLDS_DIR / theme / "sprites" / "watermark.png"
+    if wm_path.exists():
+        defaults["backgroundImage"] = str(wm_path)
+        defaults["backgroundImageOpacity"] = 0.09
+        defaults["backgroundImageStretchMode"] = "none"
+        defaults["backgroundImageAlignment"] = "bottomRight"
+    else:
+        defaults.pop("backgroundImage", None)
+
     WT_SETTINGS.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
-    print(f"Updated Windows Terminal scheme -> '{WT_SCHEMES[theme]['name']}'.")
+    print(f"Updated Windows Terminal scheme + subtle watermark -> '{WT_SCHEMES[theme]['name']}'.")
 
 
 def apply_editor_theme(spath: Path, label: str, theme: str):
@@ -689,7 +795,9 @@ $script:__Win11WorldMap = @{{
     daredevil   = @('[RADAR]',           'Red',        '// HELLS KITCHEN ACOUSTIC TERMINAL :: RADAR SENSE ON')
     tva         = @('[SACRED TIMELINE]', 'Yellow',     '// TVA TEMPAD v4.2 :: SACRED TIMELINE NOMINAL')
     onepiece    = @('[DAWN]',            'Yellow',     '// NIKA DAWN TERMINAL :: DRUMS OF LIBERATION')
-    inscryption = @('[CABIN]',           'DarkYellow', '// LESHYS CABIN :: DRAW A CARD :: CANDLE LIT')
+    inscryption = @('[CABIN]',           'Green',      '// LESHYS CABIN :: DRAW A CARD :: SAGE EYES WATCH')
+    sekiro      = @('[ASHINA]',          'Magenta',    '// ASHINA TEMPLE TERMINAL :: SHADOWS DIE TWICE')
+    eldenring   = @('[GRACE]',           'Cyan',       '// SIOFRA STARLIGHT :: SITE OF GRACE DISCOVERED')
 }}
 if ($Host.Name -eq 'ConsoleHost' -and -not $env:WIN11_WORLD_BANNER_SHOWN) {{
     $env:WIN11_WORLD_BANNER_SHOWN = '1'

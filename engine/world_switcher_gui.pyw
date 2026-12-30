@@ -33,6 +33,10 @@ DEFAULT_VFX_PREFS = {
     "event_sound": False,
     "shake": True,
     "autopause": True,
+    "vol_hud": True,
+    "action_banners": True,
+    "corner_frame": False,
+    "ambient_audio": False,
 }
 
 
@@ -44,7 +48,7 @@ def load_vfx_prefs() -> dict:
             if isinstance(data, dict):
                 if data.get("intensity") in ("whisper", "balanced", "storm"):
                     prefs["intensity"] = data["intensity"]
-                for k in ("events_auto", "event_sound", "shake", "autopause"):
+                for k in ("events_auto", "event_sound", "shake", "autopause", "vol_hud", "action_banners", "corner_frame", "ambient_audio"):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
     except Exception:
@@ -103,13 +107,15 @@ except Exception:
     HAS_PIL = False
 
 WORLDS = [
-    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",    "#A31621", "#141016", "Eclipse Ash + Beast of Darkness Awakening"),
-    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",      "#3898D6", "#0D1826", "Full-Screen Snow + Aurora & Frost Mandala"),
-    ("doom",        "Doom World",        "Latveria & Arcane Chevron",       "#1F8A4C", "#101914", "Emerald Octagons + Sovereign Arcane Sigil"),
-    ("daredevil",   "Daredevil World",   "Hell's Kitchen & Radar Sense",    "#C81D25", "#170F12", "Night Rain + Full-Screen Radar Sweep"),
-    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton", "#D48B28", "#1C1712", "Timeline Stream + Nexus Branch & Prune"),
-    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",     "#F5B700", "#1A1B2E", "Nika Clouds + Conqueror's Haki Clash"),
-    ("inscryption", "Inscryption World", "Cabin Noir & Carved Bone Quill",  "#E08E45", "#1B140F", "Candle Dust + Leshy Eyes & Spectral Card"),
+    ("berserk",     "Berserk World",     "Eclipse & Brand of Sacrifice",    "#A31621", "#141016", "Eclipse Ash + Painted Blood Corona"),
+    ("winter",      "Winter World",      "Glacier & Hex Snow Crystal",      "#3898D6", "#0D1826", "Margin Snow + 4-Corner Ice Frost"),
+    ("doom",        "Doom World",        "Latveria & Arcane Chevron",       "#1F8A4C", "#101914", "Emerald Motes + Arcane Magic Circle"),
+    ("daredevil",   "Daredevil World",   "Noir Kitchen & Radar Sense",      "#C81D25", "#121013", "Noir Rain + Topographic Radar Spire"),
+    ("tva",         "TVA World",         "Sacred Timeline & Pruning Baton", "#D48B28", "#1C1712", "Timeline Ticks + CRT Hourglass Prism"),
+    ("onepiece",    "One Piece World",   "Gear 5 Nika Dawn & Log Pose",     "#F5B700", "#1A1B2E", "Hagoromo Clouds + DOOM!! Brush Emblem"),
+    ("inscryption", "Inscryption World", "Cabin Noir & Leshy Sage Card",    "#5E9E72", "#151412", "Sage Fireflies + Etched Beast Card"),
+    ("sekiro",      "Sekiro World",      "Ashina Ink & Sakura Deflect",     "#E0463A", "#151216", "Sakura Petals + Perilous Kanji Brush"),
+    ("eldenring",   "Elden Ring World",  "Siofra Starlight & Grace",        "#7FD8BE", "#0A171F", "Starlight Motes + Great Rune Sigil"),
 ]
 
 BG = "#0D0E12"
@@ -137,7 +143,7 @@ class WorldSwitcherApp:
     def __init__(self, self_test: bool = False):
         self.self_test = self_test
         self.root = tk.Tk()
-        self.root.title("Win11 Theme Worlds - 7-World Switcher")
+        self.root.title("Win11 Theme Worlds - 9-World Switcher")
         self.root.configure(bg=BG)
         self.root.resizable(False, False)
 
@@ -153,6 +159,10 @@ class WorldSwitcherApp:
         self.event_sound_var = tk.BooleanVar(value=prefs["event_sound"])
         self.shake_var = tk.BooleanVar(value=prefs["shake"])
         self.autopause_var = tk.BooleanVar(value=prefs["autopause"])
+        self.vol_hud_var = tk.BooleanVar(value=prefs["vol_hud"])
+        self.action_banners_var = tk.BooleanVar(value=prefs["action_banners"])
+        self.corner_frame_var = tk.BooleanVar(value=prefs["corner_frame"])
+        self.ambient_audio_var = tk.BooleanVar(value=prefs["ambient_audio"])
 
         self.ambient_lbl_var = tk.StringVar(value="")
         self.insp_title_var = tk.StringVar(value="")
@@ -220,17 +230,17 @@ class WorldSwitcherApp:
         tk.Label(hdr, text="WIN11 THEME WORLDS", bg=BG, fg=TEXT_FG, font=("Segoe UI", 15, "bold")).pack(side="left")
         tk.Label(hdr, text="0 MB RAM Base  |  100% Native  |  1-Click Reversible", bg=BG, fg=SUB_FG, font=("Segoe UI", 9)).pack(side="right", pady=(4, 0))
 
-        # 7-World Grid (4 top, 3 bottom)
-        grid = tk.Frame(self.root, bg=BG, padx=18, pady=2)
+        # 9-World + Atmosphere Studio Grid (symmetrical 5x2 layout!)
+        grid = tk.Frame(self.root, bg=BG, padx=16, pady=2)
         grid.pack()
 
         for idx, (wid, title, subtitle, accent, tint_bg, _amb_desc) in enumerate(WORLDS):
-            row, col = divmod(idx, 4)
+            row, col = divmod(idx, 5)
             outer = tk.Frame(grid, bg=BORDER_IDLE, padx=2, pady=2, cursor="hand2")
-            outer.grid(row=row, column=col, padx=7, pady=6, sticky="nsew")
+            outer.grid(row=row, column=col, padx=5, pady=5, sticky="nsew")
             self.card_frames[wid] = outer
 
-            card = tk.Frame(outer, bg=CARD_BG, width=212, height=166)
+            card = tk.Frame(outer, bg=CARD_BG, width=196, height=162)
             card.pack_propagate(False)
             card.pack()
 
@@ -238,7 +248,7 @@ class WorldSwitcherApp:
 
             thumb = self._load_img(
                 WORLDS_DIR / wid / "assets" / f"{wid}_wallpaper.png",
-                (200, 102),
+                (186, 96),
                 fallback_thumb=WORLDS_DIR / wid / "assets" / "thumb.png",
             )
             if thumb is not None:
@@ -246,18 +256,18 @@ class WorldSwitcherApp:
                 img_lbl = tk.Label(card, image=thumb, bg=tint_bg, bd=0)
                 img_lbl.pack(padx=5, pady=(5, 3))
             else:
-                img_lbl = tk.Frame(card, bg=tint_bg, width=200, height=102)
+                img_lbl = tk.Frame(card, bg=tint_bg, width=186, height=96)
                 img_lbl.pack(padx=5, pady=(5, 3))
 
             trow = tk.Frame(card, bg=CARD_BG)
-            trow.pack(fill="x", padx=8)
-            tlbl = tk.Label(trow, text=title, bg=CARD_BG, fg=TEXT_FG, font=("Segoe UI", 10, "bold"))
+            trow.pack(fill="x", padx=7)
+            tlbl = tk.Label(trow, text=title, bg=CARD_BG, fg=TEXT_FG, font=("Segoe UI", 9, "bold"))
             tlbl.pack(side="left")
             if wid == self.active_world:
-                tk.Label(trow, text="ACTIVE", bg=accent, fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=5, pady=1).pack(side="right")
+                tk.Label(trow, text="ACTIVE", bg=accent, fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=4, pady=1).pack(side="right")
 
             slbl = tk.Label(card, text=subtitle, bg=CARD_BG, fg=SUB_FG, font=("Segoe UI", 8), anchor="w")
-            slbl.pack(fill="x", padx=8, pady=(1, 4))
+            slbl.pack(fill="x", padx=7, pady=(1, 4))
 
             for w in (outer, card, img_lbl, trow, tlbl, slbl):
                 w.bind("<Button-1>", lambda _e, k=wid: self._select(k))
@@ -279,10 +289,10 @@ class WorldSwitcherApp:
             if cs:
                 self.icon_strips[wid] = cs
 
-        # 8th Slot (row=1, col=3): Live Atmosphere Studio Card
+        # 10th Slot (row=1, col=4): Live Atmosphere Studio Card
         st_outer = tk.Frame(grid, bg=BORDER_IDLE, padx=2, pady=2)
-        st_outer.grid(row=1, column=3, padx=7, pady=6, sticky="nsew")
-        st_card = tk.Frame(st_outer, bg=CARD_BG, width=212, height=166)
+        st_outer.grid(row=1, column=4, padx=5, pady=5, sticky="nsew")
+        st_card = tk.Frame(st_outer, bg=CARD_BG, width=196, height=162)
         st_card.pack_propagate(False)
         st_card.pack()
 
@@ -290,19 +300,19 @@ class WorldSwitcherApp:
         self.studio_bar.pack(fill="x")
 
         st_hdr = tk.Frame(st_card, bg=CARD_BG)
-        st_hdr.pack(fill="x", padx=8, pady=(6, 4))
+        st_hdr.pack(fill="x", padx=7, pady=(5, 3))
         tk.Label(st_hdr, text="Atmosphere Studio", bg=CARD_BG, fg=TEXT_FG, font=("Segoe UI", 9, "bold")).pack(side="left")
-        self.studio_badge = tk.Label(st_hdr, text="VFX", bg="#262836", fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=5, pady=1)
+        self.studio_badge = tk.Label(st_hdr, text="HUD", bg="#262836", fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=4, pady=1)
         self.studio_badge.pack(side="right")
 
         # 3-Pill Intensity Selector (Whisper / Balanced / Storm)
         pill_row = tk.Frame(st_card, bg=CARD_BG)
-        pill_row.pack(fill="x", padx=8, pady=(0, 5))
+        pill_row.pack(fill="x", padx=7, pady=(0, 3))
         for lvl, label in (("whisper", "Whisper"), ("balanced", "Balanced"), ("storm", "Storm")):
             btn = tk.Button(
                 pill_row, text=label, command=lambda lv=lvl: self._set_intensity(lv),
                 bg="#1E212C", fg="#C8C6D4", activebackground="#2E3244", activeforeground="#FFFFFF",
-                font=("Segoe UI", 7, "bold"), relief="flat", padx=4, pady=3, cursor="hand2",
+                font=("Segoe UI", 7, "bold"), relief="flat", padx=3, pady=2, cursor="hand2",
             )
             btn.pack(side="left", expand=True, fill="x", padx=1)
             self.intensity_btns[lvl] = btn
@@ -310,13 +320,15 @@ class WorldSwitcherApp:
         chk_opts = dict(
             bg=CARD_BG, fg="#D8D6E4", selectcolor="#242836",
             activebackground=CARD_BG, activeforeground="#FFFFFF",
-            font=("Segoe UI", 8), anchor="w", padx=2, pady=0, cursor="hand2",
+            font=("Segoe UI", 7), anchor="w", padx=2, pady=0, cursor="hand2",
             command=self._save_studio_prefs,
         )
-        tk.Checkbutton(st_card, text="Auto Rare World Events", variable=self.events_auto_var, **chk_opts).pack(fill="x", padx=6, pady=1)
-        tk.Checkbutton(st_card, text="Quiet Event Sound Cues", variable=self.event_sound_var, **chk_opts).pack(fill="x", padx=6, pady=1)
-        tk.Checkbutton(st_card, text="Shake-to-Awaken Surge", variable=self.shake_var, **chk_opts).pack(fill="x", padx=6, pady=1)
-        tk.Checkbutton(st_card, text="Auto-Pause Fullscreen", variable=self.autopause_var, **chk_opts).pack(fill="x", padx=6, pady=1)
+        tk.Checkbutton(st_card, text="Auto Rare Art Events", variable=self.events_auto_var, **chk_opts).pack(fill="x", padx=5)
+        tk.Checkbutton(st_card, text="Themed Volume Bar HUD", variable=self.vol_hud_var, **chk_opts).pack(fill="x", padx=5)
+        tk.Checkbutton(st_card, text="Action Banners (Bin / USB)", variable=self.action_banners_var, **chk_opts).pack(fill="x", padx=5)
+        tk.Checkbutton(st_card, text="Screen-Corner Frame", variable=self.corner_frame_var, **chk_opts).pack(fill="x", padx=5)
+        tk.Checkbutton(st_card, text="Quiet Ambient Audio", variable=self.ambient_audio_var, **chk_opts).pack(fill="x", padx=5)
+        tk.Checkbutton(st_card, text="Shake-to-Awaken Surge", variable=self.shake_var, **chk_opts).pack(fill="x", padx=5)
 
         # Character-Select Inspector Strip
         insp = tk.Frame(self.root, bg=STRIP_BG, padx=16, pady=10)
@@ -434,6 +446,10 @@ class WorldSwitcherApp:
             "event_sound": self.event_sound_var.get(),
             "shake": self.shake_var.get(),
             "autopause": self.autopause_var.get(),
+            "vol_hud": self.vol_hud_var.get(),
+            "action_banners": self.action_banners_var.get(),
+            "corner_frame": self.corner_frame_var.get(),
+            "ambient_audio": self.ambient_audio_var.get(),
         })
 
     def _refresh_intensity_pills(self):

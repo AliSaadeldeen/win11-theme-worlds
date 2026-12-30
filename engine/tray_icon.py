@@ -13,6 +13,8 @@ import time
 WM_USER = 0x0400
 WM_TRAYICON = WM_USER + 20
 WM_TIMER = 0x0113
+WM_DEVICECHANGE = 0x0219
+DBT_DEVICEARRIVAL = 0x8000
 WM_COMMAND = 0x0111
 WM_DESTROY = 0x0002
 WM_CLOSE = 0x0010
@@ -54,6 +56,11 @@ CMD_IDLE = 1004
 CMD_KEYS = 1005
 CMD_SHAKE = 1012
 CMD_AUTOPAUSE = 1013
+CMD_VOL_HUD = 1014
+CMD_ACTION_BANNERS = 1015
+CMD_CORNER_FRAME = 1016
+CMD_AMBIENT_AUDIO = 1017
+CMD_USB_ARRIVED = 1099
 CMD_SWITCHER = 1006
 CMD_QUIT = 1007
 
@@ -202,6 +209,11 @@ class NativeTrayIcon:
         add_chk(CMD_EVENT_SOUND, "Event Sound Cues (Quiet)", st.get("event_sound", False))
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_EVENT, "Trigger World Event Now!")
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+        add_chk(CMD_VOL_HUD, "Themed Volume Bar HUD", st.get("vol_hud", True))
+        add_chk(CMD_ACTION_BANNERS, "Action Lore Banners (Bin / USB)", st.get("action_banners", True))
+        add_chk(CMD_CORNER_FRAME, "Atmospheric Corner Frame", st.get("corner_frame", False))
+        add_chk(CMD_AMBIENT_AUDIO, "Quiet Ambient Soundscape", st.get("ambient_audio", False))
+        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         add_chk(CMD_IDLE, "Idle Cursor Aura (Ctrl+Alt+I)", st.get("idle", True))
         add_chk(CMD_KEYS, "Typing Micro-Sparks (Ctrl+Alt+K)", st.get("keys", True))
         add_chk(CMD_SHAKE, "Shake-to-Awaken Mouse Surge", st.get("shake", True))
@@ -257,6 +269,9 @@ class NativeTrayIcon:
                     return 0
             elif msg == WM_TIMER and wp == 1:
                 self._ensure_tray_icon()
+                return 0
+            elif msg == WM_DEVICECHANGE and wp == DBT_DEVICEARRIVAL:
+                self.on_command_fn(CMD_USB_ARRIVED)
                 return 0
             elif wm_taskbar_created and msg == wm_taskbar_created:
                 # Explorer / Taskbar restarted (e.g. after switching worlds) -> re-register tray icon!

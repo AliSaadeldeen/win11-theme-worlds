@@ -1,0 +1,988 @@
+r"""
+Pure-Stdlib 32-Bit Per-Pixel Alpha Win32 + GDI+ Compositor (alpha_overlay.py)
+-----------------------------------------------------------------------------
+Zero third-party packages (uses built-in user32, gdi32, gdiplus, ole32, shell32).
+Powers:
+  1. True 32-bit per-pixel alpha PNG sprite display (UpdateLayeredWindow + ULW_ALPHA)
+  2. Smooth 60 FPS fade-in / breathe / fade-out Lore Events & 4-Corner Frost
+  3. FromSoftware-style translucent Action Lore Banners (Recycle Bin / USB events)
+  4. Native Windows Core Audio Volume reader + Themed Volume HUD Bars
+  5. Zero-CPU static Screen-Corner Atmospheric Frame
+"""
+
+import ctypes
+from ctypes import wintypes
+import math
+from pathlib import Path
+import threading
+import time
+
+ENGINE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = ENGINE_DIR.parent
+WORLDS_DIR = ROOT_DIR / "worlds"
+
+# --- Win32 / GDI+ Constants ---
+WS_POPUP = 0x80000000
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_LAYERED = 0x00080000
+WS_EX_NOACTIVATE = 0x08000000
+
+SW_HIDE = 0
+SW_SHOWNOACTIVATE = 4
+HWND_TOPMOST = wintypes.HWND(-1)
+SWP_NOMOVE = 0x0002
+SWP_NOSIZE = 0x0001
+SWP_NOACTIVATE = 0x0010
+
+ULW_ALPHA = 0x00000002
+AC_SRC_OVER = 0x00
+AC_SRC_ALPHA = 0x01
+DIB_RGB_COLORS = 0
+
+PixelFormat32bppPARGB = 0x000E200B
+ImageLockModeRead = 1
+SmoothingModeAntiAlias = 4
+TextRenderingHintAntiAliasGridFit = 3
+StringAlignmentCenter = 1
+StringAlignmentNear = 0
+StringAlignmentFar = 2
+FontStyleRegular = 0
+FontStyleBold = 1
+RotateNoneFlipX = 4
+RotateNoneFlipY = 6
+RotateNoneFlipXY = 2
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class SIZE(ctypes.Structure):
+    _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
+
+
+class BLENDFUNCTION(ctypes.Structure):
+    _fields_ = [
+        ("BlendOp", ctypes.c_byte),
+        ("BlendFlags", ctypes.c_byte),
+        ("SourceConstantAlpha", ctypes.c_byte),
+        ("AlphaFormat", ctypes.c_byte),
+    ]
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", wintypes.DWORD),
+        ("biWidth", wintypes.LONG),
+        ("biHeight", wintypes.LONG),
+        ("biPlanes", wintypes.WORD),
+        ("biBitCount", wintypes.WORD),
+        ("biCompression", wintypes.DWORD),
+        ("biSizeImage", wintypes.DWORD),
+        ("biXPelsPerMeter", wintypes.LONG),
+        ("biYPelsPerMeter", wintypes.LONG),
+        ("biClrUsed", wintypes.DWORD),
+        ("biClrImportant", wintypes.DWORD),
+    ]
+
+
+class BITMAPINFO(ctypes.Structure):
+    _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
+
+
+class GdiplusStartupInput(ctypes.Structure):
+    _fields_ = [
+        ("GdiplusVersion", wintypes.UINT),
+        ("DebugEventCallback", ctypes.c_void_p),
+        ("SuppressBackgroundThread", wintypes.BOOL),
+        ("SuppressExternalCodecs", wintypes.BOOL),
+    ]
+
+
+class GpRect(ctypes.Structure):
+    _fields_ = [("X", ctypes.c_int), ("Y", ctypes.c_int), ("Width", ctypes.c_int), ("Height", ctypes.c_int)]
+
+
+class GpRectF(ctypes.Structure):
+    _fields_ = [("X", ctypes.c_float), ("Y", ctypes.c_float), ("Width", ctypes.c_float), ("Height", ctypes.c_float)]
+
+
+class BitmapData(ctypes.Structure):
+    _fields_ = [
+        ("Width", wintypes.UINT),
+        ("Height", wintypes.UINT),
+        ("Stride", ctypes.c_int),
+        ("PixelFormat", ctypes.c_int),
+        ("Scan0", ctypes.c_void_p),
+        ("Reserved", ctypes.c_size_t),
+    ]
+
+
+LRESULT = ctypes.c_ssize_t
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+
+class WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ("style", wintypes.UINT),
+        ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int),
+        ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wintypes.HINSTANCE),
+        ("hIcon", wintypes.HICON),
+        ("hCursor", wintypes.HANDLE),
+        ("hbrBackground", wintypes.HBRUSH),
+        ("lpszMenuName", wintypes.LPCWSTR),
+        ("lpszClassName", wintypes.LPCWSTR),
+    ]
+
+
+# --- World Style Definitions for Banners, Volume HUD & Corner Frames ---
+WORLD_UI_STYLES = {
+    "berserk": {
+        "title": "BERSERK WORLD",
+        "accent": 0xFFFF384B,
+        "accent2": 0xFFA31621,
+        "text": 0xFFFFE4E6,
+        "sub": 0xFFD0A0A6,
+        "bg": 0xDD0B090D,
+        "vol_label": "ECLIPSE AUDIO",
+        "vol_style": "bar",
+        "bin_title": "SACRIFICE OFFERED",
+        "bin_sub": "THE BRAND CLAIMS ITS TOLL",
+        "usb_title": "IRON RELIC BOUND",
+        "usb_sub": "EXTERNAL DEVICE LINKED",
+    },
+    "winter": {
+        "title": "WINTER WORLD",
+        "accent": 0xFF6ECBFF,
+        "accent2": 0xFF3898D6,
+        "text": 0xFFF0F9FF,
+        "sub": 0xFFA6D8F5,
+        "bg": 0xD808121E,
+        "vol_label": "GLACIER AUDIO",
+        "vol_style": "bar",
+        "bin_title": "FROZEN INTO SILENCE",
+        "bin_sub": "RECYCLE BIN PURGED",
+        "usb_title": "CRYSTAL LINKED",
+        "usb_sub": "EXTERNAL DEVICE CONNECTED",
+    },
+    "doom": {
+        "title": "DOOM WORLD",
+        "accent": 0xFF2ECC71,
+        "accent2": 0xFF1F8A4C,
+        "text": 0xFFE6F4EC,
+        "sub": 0xFFA8C4B4,
+        "bg": 0xDE0E1411,
+        "vol_label": "LATVERIA AUDIO",
+        "vol_style": "segmented",
+        "bin_title": "OBLITERATED BY DOOM",
+        "bin_sub": "ARCHIVE PURGED CLEANLY",
+        "usb_title": "ARMOR MODULE ONLINE",
+        "usb_sub": "LATVERIAN PERIPHERAL LINKED",
+    },
+    "daredevil": {
+        "title": "DAREDEVIL WORLD",
+        "accent": 0xFFFF5A5F,
+        "accent2": 0xFFC81D25,
+        "text": 0xFFF2EFF0,
+        "sub": 0xFFB8B0B2,
+        "bg": 0xE20A0A0D,
+        "vol_label": "RADAR GAIN",
+        "vol_style": "segmented",
+        "bin_title": "SILENCED IN THE RAIN",
+        "bin_sub": "HELL'S KITCHEN CLEARED",
+        "usb_title": "SIGNAL DETECTED",
+        "usb_sub": "ACOUSTIC LINK ESTABLISHED",
+    },
+    "tva": {
+        "title": "TVA WORLD",
+        "accent": 0xFFF4C95D,
+        "accent2": 0xFFD48B28,
+        "text": 0xFFFAF0D7,
+        "sub": 0xFFD4B882,
+        "bg": 0xE214110E,
+        "vol_label": "TEMPAD AUDIO",
+        "vol_style": "segmented",
+        "bin_title": "BRANCH PRUNED",
+        "bin_sub": "SACRED TIMELINE RESTORED",
+        "usb_title": "TEMPAD LINK ESTABLISHED",
+        "usb_sub": "HARDWARE VARIANT REGISTERED",
+    },
+    "onepiece": {
+        "title": "ONE PIECE WORLD",
+        "accent": 0xFFF5B700,
+        "accent2": 0xFF9B5DE5,
+        "text": 0xFFF7F4EE,
+        "sub": 0xFFD6C2F5,
+        "bg": 0xDE161729,
+        "vol_label": "DRUMS OF LIBERATION",
+        "vol_style": "bar",
+        "bin_title": "LIBERATED TO THE SEA",
+        "bin_sub": "DECK SWEPT CLEAN",
+        "usb_title": "LOG POSE LOCKED",
+        "usb_sub": "NEW HARDWARE DETECTED",
+    },
+    "inscryption": {
+        "title": "INSCRYPTION WORLD",
+        "accent": 0xFF6B9E78,
+        "accent2": 0xFFE08E45,
+        "text": 0xFFE4DAC8,
+        "sub": 0xFFA5C2AC,
+        "bg": 0xE4141310,
+        "vol_label": "CABIN AUDIO",
+        "vol_style": "bar",
+        "bin_title": "CARD SACRIFICED",
+        "bin_sub": "BLOOD COST PAID",
+        "usb_title": "NEW CARD DRAWN",
+        "usb_sub": "DEVICE PLACED ON TABLE",
+    },
+    "sekiro": {
+        "title": "SEKIRO WORLD",
+        "accent": 0xFFE0463A,
+        "accent2": 0xFFF4B8C4,
+        "text": 0xFFF4ECE0,
+        "sub": 0xFFF4B8C4,
+        "bg": 0xE0121114,
+        "vol_label": "POSTURE // AUDIO",
+        "vol_style": "posture",
+        "bin_title": "DEATHBLOW",
+        "bin_sub": "SHINOBI EXECUTION COMPLETE",
+        "usb_title": "SHINOBI PROSTHETIC EQUIPPED",
+        "usb_sub": "NEW TOOL FITTED",
+    },
+    "eldenring": {
+        "title": "ELDEN RING WORLD",
+        "accent": 0xFFE8C97A,
+        "accent2": 0xFF7FD8BE,
+        "text": 0xFFF2ECE0,
+        "sub": 0xFF7FD8BE,
+        "bg": 0xDE0A171F,
+        "vol_label": "GUIDANCE // AUDIO",
+        "vol_style": "grace",
+        "bin_title": "LOST GRACE DISCOVERED",
+        "bin_sub": "RUNES RECLAIMED FROM ASH",
+        "usb_title": "TALISMAN EQUIPPED",
+        "usb_sub": "BLESSING LINKED",
+    },
+}
+
+
+# =============================================================================
+#  SINGLETON GDI+ & WIN32 BRIDGE
+# =============================================================================
+class _GdiPlusRuntime:
+    def __init__(self):
+        self.u32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.g32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.gp = ctypes.WinDLL("gdiplus", use_last_error=True)
+        self.token = ctypes.c_size_t(0)
+        self._class_registered = False
+        self._wndproc = None
+        self._setup_sigs()
+        si = GdiplusStartupInput(1, None, False, False)
+        self.gp.GdiplusStartup(ctypes.byref(self.token), ctypes.byref(si), None)
+
+    def _setup_sigs(self):
+        u, g, k, gp = self.u32, self.g32, self.k32, self.gp
+
+        k.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+        k.GetModuleHandleW.restype = wintypes.HMODULE
+        u.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+        u.RegisterClassW.restype = wintypes.ATOM
+        u.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u.DefWindowProcW.restype = LRESULT
+        u.CreateWindowExW.argtypes = [
+            wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+        ]
+        u.CreateWindowExW.restype = wintypes.HWND
+        u.DestroyWindow.argtypes = [wintypes.HWND]
+        u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u.GetDC.argtypes = [wintypes.HWND]
+        u.GetDC.restype = wintypes.HDC
+        u.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+        u.UpdateLayeredWindow.argtypes = [
+            wintypes.HWND, wintypes.HDC, ctypes.POINTER(POINT), ctypes.POINTER(SIZE),
+            wintypes.HDC, ctypes.POINTER(POINT), wintypes.DWORD, ctypes.POINTER(BLENDFUNCTION), wintypes.DWORD,
+        ]
+        u.UpdateLayeredWindow.restype = wintypes.BOOL
+        u.GetSystemMetrics.argtypes = [ctypes.c_int]
+        u.GetSystemMetrics.restype = ctypes.c_int
+
+        g.CreateCompatibleDC.argtypes = [wintypes.HDC]
+        g.CreateCompatibleDC.restype = wintypes.HDC
+        g.DeleteDC.argtypes = [wintypes.HDC]
+        g.CreateDIBSection.argtypes = [wintypes.HDC, ctypes.POINTER(BITMAPINFO), wintypes.UINT, ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD]
+        g.CreateDIBSection.restype = wintypes.HBITMAP
+        g.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+        g.SelectObject.restype = wintypes.HGDIOBJ
+        g.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+
+        # GDI+ Flat API
+        gp.GdiplusStartup.argtypes = [ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(GdiplusStartupInput), ctypes.c_void_p]
+        gp.GdiplusStartup.restype = ctypes.c_int
+        gp.GdipCreateBitmapFromFile.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipCreateBitmapFromFile.restype = ctypes.c_int
+        gp.GdipCreateBitmapFromScan0.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipCreateBitmapFromScan0.restype = ctypes.c_int
+        gp.GdipDisposeImage.argtypes = [ctypes.c_void_p]
+        gp.GdipGetImageWidth.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.UINT)]
+        gp.GdipGetImageHeight.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.UINT)]
+        gp.GdipImageRotateFlip.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        gp.GdipBitmapLockBits.argtypes = [ctypes.c_void_p, ctypes.POINTER(GpRect), wintypes.UINT, ctypes.c_int, ctypes.POINTER(BitmapData)]
+        gp.GdipBitmapLockBits.restype = ctypes.c_int
+        gp.GdipBitmapUnlockBits.argtypes = [ctypes.c_void_p, ctypes.POINTER(BitmapData)]
+        gp.GdipGetImageGraphicsContext.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipDeleteGraphics.argtypes = [ctypes.c_void_p]
+        gp.GdipSetSmoothingMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        gp.GdipSetTextRenderingHint.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        gp.GdipGraphicsClear.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        gp.GdipCreateSolidFill.argtypes = [wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipDeleteBrush.argtypes = [ctypes.c_void_p]
+        gp.GdipCreatePen1.argtypes = [wintypes.DWORD, ctypes.c_float, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipDeletePen.argtypes = [ctypes.c_void_p]
+        gp.GdipFillRectangle.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
+        gp.GdipDrawRectangle.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
+        gp.GdipDrawLine.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
+        gp.GdipDrawImageRectI.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        gp.GdipCreateLineBrushFromRect.argtypes = [ctypes.POINTER(GpRectF), wintypes.DWORD, wintypes.DWORD, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipCreateFontFamilyFromName.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipDeleteFontFamily.argtypes = [ctypes.c_void_p]
+        gp.GdipCreateFont.argtypes = [ctypes.c_void_p, ctypes.c_float, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipDeleteFont.argtypes = [ctypes.c_void_p]
+        gp.GdipCreateStringFormat.argtypes = [ctypes.c_int, wintypes.WORD, ctypes.POINTER(ctypes.c_void_p)]
+        gp.GdipDeleteStringFormat.argtypes = [ctypes.c_void_p]
+        gp.GdipSetStringFormatAlign.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        gp.GdipSetStringFormatLineAlign.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        gp.GdipDrawString.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(GpRectF), ctypes.c_void_p, ctypes.c_void_p]
+
+    def ensure_window_class(self) -> str:
+        cls = "Win11WorldsAlphaLayerWnd"
+        if not self._class_registered:
+            def wp(hwnd, msg, w, l):
+                return self.u32.DefWindowProcW(hwnd, msg, w, l)
+            self._wndproc = WNDPROC(wp)
+            wc = WNDCLASSW()
+            wc.lpfnWndProc = self._wndproc
+            wc.hInstance = self.k32.GetModuleHandleW(None)
+            wc.lpszClassName = cls
+            self.u32.RegisterClassW(ctypes.byref(wc))
+            self._class_registered = True
+        return cls
+
+
+_RT: _GdiPlusRuntime | None = None
+
+
+def get_rt() -> _GdiPlusRuntime:
+    global _RT
+    if _RT is None:
+        _RT = _GdiPlusRuntime()
+    return _RT
+
+
+def _gp_bitmap_to_hbitmap(gp_bmp) -> tuple[int, int, int]:
+    """Convert a GDI+ Bitmap into a top-down 32bpp PARGB Win32 HBITMAP."""
+    rt = get_rt()
+    w, h = wintypes.UINT(0), wintypes.UINT(0)
+    rt.gp.GdipGetImageWidth(gp_bmp, ctypes.byref(w))
+    rt.gp.GdipGetImageHeight(gp_bmp, ctypes.byref(h))
+    iw, ih = int(w.value), int(h.value)
+    if iw <= 0 or ih <= 0:
+        return 0, 0, 0
+
+    rect = GpRect(0, 0, iw, ih)
+    bdata = BitmapData()
+    if rt.gp.GdipBitmapLockBits(gp_bmp, ctypes.byref(rect), ImageLockModeRead, PixelFormat32bppPARGB, ctypes.byref(bdata)) != 0:
+        return 0, 0, 0
+
+    bmi = BITMAPINFO()
+    bmi.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+    bmi.bmiHeader.biWidth = iw
+    bmi.bmiHeader.biHeight = -ih  # Top-down DIB
+    bmi.bmiHeader.biPlanes = 1
+    bmi.bmiHeader.biBitCount = 32
+    bmi.bmiHeader.biCompression = 0
+
+    bits = ctypes.c_void_p(0)
+    screen_dc = rt.u32.GetDC(None)
+    hbmp = rt.g32.CreateDIBSection(screen_dc, ctypes.byref(bmi), DIB_RGB_COLORS, ctypes.byref(bits), None, 0)
+    rt.u32.ReleaseDC(None, screen_dc)
+
+    if hbmp and bits.value:
+        row_bytes = iw * 4
+        if bdata.Stride == row_bytes:
+            ctypes.memmove(bits.value, bdata.Scan0, row_bytes * ih)
+        else:
+            for row in range(ih):
+                ctypes.memmove(bits.value + row * row_bytes, bdata.Scan0 + row * bdata.Stride, row_bytes)
+
+    rt.gp.GdipBitmapUnlockBits(gp_bmp, ctypes.byref(bdata))
+    return hbmp, iw, ih
+
+
+def load_png_hbitmap(path: Path, target_size: tuple[int, int] | None = None, flip_mode: int = 0) -> tuple[int, int, int]:
+    """Load any transparent PNG via built-in Windows GDI+ into a 32-bit PARGB HBITMAP (ZERO Pillow needed!)."""
+    if not path or not path.exists():
+        return 0, 0, 0
+    rt = get_rt()
+    src = ctypes.c_void_p(0)
+    if rt.gp.GdipCreateBitmapFromFile(str(path), ctypes.byref(src)) != 0 or not src.value:
+        return 0, 0, 0
+    try:
+        if flip_mode:
+            rt.gp.GdipImageRotateFlip(src, flip_mode)
+        if target_size:
+            tw, th = target_size
+            dst = ctypes.c_void_p(0)
+            if rt.gp.GdipCreateBitmapFromScan0(tw, th, 0, PixelFormat32bppPARGB, None, ctypes.byref(dst)) == 0 and dst.value:
+                gfx = ctypes.c_void_p(0)
+                rt.gp.GdipGetImageGraphicsContext(dst, ctypes.byref(gfx))
+                rt.gp.GdipSetSmoothingMode(gfx, SmoothingModeAntiAlias)
+                rt.gp.GdipGraphicsClear(gfx, 0x00000000)
+                rt.gp.GdipDrawImageRectI(gfx, src, 0, 0, tw, th)
+                rt.gp.GdipDeleteGraphics(gfx)
+                res = _gp_bitmap_to_hbitmap(dst)
+                rt.gp.GdipDisposeImage(dst)
+                return res
+        return _gp_bitmap_to_hbitmap(src)
+    finally:
+        rt.gp.GdipDisposeImage(src)
+
+
+def _create_gp_canvas(w: int, h: int):
+    rt = get_rt()
+    bmp = ctypes.c_void_p(0)
+    rt.gp.GdipCreateBitmapFromScan0(w, h, 0, PixelFormat32bppPARGB, None, ctypes.byref(bmp))
+    gfx = ctypes.c_void_p(0)
+    rt.gp.GdipGetImageGraphicsContext(bmp, ctypes.byref(gfx))
+    rt.gp.GdipSetSmoothingMode(gfx, SmoothingModeAntiAlias)
+    rt.gp.GdipSetTextRenderingHint(gfx, TextRenderingHintAntiAliasGridFit)
+    rt.gp.GdipGraphicsClear(gfx, 0x00000000)
+    return bmp, gfx
+
+
+def _draw_gp_text(gfx, text: str, font_name: str, size_pt: float, style: int, argb: int, rect: GpRectF, align=StringAlignmentCenter):
+    rt = get_rt()
+    fam = ctypes.c_void_p(0)
+    if rt.gp.GdipCreateFontFamilyFromName(font_name, None, ctypes.byref(fam)) != 0 or not fam.value:
+        rt.gp.GdipCreateFontFamilyFromName("Segoe UI", None, ctypes.byref(fam))
+    fnt = ctypes.c_void_p(0)
+    rt.gp.GdipCreateFont(fam, ctypes.c_float(size_pt), style, 3, ctypes.byref(fnt))  # UnitPoint = 3
+    fmt = ctypes.c_void_p(0)
+    rt.gp.GdipCreateStringFormat(0, 0, ctypes.byref(fmt))
+    rt.gp.GdipSetStringFormatAlign(fmt, align)
+    rt.gp.GdipSetStringFormatLineAlign(fmt, StringAlignmentCenter)
+    br = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(argb, ctypes.byref(br))
+    rt.gp.GdipDrawString(gfx, text, -1, fnt, ctypes.byref(rect), fmt, br)
+    rt.gp.GdipDeleteBrush(br)
+    rt.gp.GdipDeleteStringFormat(fmt)
+    rt.gp.GdipDeleteFont(fnt)
+    rt.gp.GdipDeleteFontFamily(fam)
+
+
+def _fill_hgrad(gfx, x: float, y: float, w: float, h: float, c_left: int, c_right: int):
+    rt = get_rt()
+    rf = GpRectF(x, y, w, h)
+    br = ctypes.c_void_p(0)
+    rt.gp.GdipCreateLineBrushFromRect(ctypes.byref(rf), c_left, c_right, 0, 0, ctypes.byref(br))
+    if br.value:
+        rt.gp.GdipFillRectangle(gfx, br, x, y, w, h)
+        rt.gp.GdipDeleteBrush(br)
+
+
+def render_lore_banner_hbitmap(world: str, title: str, subtitle: str = "") -> tuple[int, int, int]:
+    """Render a sleek FromSoftware-style translucent cinematic banner (720x114) with feathered edges."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    w, h = 720, 114
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    bg_mid = st["bg"]
+    bg_zero = bg_mid & 0x00FFFFFF
+    ac = st["accent"]
+    ac_zero = ac & 0x00FFFFFF
+
+    # Feathered horizontal dark glass strip (transparent -> dark -> transparent)
+    _fill_hgrad(gfx, 0, 8, w * 0.25, h - 16, bg_zero, bg_mid)
+    br_mid = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(bg_mid, ctypes.byref(br_mid))
+    rt.gp.GdipFillRectangle(gfx, br_mid, w * 0.25 - 1, 8, w * 0.50 + 2, h - 16)
+    rt.gp.GdipDeleteBrush(br_mid)
+    _fill_hgrad(gfx, w * 0.75, 8, w * 0.25, h - 16, bg_mid, bg_zero)
+
+    # Luminous top & bottom feathered accent rule lines
+    for ry in (10.0, h - 12.0):
+        _fill_hgrad(gfx, 40, ry, (w - 80) * 0.5, 2.0, ac_zero, ac)
+        _fill_hgrad(gfx, w * 0.5, ry, (w - 80) * 0.5, 2.0, ac, ac_zero)
+
+    # Subtle Georgia serif for Souls/Fantasy/Cabin worlds, Segoe UI / Consolas for Sci-Fi/Noir
+    font_main = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption", "doom") else ("Consolas" if world == "tva" else "Segoe UI")
+    spaced_title = " ".join(title.upper()) if len(title) <= 18 else title.upper()
+    _draw_gp_text(gfx, spaced_title, font_main, 21.0, FontStyleBold, ac, GpRectF(20, 18, w - 40, 48))
+    if subtitle:
+        _draw_gp_text(gfx, subtitle.upper(), "Segoe UI", 9.5, FontStyleBold, st["sub"], GpRectF(20, 66, w - 40, 28))
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_volume_hud_hbitmap(world: str, volume_pct: int, muted: bool = False) -> tuple[int, int, int]:
+    """Render a sleek 380x66 per-pixel alpha Themed Volume HUD (Sekiro Posture / Elden Ring Grace / TVA Gauge)."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    w, h = 380, 66
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = 0xFF888890 if muted else st["accent"]
+    ac2 = 0xFF55555C if muted else st["accent2"]
+    bg = st["bg"]
+
+    # Translucent dark panel with feathered top/bottom accent border
+    br_bg = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br_bg))
+    rt.gp.GdipFillRectangle(gfx, br_bg, 6, 4, w - 12, h - 8)
+    rt.gp.GdipDeleteBrush(br_bg)
+
+    pen = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1((ac & 0x00FFFFFF) | 0xAA000000, 1.5, 2, ctypes.byref(pen))
+    rt.gp.GdipDrawRectangle(gfx, pen, 6, 4, w - 12, h - 8)
+    rt.gp.GdipDeletePen(pen)
+
+    # Header text: World Audio Label + percentage
+    lbl_font = "Consolas" if world == "tva" else "Segoe UI"
+    _draw_gp_text(gfx, st["vol_label"], lbl_font, 8.5, FontStyleBold, st["sub"], GpRectF(18, 8, 240, 20), align=StringAlignmentNear)
+    pct_txt = "MUTED" if muted else f"{volume_pct}%"
+    _draw_gp_text(gfx, pct_txt, lbl_font, 9.5, FontStyleBold, st["text"], GpRectF(250, 8, 112, 20), align=StringAlignmentFar)
+
+    # Bar track
+    bx, by, bw, bh = 18.0, 36.0, w - 36.0, 12.0
+    br_tr = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xAA181A22, ctypes.byref(br_tr))
+    rt.gp.GdipFillRectangle(gfx, br_tr, bx, by, bw, bh)
+    rt.gp.GdipDeleteBrush(br_tr)
+
+    frac = 0.0 if muted else max(0.0, min(1.0, volume_pct / 100.0))
+    vstyle = st.get("vol_style", "bar")
+
+    if vstyle == "posture":
+        # Sekiro Posture Bar: expands outward symmetrically from the center!
+        half_w = (bw * 0.5) * frac
+        if half_w > 1.0:
+            _fill_hgrad(gfx, bx + bw * 0.5 - half_w, by + 1, half_w, bh - 2, ac2, ac)
+            _fill_hgrad(gfx, bx + bw * 0.5, by + 1, half_w, bh - 2, ac, ac2)
+        # Center diamond tick
+        p_mid = ctypes.c_void_p(0)
+        rt.gp.GdipCreatePen1(0xFFF4ECE0, 1.5, 2, ctypes.byref(p_mid))
+        rt.gp.GdipDrawLine(gfx, p_mid, bx + bw * 0.5, by - 3, bx + bw * 0.5, by + bh + 3)
+        rt.gp.GdipDeletePen(p_mid)
+    elif vstyle == "segmented":
+        # TVA / Doom / Daredevil: crisp 20-segment glowing telemetry meter
+        segs = 20
+        gap = 3.0
+        sw = (bw - gap * (segs - 1)) / segs
+        lit = int(round(frac * segs))
+        br_on = ctypes.c_void_p(0)
+        rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br_on))
+        for k in range(lit):
+            rt.gp.GdipFillRectangle(gfx, br_on, bx + k * (sw + gap), by + 1, sw, bh - 2)
+        rt.gp.GdipDeleteBrush(br_on)
+    else:
+        # Elden Ring / Berserk / Winter / One Piece / Inscryption: silky beveled gradient bar
+        fw = bw * frac
+        if fw > 1.0:
+            _fill_hgrad(gfx, bx, by + 1, fw, bh - 2, ac2, ac)
+            # Crisp bright tip highlight
+            br_tip = ctypes.c_void_p(0)
+            rt.gp.GdipCreateSolidFill(0xEEFFFFFF, ctypes.byref(br_tip))
+            rt.gp.GdipFillRectangle(gfx, br_tip, bx + fw - 2, by + 1, 2, bh - 2)
+            rt.gp.GdipDeleteBrush(br_tip)
+
+    # Outer bar hairline
+    p_bar = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1((ac & 0x00FFFFFF) | 0x88000000, 1.0, 2, ctypes.byref(p_bar))
+    rt.gp.GdipDrawRectangle(gfx, p_bar, bx, by, bw, bh)
+    rt.gp.GdipDeletePen(p_bar)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_corner_bracket_hbitmap(world: str, corner_idx: int, size: int = 120) -> tuple[int, int, int]:
+    """Render an ultra-subtle architectural/atmospheric corner frame (0=TL, 1=TR, 2=BL, 3=BR) via GDI+."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    bmp, gfx = _create_gp_canvas(size, size)
+    rt = get_rt()
+    ac = (st["accent"] & 0x00FFFFFF) | 0xB8000000
+    ac2 = (st["accent2"] & 0x00FFFFFF) | 0x70000000
+
+    p1 = ctypes.c_void_p(0)
+    p2 = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(ac, 2.2, 2, ctypes.byref(p1))
+    rt.gp.GdipCreatePen1(ac2, 1.2, 2, ctypes.byref(p2))
+
+    # Draw in Top-Left orientation, then rotate/flip cleanly for the other 3 corners
+    m = 10.0
+    rt.gp.GdipDrawLine(gfx, p1, m, m, m + 68, m)
+    rt.gp.GdipDrawLine(gfx, p1, m, m, m, m + 68)
+    rt.gp.GdipDrawLine(gfx, p2, m + 8, m + 8, m + 42, m + 8)
+    rt.gp.GdipDrawLine(gfx, p2, m + 8, m + 8, m + 8, m + 42)
+    # Small corner accent tick
+    rt.gp.GdipDrawLine(gfx, p1, m, m, m + 16, m + 16)
+
+    rt.gp.GdipDeletePen(p1)
+    rt.gp.GdipDeletePen(p2)
+
+    flip = (0, RotateNoneFlipX, RotateNoneFlipY, RotateNoneFlipXY)[corner_idx]
+    if flip:
+        rt.gp.GdipImageRotateFlip(bmp, flip)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+# =============================================================================
+#  PER-PIXEL ALPHA LAYERED WINDOW
+# =============================================================================
+class AlphaLayeredWindow:
+    """Click-through, topmost, 32-bit per-pixel alpha Win32 window (0% CPU when static)."""
+    def __init__(self):
+        rt = get_rt()
+        cls = rt.ensure_window_class()
+        ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+        self.hwnd = rt.u32.CreateWindowExW(ex, cls, "", WS_POPUP, 0, 0, 1, 1, None, None, rt.k32.GetModuleHandleW(None), None)
+        self.hbmp = 0
+        self.w = 0
+        self.h = 0
+        self.x = 0
+        self.y = 0
+        self.visible = False
+
+    def set_bitmap(self, hbmp: int, w: int, h: int, x: int, y: int, alpha: int = 255):
+        rt = get_rt()
+        if self.hbmp and self.hbmp != hbmp:
+            rt.g32.DeleteObject(self.hbmp)
+        self.hbmp = hbmp
+        self.w, self.h = w, h
+        self.x, self.y = x, y
+        self.update(alpha=alpha, x=x, y=y)
+
+    def update(self, alpha: int = 255, x: int | None = None, y: int | None = None):
+        if not self.hwnd or not self.hbmp or self.w <= 0 or self.h <= 0:
+            return
+        if x is not None:
+            self.x = x
+        if y is not None:
+            self.y = y
+        a = max(0, min(255, int(alpha)))
+        rt = get_rt()
+        if a == 0:
+            self.hide()
+            return
+        screen_dc = rt.u32.GetDC(None)
+        mem_dc = rt.g32.CreateCompatibleDC(screen_dc)
+        old = rt.g32.SelectObject(mem_dc, self.hbmp)
+
+        pt_dst = POINT(int(self.x), int(self.y))
+        pt_src = POINT(0, 0)
+        sz = SIZE(self.w, self.h)
+        bf = BLENDFUNCTION(AC_SRC_OVER, 0, a, AC_SRC_ALPHA)
+
+        rt.u32.UpdateLayeredWindow(self.hwnd, screen_dc, ctypes.byref(pt_dst), ctypes.byref(sz), mem_dc, ctypes.byref(pt_src), 0, ctypes.byref(bf), ULW_ALPHA)
+        rt.g32.SelectObject(mem_dc, old)
+        rt.g32.DeleteDC(mem_dc)
+        rt.u32.ReleaseDC(None, screen_dc)
+
+        if not self.visible:
+            rt.u32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
+            rt.u32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            self.visible = True
+
+    def hide(self):
+        if self.hwnd and self.visible:
+            get_rt().u32.ShowWindow(self.hwnd, SW_HIDE)
+            self.visible = False
+
+    def destroy(self):
+        rt = get_rt()
+        if self.hwnd:
+            rt.u32.DestroyWindow(self.hwnd)
+            self.hwnd = None
+        if self.hbmp:
+            rt.g32.DeleteObject(self.hbmp)
+            self.hbmp = 0
+        self.visible = False
+
+
+# =============================================================================
+#  HIGH-LEVEL ANIMATED PER-PIXEL ALPHA MANAGER (FOR cursor_vfx.pyw)
+# =============================================================================
+class _FadeAnim:
+    __slots__ = ("win", "t0", "fade_in", "hold", "fade_out", "max_alpha", "breathe")
+
+    def __init__(self, win: AlphaLayeredWindow, fade_in: float, hold: float, fade_out: float, max_alpha: int = 235, breathe: bool = False):
+        self.win = win
+        self.t0 = time.perf_counter()
+        self.fade_in = max(0.05, fade_in)
+        self.hold = max(0.0, hold)
+        self.fade_out = max(0.05, fade_out)
+        self.max_alpha = max_alpha
+        self.breathe = breathe
+
+
+class AlphaStageManager:
+    """Manages smooth per-pixel alpha Lore Events, Action Banners, Volume HUD, and Corner Frame."""
+    def __init__(self, theme: str):
+        self.theme = theme
+        self.anims: list[_FadeAnim] = []
+        self.vol_anim: _FadeAnim | None = None
+        self.corner_wins: list[AlphaLayeredWindow] = []
+        self.corners_active = False
+
+    def _screen_size(self) -> tuple[int, int]:
+        u = get_rt().u32
+        return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+
+    def has_active_anims(self) -> bool:
+        return bool(self.anims or self.vol_anim)
+
+    def trigger_sprite_event(self):
+        """Play each world's signature Carbon-painted 32-bit Per-Pixel Alpha Lore Event!"""
+        sw, sh = self._screen_size()
+        if self.theme == "winter":
+            # All 4 monitor corners softly freeze over with hyper-detailed frost crystals, then melt!
+            cpath = WORLDS_DIR / "winter" / "sprites" / "corner.png"
+            sz = 300
+            placements = (
+                (0, 0, 0),
+                (sw - sz, 0, RotateNoneFlipX),
+                (0, sh - sz - 48, RotateNoneFlipY),
+                (sw - sz, sh - sz - 48, RotateNoneFlipXY),
+            )
+            for x, y, flip in placements:
+                hbmp, iw, ih = load_png_hbitmap(cpath, target_size=(sz, sz), flip_mode=flip)
+                if hbmp:
+                    win = AlphaLayeredWindow()
+                    win.set_bitmap(hbmp, iw, ih, x, y, alpha=1)
+                    self.anims.append(_FadeAnim(win, fade_in=0.85, hold=1.8, fade_out=1.25, max_alpha=210, breathe=True))
+            return
+
+        epath = WORLDS_DIR / self.theme / "sprites" / "event.png"
+        sz = 310
+        hbmp, iw, ih = load_png_hbitmap(epath, target_size=(sz, sz))
+        if not hbmp:
+            return
+        # Placed gracefully in bottom-right above taskbar so it NEVER blocks your main work/reading area!
+        x = sw - iw - 34
+        y = sh - ih - 72
+        win = AlphaLayeredWindow()
+        win.set_bitmap(hbmp, iw, ih, x, y, alpha=1)
+        self.anims.append(_FadeAnim(win, fade_in=0.55, hold=2.0, fade_out=1.05, max_alpha=225, breathe=True))
+
+    def show_lore_banner(self, title: str, subtitle: str = "", hold: float = 1.8):
+        """Fade in a sleek FromSoftware-style translucent banner near bottom-center."""
+        sw, sh = self._screen_size()
+        hbmp, iw, ih = render_lore_banner_hbitmap(self.theme, title, subtitle)
+        if not hbmp:
+            return
+        win = AlphaLayeredWindow()
+        win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2, sh - ih - 96, alpha=1)
+        self.anims.append(_FadeAnim(win, fade_in=0.32, hold=hold, fade_out=0.65, max_alpha=242, breathe=False))
+
+    def show_volume_hud(self, volume_pct: int, muted: bool = False):
+        """Show/update the sleek themed Volume HUD bar at top-center for 1.4s."""
+        sw, _sh = self._screen_size()
+        hbmp, iw, ih = render_volume_hud_hbitmap(self.theme, volume_pct, muted)
+        if not hbmp:
+            return
+        if self.vol_anim is None:
+            win = AlphaLayeredWindow()
+            win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2, 26, alpha=240)
+            self.vol_anim = _FadeAnim(win, fade_in=0.10, hold=1.25, fade_out=0.38, max_alpha=245, breathe=False)
+        else:
+            self.vol_anim.win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2, 26, alpha=245)
+            self.vol_anim.t0 = time.perf_counter() - self.vol_anim.fade_in
+
+    def set_corner_frame(self, enabled: bool):
+        """Enable/disable zero-CPU static translucent atmospheric corner frame."""
+        if enabled == self.corners_active:
+            return
+        self.corners_active = enabled
+        for w in self.corner_wins:
+            w.destroy()
+        self.corner_wins.clear()
+        if not enabled:
+            return
+        sw, sh = self._screen_size()
+        if self.theme == "winter":
+            cpath = WORLDS_DIR / "winter" / "sprites" / "corner.png"
+            sz = 230
+            for x, y, flip in (
+                (0, 0, 0),
+                (sw - sz, 0, RotateNoneFlipX),
+                (0, sh - sz - 48, RotateNoneFlipY),
+                (sw - sz, sh - sz - 48, RotateNoneFlipXY),
+            ):
+                hbmp, iw, ih = load_png_hbitmap(cpath, target_size=(sz, sz), flip_mode=flip)
+                if hbmp:
+                    win = AlphaLayeredWindow()
+                    win.set_bitmap(hbmp, iw, ih, x, y, alpha=105)
+                    self.corner_wins.append(win)
+        else:
+            sz = 110
+            for idx, (x, y) in enumerate(((0, 0), (sw - sz, 0), (0, sh - sz - 48), (sw - sz, sh - sz - 48))):
+                hbmp, iw, ih = render_corner_bracket_hbitmap(self.theme, idx, size=sz)
+                if hbmp:
+                    win = AlphaLayeredWindow()
+                    win.set_bitmap(hbmp, iw, ih, x, y, alpha=145)
+                    self.corner_wins.append(win)
+
+    def set_corners_hidden(self, hidden: bool):
+        for w in self.corner_wins:
+            if hidden:
+                w.hide()
+            else:
+                w.update(alpha=105 if self.theme == "winter" else 145)
+
+    def _step_anim(self, a: _FadeAnim, now: float) -> bool:
+        el = now - a.t0
+        total = a.fade_in + a.hold + a.fade_out
+        if el >= total:
+            a.win.destroy()
+            return False
+        if el < a.fade_in:
+            u = el / a.fade_in
+            alpha = int(a.max_alpha * (1.0 - (1.0 - u) ** 2))
+        elif el < a.fade_in + a.hold:
+            if a.breathe:
+                b = 0.90 + 0.10 * math.sin((el - a.fade_in) * 3.4)
+                alpha = int(a.max_alpha * b)
+            else:
+                alpha = a.max_alpha
+        else:
+            u = (el - a.fade_in - a.hold) / a.fade_out
+            alpha = int(a.max_alpha * ((1.0 - u) ** 2))
+        a.win.update(alpha=max(1, alpha))
+        return True
+
+    def tick(self, now: float):
+        if self.anims:
+            self.anims = [a for a in self.anims if self._step_anim(a, now)]
+        if self.vol_anim is not None:
+            if not self._step_anim(self.vol_anim, now):
+                self.vol_anim = None
+
+    def clear_transient(self):
+        for a in self.anims:
+            a.win.destroy()
+        self.anims.clear()
+        if self.vol_anim:
+            self.vol_anim.win.destroy()
+            self.vol_anim = None
+
+    def destroy_all(self):
+        self.clear_transient()
+        self.set_corner_frame(False)
+
+
+# =============================================================================
+#  PURE-STDLIB WINDOWS CORE AUDIO VOLUME READER & RECYCLE BIN MONITOR
+# =============================================================================
+class GUID(ctypes.Structure):
+    _fields_ = [
+        ("Data1", wintypes.DWORD),
+        ("Data2", wintypes.WORD),
+        ("Data3", wintypes.WORD),
+        ("Data4", ctypes.c_ubyte * 8),
+    ]
+
+
+def _make_guid(s: str) -> GUID:
+    parts = s.strip("{}").split("-")
+    d1 = int(parts[0], 16)
+    d2 = int(parts[1], 16)
+    d3 = int(parts[2], 16)
+    b = bytes.fromhex(parts[3] + parts[4])
+    return GUID(d1, d2, d3, (ctypes.c_ubyte * 8)(*b))
+
+
+CLSID_MMDeviceEnumerator = _make_guid("{BCDE0395-E52F-467C-8E3D-C4579291692E}")
+IID_IMMDeviceEnumerator = _make_guid("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+IID_IAudioEndpointVolume = _make_guid("{5CDF2C82-841E-4546-9722-0CF74078229A}")
+
+
+def get_system_volume() -> tuple[int, bool]:
+    """Read real Windows master volume (0..100, muted) using pure-stdlib COM (zero pip!)."""
+    try:
+        ole32 = ctypes.windll.ole32
+        ole32.CoInitialize(None)
+        p_enum = ctypes.c_void_p(0)
+        hr = ole32.CoCreateInstance(
+            ctypes.byref(CLSID_MMDeviceEnumerator), None, 23,
+            ctypes.byref(IID_IMMDeviceEnumerator), ctypes.byref(p_enum),
+        )
+        if hr != 0 or not p_enum.value:
+            return 50, False
+
+        vt_enum = ctypes.cast(ctypes.cast(p_enum, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        GetDefaultAudioEndpoint = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(vt_enum[4])
+        ReleaseEnum = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_enum[2])
+
+        p_dev = ctypes.c_void_p(0)
+        hr = GetDefaultAudioEndpoint(p_enum, 0, 1, ctypes.byref(p_dev))  # eRender=0, eMultimedia=1
+        ReleaseEnum(p_enum)
+        if hr != 0 or not p_dev.value:
+            return 50, False
+
+        vt_dev = ctypes.cast(ctypes.cast(p_dev, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        Activate = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(vt_dev[3])
+        ReleaseDev = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_dev[2])
+
+        p_vol = ctypes.c_void_p(0)
+        hr = Activate(p_dev, ctypes.byref(IID_IAudioEndpointVolume), 23, None, ctypes.byref(p_vol))
+        ReleaseDev(p_dev)
+        if hr != 0 or not p_vol.value:
+            return 50, False
+
+        vt_vol = ctypes.cast(ctypes.cast(p_vol, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        GetMasterVolumeLevelScalar = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float))(vt_vol[9])
+        GetMute = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL))(vt_vol[15])
+        ReleaseVol = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vt_vol[2])
+
+        lvl = ctypes.c_float(0.0)
+        mut = wintypes.BOOL(0)
+        GetMasterVolumeLevelScalar(p_vol, ctypes.byref(lvl))
+        GetMute(p_vol, ctypes.byref(mut))
+        ReleaseVol(p_vol)
+        return max(0, min(100, int(round(lvl.value * 100.0)))), bool(mut.value)
+    except Exception:
+        return 50, False
+
+
+class SHQUERYRBINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("i64Size", ctypes.c_int64), ("i64NumItems", ctypes.c_int64)]
+
+
+def get_recycle_bin_count() -> int:
+    """Zero-CPU native query for total Recycle Bin item count."""
+    try:
+        info = SHQUERYRBINFO()
+        info.cbSize = ctypes.sizeof(SHQUERYRBINFO)
+        if ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(info)) == 0:
+            return int(info.i64NumItems)
+    except Exception:
+        pass
+    return 0

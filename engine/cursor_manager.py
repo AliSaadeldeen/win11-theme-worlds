@@ -54,6 +54,8 @@ SCHEME_LABELS = {
     "tva": "TVA Sacred Timeline",
     "onepiece": "One Piece Nika Dawn",
     "inscryption": "Inscryption Cabin Noir",
+    "sekiro": "Sekiro Ashina Sakura",
+    "eldenring": "Elden Ring Siofra Grace",
 }
 
 SPI_SETCURSORS = 0x0057

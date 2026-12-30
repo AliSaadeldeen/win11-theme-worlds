@@ -6,7 +6,7 @@
 
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('berserk','winter','doom','daredevil','tva','onepiece','inscryption')]
+    [ValidateSet('berserk','winter','doom','daredevil','tva','onepiece','inscryption','sekiro','eldenring')]
     [string]$World
 )
 
@@ -63,10 +63,24 @@ $WorldSpecs = @{
     }
     inscryption = @{
         Label = 'Inscryption World'
-        AccentRgb = @(0xE0, 0x8E, 0x45)
-        StartRgb  = @(0x3D, 0x26, 0x14)
-        BgColor   = '24 18 14'; Hilight = '224 142 69'; HotTrack = '92 112 94'
-        Palette   = @(248,212,168,0, 240,178,114,0, 224,142,69,0, 182,108,46,0, 132,76,32,0, 84,48,20,0, 42,28,18,0, 224,142,69,0)
+        AccentRgb = @(0x5E, 0x9E, 0x72)
+        StartRgb  = @(0x20, 0x36, 0x27)
+        BgColor   = '21 20 18'; Hilight = '94 158 114'; HotTrack = '148 214 166'
+        Palette   = @(198,240,210,0, 152,216,170,0, 118,186,138,0, 94,158,114,0, 68,118,84,0, 44,78,56,0, 26,46,34,0, 94,158,114,0)
+    }
+    sekiro = @{
+        Label = 'Sekiro World'
+        AccentRgb = @(0xE0, 0x46, 0x3A)
+        StartRgb  = @(0x4A, 0x1A, 0x22)
+        BgColor   = '18 17 20'; Hilight = '224 70 58'; HotTrack = '244 184 196'
+        Palette   = @(252,216,224,0, 244,184,196,0, 234,114,108,0, 224,70,58,0, 168,46,38,0, 114,30,26,0, 56,18,22,0, 224,70,58,0)
+    }
+    eldenring = @{
+        Label = 'Elden Ring World'
+        AccentRgb = @(0x7F, 0xD8, 0xBE)
+        StartRgb  = @(0x14, 0x38, 0x3A)
+        BgColor   = '10 23 31'; Hilight = '127 216 190'; HotTrack = '232 201 122'
+        Palette   = @(226,252,244,0, 178,238,220,0, 127,216,190,0, 86,176,154,0, 54,128,114,0, 32,84,78,0, 16,44,46,0, 127,216,190,0)
     }
 }
 

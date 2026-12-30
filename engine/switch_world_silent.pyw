@@ -10,7 +10,7 @@ import sys
 
 ENGINE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = ENGINE_DIR.parent
-VALID = {"berserk", "winter", "doom", "daredevil", "tva", "onepiece", "inscryption"}
+VALID = {"berserk", "winter", "doom", "daredevil", "tva", "onepiece", "inscryption", "sekiro", "eldenring"}
 
 
 def run_hidden(cmd):

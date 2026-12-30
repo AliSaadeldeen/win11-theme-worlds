@@ -18,7 +18,7 @@ ENGINE_DIR = Path(__file__).resolve().parent
 CONFIG_FILE = ENGINE_DIR / "backups" / "schedule_config.json"
 TASK_DAY = "Win11ThemeWorlds_Day"
 TASK_NIGHT = "Win11ThemeWorlds_Night"
-VALID = ("berserk", "winter", "doom", "daredevil", "tva", "onepiece", "inscryption")
+VALID = ("berserk", "winter", "doom", "daredevil", "tva", "onepiece", "inscryption", "sekiro", "eldenring")
 
 
 def get_pythonw() -> str:

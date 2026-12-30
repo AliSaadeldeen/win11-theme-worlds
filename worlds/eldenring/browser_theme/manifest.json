@@ -1,0 +1,79 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "Elden Ring World - Siofra Starlight & Grace",
+  "description": "Deep cosmic teal-indigo browser theme with starlight mint & Guidance of Grace gold accents.",
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp_background.png"
+    },
+    "colors": {
+      "frame": [
+        10,
+        23,
+        31
+      ],
+      "frame_inactive": [
+        7,
+        15,
+        22
+      ],
+      "toolbar": [
+        16,
+        34,
+        46
+      ],
+      "tab_text": [
+        226,
+        245,
+        238
+      ],
+      "tab_background_text": [
+        132,
+        176,
+        168
+      ],
+      "bookmark_text": [
+        226,
+        245,
+        238
+      ],
+      "ntp_background": [
+        10,
+        23,
+        31
+      ],
+      "ntp_text": [
+        226,
+        245,
+        238
+      ],
+      "ntp_link": [
+        232,
+        201,
+        122
+      ],
+      "omnibox_background": [
+        8,
+        18,
+        25
+      ],
+      "omnibox_text": [
+        226,
+        245,
+        238
+      ]
+    },
+    "tints": {
+      "buttons": [
+        0.12,
+        0.58,
+        0.72
+      ]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}
