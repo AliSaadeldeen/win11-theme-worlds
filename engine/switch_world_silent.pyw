@@ -34,6 +34,7 @@ def main():
         pyw = py
 
     run_hidden([py, str(ENGINE_DIR / "cursor_vfx.pyw"), "--stop"])
+    run_hidden([py, str(ENGINE_DIR / "taskbar_studio.py"), "sync-icons", world, "--no-restart"])
     run_hidden(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "apply_world.ps1"), "-World", world])
     run_hidden([py, str(ENGINE_DIR / "world_extras.py"), world])
     run_hidden([py, str(ENGINE_DIR / "cursor_manager.py"), world])

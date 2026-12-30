@@ -309,17 +309,41 @@ def restore_pinned_icons(refresh_explorer: bool = True) -> tuple[int, str]:
     return restored, f"Restored {restored} stock pinned taskbar icon(s)."
 
 
+def is_auto_icons_enabled() -> bool:
+    """Check whether pinned taskbar app icons should auto-swap on world switches (default True)."""
+    prefs_p = BACKUPS_DIR / "vfx_prefs.json"
+    try:
+        if prefs_p.exists():
+            data = json.loads(prefs_p.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("taskbar_auto_icons"), bool):
+                return data["taskbar_auto_icons"]
+    except Exception:
+        pass
+    return True
+
+
+def sync_pinned_icons_if_enabled(world: str, refresh_explorer: bool = False) -> tuple[int, str]:
+    """Automatically apply matching world pinned taskbar icons during world switches when enabled."""
+    if not is_auto_icons_enabled():
+        return 0, "Auto pinned taskbar icons disabled."
+    return apply_pinned_icons(world, refresh_explorer=refresh_explorer)
+
+
 def main():
     args = sys.argv[1:]
     if not args:
         print(json.dumps(get_current_layout(), indent=2))
         return
     cmd = args[0].lower()
+    no_restart = "--no-restart" in args
     if cmd == "apply-icons" and len(args) >= 2:
-        n, msg = apply_pinned_icons(args[1].lower(), refresh_explorer=True)
+        n, msg = apply_pinned_icons(args[1].lower(), refresh_explorer=not no_restart)
+        print(msg)
+    elif cmd == "sync-icons" and len(args) >= 2:
+        n, msg = sync_pinned_icons_if_enabled(args[1].lower(), refresh_explorer=not no_restart)
         print(msg)
     elif cmd == "restore-icons":
-        n, msg = restore_pinned_icons(refresh_explorer=True)
+        n, msg = restore_pinned_icons(refresh_explorer=not no_restart)
         print(msg)
     elif cmd == "revert":
         n, msg = restore_pinned_icons(refresh_explorer=False)

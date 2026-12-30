@@ -345,7 +345,16 @@ def load_vfx_prefs() -> dict:
 def save_vfx_prefs(prefs: dict):
     try:
         PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        PREFS_FILE.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
+        merged = {}
+        if PREFS_FILE.exists():
+            try:
+                old = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+                if isinstance(old, dict):
+                    merged.update(old)
+            except Exception:
+                pass
+        merged.update(prefs)
+        PREFS_FILE.write_text(json.dumps(merged, indent=2), encoding="utf-8")
     except Exception:
         pass
 

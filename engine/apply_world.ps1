@@ -22,65 +22,65 @@ $WorldSpecs = @{
     berserk = @{
         Label = 'Berserk World'
         AccentRgb = @(0xA3, 0x16, 0x21)
-        StartRgb  = @(0x5E, 0x0D, 0x15)
+        StartRgb  = @(0x3A, 0x0C, 0x12)
         BgColor   = '11 12 16'; Hilight = '163 22 33'; HotTrack = '196 43 56'
-        Palette   = @(240,138,146,0, 220,80,92,0, 196,43,56,0, 163,22,33,0, 125,16,25,0, 89,11,18,0, 54,7,11,0, 163,22,33,0)
+        Palette   = @(240,138,146,0, 220,80,92,0, 196,43,56,0, 163,22,33,0, 112,16,24,0, 58,12,18,0, 34,7,11,0, 163,22,33,0)
     }
     winter = @{
         Label = 'Winter World'
         AccentRgb = @(0x38, 0x98, 0xD6)
-        StartRgb  = @(0x13, 0x3A, 0x5E)
+        StartRgb  = @(0x0E, 0x26, 0x3E)
         BgColor   = '8 17 29'; Hilight = '56 152 214'; HotTrack = '110 203 255'
-        Palette   = @(210,240,255,0, 158,220,255,0, 110,203,255,0, 56,152,214,0, 36,108,162,0, 22,70,112,0, 12,38,64,0, 56,152,214,0)
+        Palette   = @(210,240,255,0, 158,220,255,0, 110,203,255,0, 56,152,214,0, 32,92,138,0, 14,38,62,0, 9,24,42,0, 56,152,214,0)
     }
     doom = @{
         Label = 'Doom World'
         AccentRgb = @(0x1F, 0x8A, 0x4C)
-        StartRgb  = @(0x0E, 0x3D, 0x22)
+        StartRgb  = @(0x0D, 0x2E, 0x1C)
         BgColor   = '16 20 18'; Hilight = '31 138 76'; HotTrack = '46 204 113'
-        Palette   = @(166,240,198,0, 102,224,152,0, 46,204,113,0, 31,138,76,0, 22,102,56,0, 14,68,38,0, 9,42,24,0, 31,138,76,0)
+        Palette   = @(166,240,198,0, 102,224,152,0, 46,204,113,0, 31,138,76,0, 20,88,48,0, 13,46,28,0, 8,28,18,0, 31,138,76,0)
     }
     daredevil = @{
         Label = 'Daredevil World'
         AccentRgb = @(0xC8, 0x1D, 0x25)
-        StartRgb  = @(0x4A, 0x0B, 0x0E)
+        StartRgb  = @(0x34, 0x0C, 0x10)
         BgColor   = '11 11 14'; Hilight = '200 29 37'; HotTrack = '255 90 95'
-        Palette   = @(255,148,152,0, 255,90,95,0, 228,46,54,0, 200,29,37,0, 146,20,26,0, 96,14,18,0, 43,17,18,0, 200,29,37,0)
+        Palette   = @(255,148,152,0, 255,90,95,0, 228,46,54,0, 200,29,37,0, 128,18,24,0, 52,12,16,0, 30,8,11,0, 200,29,37,0)
     }
     tva = @{
         Label = 'TVA World'
         AccentRgb = @(0xD4, 0x8B, 0x28)
-        StartRgb  = @(0x54, 0x35, 0x10)
+        StartRgb  = @(0x3A, 0x26, 0x0E)
         BgColor   = '20 17 14'; Hilight = '212 139 40'; HotTrack = '244 201 93'
-        Palette   = @(252,224,152,0, 244,201,93,0, 230,168,62,0, 212,139,40,0, 158,100,26,0, 102,64,18,0, 54,34,12,0, 212,139,40,0)
+        Palette   = @(252,224,152,0, 244,201,93,0, 230,168,62,0, 212,139,40,0, 136,86,24,0, 58,38,14,0, 36,23,9,0, 212,139,40,0)
     }
     onepiece = @{
         Label = 'One Piece World'
         AccentRgb = @(0xF5, 0xB7, 0x00)
-        StartRgb  = @(0x2A, 0x24, 0x4A)
+        StartRgb  = @(0x20, 0x1C, 0x38)
         BgColor   = '26 27 46'; Hilight = '245 183 0'; HotTrack = '155 93 229'
-        Palette   = @(255,236,158,0, 255,212,82,0, 245,183,0,0, 214,156,0,0, 164,114,10,0, 108,72,16,0, 42,34,72,0, 245,183,0,0)
+        Palette   = @(255,236,158,0, 255,212,82,0, 245,183,0,0, 214,156,0,0, 120,86,24,0, 32,28,56,0, 20,18,38,0, 245,183,0,0)
     }
     inscryption = @{
         Label = 'Inscryption World'
         AccentRgb = @(0x5E, 0x9E, 0x72)
-        StartRgb  = @(0x20, 0x36, 0x27)
+        StartRgb  = @(0x18, 0x28, 0x1E)
         BgColor   = '21 20 18'; Hilight = '94 158 114'; HotTrack = '148 214 166'
-        Palette   = @(198,240,210,0, 152,216,170,0, 118,186,138,0, 94,158,114,0, 68,118,84,0, 44,78,56,0, 26,46,34,0, 94,158,114,0)
+        Palette   = @(198,240,210,0, 152,216,170,0, 118,186,138,0, 94,158,114,0, 56,98,70,0, 24,40,30,0, 16,26,20,0, 94,158,114,0)
     }
     sekiro = @{
         Label = 'Sekiro World'
         AccentRgb = @(0xE0, 0x46, 0x3A)
-        StartRgb  = @(0x4A, 0x1A, 0x22)
+        StartRgb  = @(0x34, 0x12, 0x18)
         BgColor   = '18 17 20'; Hilight = '224 70 58'; HotTrack = '244 184 196'
-        Palette   = @(252,216,224,0, 244,184,196,0, 234,114,108,0, 224,70,58,0, 168,46,38,0, 114,30,26,0, 56,18,22,0, 224,70,58,0)
+        Palette   = @(252,216,224,0, 244,184,196,0, 234,114,108,0, 224,70,58,0, 138,38,34,0, 52,18,24,0, 32,12,16,0, 224,70,58,0)
     }
     eldenring = @{
         Label = 'Elden Ring World'
         AccentRgb = @(0x7F, 0xD8, 0xBE)
-        StartRgb  = @(0x14, 0x38, 0x3A)
+        StartRgb  = @(0x0E, 0x2C, 0x2E)
         BgColor   = '10 23 31'; Hilight = '127 216 190'; HotTrack = '232 201 122'
-        Palette   = @(226,252,244,0, 178,238,220,0, 127,216,190,0, 86,176,154,0, 54,128,114,0, 32,84,78,0, 16,44,46,0, 127,216,190,0)
+        Palette   = @(226,252,244,0, 178,238,220,0, 127,216,190,0, 86,176,154,0, 44,106,96,0, 14,44,46,0, 9,28,31,0, 127,216,190,0)
     }
 }
 
@@ -134,10 +134,21 @@ function Set-LockScreenImageNative([string]$ImagePath) {
 
 Write-Host "Applying $($spec.Label) native Windows 11 theme..." -ForegroundColor Cyan
 
-# Dark mode + sleek smoky dark-glass Taskbar & clean dark Title Bars
+# Dark mode + smoky dark world-tinted Taskbar (respects Taskbar Studio preference, default ON) & clean dark Title Bars
+$taskbarTintVal = 1
+$prefsPath = Join-Path $EngineDir 'backups\vfx_prefs.json'
+if (Test-Path $prefsPath) {
+    try {
+        $pObj = Get-Content -Path $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -ne $pObj.taskbar_world_tint -and -not [bool]$pObj.taskbar_world_tint) {
+            $taskbarTintVal = 0
+        }
+    } catch {}
+}
+
 Set-ItemProperty -Path $RegPersonalize -Name 'AppsUseLightTheme'    -Value 0 -Type DWord
 Set-ItemProperty -Path $RegPersonalize -Name 'SystemUsesLightTheme' -Value 0 -Type DWord
-Set-ItemProperty -Path $RegPersonalize -Name 'ColorPrevalence'      -Value 0 -Type DWord
+Set-ItemProperty -Path $RegPersonalize -Name 'ColorPrevalence'      -Value $taskbarTintVal -Type DWord
 Set-ItemProperty -Path $RegPersonalize -Name 'EnableTransparency'   -Value 1 -Type DWord
 
 $a = $spec.AccentRgb
