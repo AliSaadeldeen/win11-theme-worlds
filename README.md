@@ -82,8 +82,9 @@ The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our native dark-m
 - **Laptop Battery & Charger Lore + Action Banners**: Plugging in power (`GREAT RUNE ACTIVATED`, `RESURRECTION RESTORED`, `TEMPAD RECHARGING`), low battery (`LOW ESTUS`, `POSTURE CRITICAL`, `ONE CANDLE REMAINS`), emptying Recycle Bin (`DEATHBLOW`, `BRANCH PRUNED`, `SACRIFICE OFFERED`), or connecting USB/headsets fades in a smooth translucent lore banner.
 - **Instant Quick-Switch Radial Wheel (`Ctrl + Alt + W`) & Tray `Switch World →` Submenu**: Switch any of the 9 worlds + Portal + VFX on the fly via the circular 9-orb wheel (click or press `1`–`9`) or directly from the System Tray without opening `World_Switcher.bat`.
 - **Screen-Corner Atmospheric Frame & Quiet Ambient Soundscapes**: Optional zero-CPU static translucent corner framing (e.g., 4-corner frost in Winter) + optional quiet looping procedural ambient soundscapes (cabin hearth, night rain, Ashina temple wind, glacial wind, Siofra hum) — all auto-paused cleanly during fullscreen games & videos!
-- **3-Layer Contrast Separation + Shake-to-Awaken**: Margin-framed ambient particles (`Whisper / Balanced / Storm`), contrasting cursor & click bursts (Aurora-teal ice cracks in Winter, tempered-steel swipes in Berserk, golden katana deflect sparks in Sekiro, starlight Guidance of Grace in Elden Ring), plus rapid side-to-side **Shake-to-Awaken** power surges.
-- **Self-Healing System Tray Menu**: Right-click the themed tray icon anytime to toggle every single layer live (survives Explorer/taskbar restarts automatically via `TaskbarCreated` + 5s watchdog).
+- **Power-Mode Caret-Tracked Typing VFX & Micro-Echoes**: Sparks burst right at the blinking text cursor (`GetGUIThreadInfo`), building an escalating world-ranked **Combo Counter** (`STRUGGLER → BERSERKER RAGE`, `SHINOBI → IMMORTAL SEVERANCE`, `TARNISHED → ELDEN LORD`, `ANALYST → HE WHO REMAINS`, etc.), with signature **`Enter`** line-finish bursts, **`Backspace`** shatters, optional quiet world **Keystroke Foley**, and tactile **`Ctrl+C` / Screenshot** micro-echoes.
+- **Desktop-Only Minimalist Clock & Quote + Study Sanctuary**: A zero-Rainmeter per-pixel alpha clock & rotating world quote graces your desktop wallpaper (and auto-hides behind open apps), while **Study Sanctuary** (toggleable, ON by default) automatically softens particles to `Whisper` when reading PDFs in PDFelement, Acrobat, or Word.
+- **Decluttered Presets & Grouped System Tray**: Choose 1-click **Minimal / Balanced / Full** presets or open the clean 3-column *Customize All 15 Effects* drawer in `World_Switcher.bat`; the self-healing System Tray groups every live control into crisp submenus (`Visuals & Atmosphere`, `Typing & Interactions`, `HUDs & Audio`, `Switch World`, and `<Focus Ritual>`).
 
 **Hotkeys while running:**
 - `Ctrl + Alt + W` — Open **9-World Radial Quick-Switch Wheel** (`1`–`9` or click)
@@ -103,9 +104,10 @@ The base themes use **0 MB RAM**. Inside `World_Switcher.bat` (our native dark-m
 
 ---
 
-## Browser Themes & Wallpaper ZIP Importer
-- **Chrome / Edge Theme**: Select any world in `World_Switcher.bat` → click **Open Browser Theme Folder** → load that exact `browser_theme` folder via `chrome://extensions` or `edge://extensions` (Developer mode → Load unpacked).
-- **Drop-In Upgraded Wallpapers**: Click **Import Wallpapers ZIP** in `World_Switcher.bat` to auto-import, resize (`1920×1080` PNG), and sync browser new-tab backgrounds from a `.zip` archive.
+## Unique Browser Themes, Telegram Desktop Themes & Wallpaper Importer
+- **Unique Chrome / Edge Themes (Distinct Second-Scene Art!)**: Every world's Browser New-Tab artwork is a completely different companion scene from its desktop wallpaper (Dragonslayer in ash, Sculptor's Idol shrine, distant Erdtree, TVA CRT hallway, Thousand Sunny horizon, Leshy's scale & cards, Latverian throne, frozen alpine lake, midnight rain window). Select any world in `World_Switcher.bat` → click **Browser Theme** → load that `browser_theme` folder via `chrome://extensions` or `edge://extensions` (Developer mode → Load unpacked).
+- **Native Telegram Desktop & Discord Themes (0 MB RAM)**: Click **Telegram & App Themes** in `World_Switcher.bat` to open `worlds/<world>/app_themes/` — double-click `telegram_<world>.tdesktop-theme` (or drag it into Telegram Saved Messages) for 1-click native theming with subtle watermarked chat backgrounds!
+- **Drop-In Upgraded Wallpapers**: Click **Import ZIP** in `World_Switcher.bat` to auto-import and resize (`1920×1080` PNG) desktop/lock-screen wallpapers from a `.zip` archive.
 
 ---
 

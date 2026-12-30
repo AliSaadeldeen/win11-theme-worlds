@@ -40,6 +40,34 @@ DEFAULT_VFX_PREFS = {
     "media_hud": True,
     "battery_hud": True,
     "audio_horizon": True,
+    "desktop_clock": True,
+    "study_mode": True,
+    "key_foley": False,
+    "micro_echoes": True,
+}
+
+PRESETS = {
+    "minimal": {
+        "intensity": "whisper",
+        "events_auto": False, "event_sound": False, "shake": False, "autopause": True,
+        "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
+        "media_hud": True, "battery_hud": True, "audio_horizon": False,
+        "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False,
+    },
+    "balanced": {
+        "intensity": "balanced",
+        "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
+        "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
+        "media_hud": True, "battery_hud": True, "audio_horizon": True,
+        "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True,
+    },
+    "full": {
+        "intensity": "storm",
+        "events_auto": True, "event_sound": True, "shake": True, "autopause": True,
+        "vol_hud": True, "action_banners": True, "corner_frame": True, "ambient_audio": False,
+        "media_hud": True, "battery_hud": True, "audio_horizon": True,
+        "desktop_clock": True, "study_mode": True, "key_foley": True, "micro_echoes": True,
+    },
 }
 
 
@@ -55,6 +83,7 @@ def load_vfx_prefs() -> dict:
                     "events_auto", "event_sound", "shake", "autopause",
                     "vol_hud", "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
+                    "desktop_clock", "study_mode", "key_foley", "micro_echoes",
                 ):
                     if isinstance(data.get(k), bool):
                         prefs[k] = data[k]
@@ -173,6 +202,12 @@ class WorldSwitcherApp:
         self.media_hud_var = tk.BooleanVar(value=prefs["media_hud"])
         self.battery_hud_var = tk.BooleanVar(value=prefs["battery_hud"])
         self.audio_horizon_var = tk.BooleanVar(value=prefs["audio_horizon"])
+        self.desktop_clock_var = tk.BooleanVar(value=prefs["desktop_clock"])
+        self.study_mode_var = tk.BooleanVar(value=prefs["study_mode"])
+        self.key_foley_var = tk.BooleanVar(value=prefs["key_foley"])
+        self.micro_echoes_var = tk.BooleanVar(value=prefs["micro_echoes"])
+        self.studio_summary_var = tk.StringVar(value="")
+        self.preset_btns: dict[str, tk.Button] = {}
 
         self.ambient_lbl_var = tk.StringVar(value="")
         self.insp_title_var = tk.StringVar(value="")
@@ -299,7 +334,7 @@ class WorldSwitcherApp:
             if cs:
                 self.icon_strips[wid] = cs
 
-        # 10th Slot (row=1, col=4): Live Atmosphere Studio Card
+        # 10th Slot (row=1, col=4): Decluttered Atmosphere Studio Card (Presets + Intensity + Drawer!)
         st_outer = tk.Frame(grid, bg=BORDER_IDLE, padx=2, pady=2)
         st_outer.grid(row=1, column=4, padx=5, pady=5, sticky="nsew")
         st_card = tk.Frame(st_outer, bg=CARD_BG, width=204, height=176)
@@ -310,48 +345,45 @@ class WorldSwitcherApp:
         self.studio_bar.pack(fill="x")
 
         st_hdr = tk.Frame(st_card, bg=CARD_BG)
-        st_hdr.pack(fill="x", padx=7, pady=(5, 4))
+        st_hdr.pack(fill="x", padx=8, pady=(6, 4))
         tk.Label(st_hdr, text="Atmosphere Studio", bg=CARD_BG, fg=TEXT_FG, font=("Segoe UI", 9, "bold")).pack(side="left")
-        self.studio_badge = tk.Label(st_hdr, text="HUD", bg="#262836", fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=4, pady=1)
+        self.studio_badge = tk.Label(st_hdr, text="PRO", bg="#262836", fg="#FFFFFF", font=("Segoe UI", 7, "bold"), padx=4, pady=1)
         self.studio_badge.pack(side="right")
 
-        # 3-Pill Intensity Selector (Whisper / Balanced / Storm)
+        # Row 1: 1-Click Presets (Minimal / Balanced / Full)
+        tk.Label(st_card, text="PRESET", bg=CARD_BG, fg=SUB_FG, font=("Segoe UI", 6, "bold"), anchor="w").pack(fill="x", padx=8)
+        pre_row = tk.Frame(st_card, bg=CARD_BG)
+        pre_row.pack(fill="x", padx=7, pady=(1, 4))
+        for pid, plbl in (("minimal", "Minimal"), ("balanced", "Balanced"), ("full", "Full")):
+            btn = tk.Button(
+                pre_row, text=plbl, command=lambda p=pid: self._apply_preset(p),
+                bg="#1E212C", fg="#C8C6D4", activebackground="#2E3244", activeforeground="#FFFFFF",
+                font=("Segoe UI", 7, "bold"), relief="flat", padx=3, pady=3, cursor="hand2",
+            )
+            btn.pack(side="left", expand=True, fill="x", padx=1)
+            self.preset_btns[pid] = btn
+
+        # Row 2: 3-Pill Intensity Selector (Whisper / Balanced / Storm)
+        tk.Label(st_card, text="AMBIENT INTENSITY", bg=CARD_BG, fg=SUB_FG, font=("Segoe UI", 6, "bold"), anchor="w").pack(fill="x", padx=8)
         pill_row = tk.Frame(st_card, bg=CARD_BG)
-        pill_row.pack(fill="x", padx=7, pady=(0, 5))
+        pill_row.pack(fill="x", padx=7, pady=(1, 5))
         for lvl, label in (("whisper", "Whisper"), ("balanced", "Balanced"), ("storm", "Storm")):
             btn = tk.Button(
                 pill_row, text=label, command=lambda lv=lvl: self._set_intensity(lv),
                 bg="#1E212C", fg="#C8C6D4", activebackground="#2E3244", activeforeground="#FFFFFF",
-                font=("Segoe UI", 7, "bold"), relief="flat", padx=3, pady=2, cursor="hand2",
+                font=("Segoe UI", 7, "bold"), relief="flat", padx=3, pady=3, cursor="hand2",
             )
             btn.pack(side="left", expand=True, fill="x", padx=1)
             self.intensity_btns[lvl] = btn
 
-        # Clean 2-column grid so all 7 toggles fit comfortably with zero clipping at any DPI!
-        chk_grid = tk.Frame(st_card, bg=CARD_BG)
-        chk_grid.pack(fill="x", padx=5, pady=(1, 0))
-        chk_grid.columnconfigure(0, weight=1)
-        chk_grid.columnconfigure(1, weight=1)
+        tk.Label(st_card, textvariable=self.studio_summary_var, bg=CARD_BG, fg=SUB_FG, font=("Segoe UI", 7), anchor="w").pack(fill="x", padx=8, pady=(0, 4))
 
-        chk_opts = dict(
-            bg=CARD_BG, fg="#D8D6E4", selectcolor="#242836",
-            activebackground=CARD_BG, activeforeground="#FFFFFF",
-            font=("Segoe UI", 7), anchor="w", bd=0, highlightthickness=0,
-            padx=2, pady=1, cursor="hand2", command=self._save_studio_prefs,
-        )
-        grid_items = [
-            (0, 0, "Art Events",    self.events_auto_var),
-            (0, 1, "Volume HUD",    self.vol_hud_var),
-            (1, 0, "Now Playing",   self.media_hud_var),
-            (1, 1, "Audio Horizon", self.audio_horizon_var),
-            (2, 0, "Battery Lore",  self.battery_hud_var),
-            (2, 1, "Lore Banners",  self.action_banners_var),
-            (3, 0, "Corner Frame",  self.corner_frame_var),
-            (3, 1, "Shake Surge",   self.shake_var),
-        ]
-        for r, c, label, var in grid_items:
-            tk.Checkbutton(chk_grid, text=label, variable=var, **chk_opts).grid(row=r, column=c, sticky="w")
-        tk.Checkbutton(st_card, text="Quiet Ambient Soundscape", variable=self.ambient_audio_var, **chk_opts).pack(fill="x", padx=7, pady=(1, 0))
+        # Clean Drawer Button (replaces cramped checkboxes!)
+        tk.Button(
+            st_card, text="Customize All 15 Effects...", command=self._open_effects_drawer,
+            bg="#242838", fg="#F2F0F8", activebackground="#33394F", activeforeground="#FFFFFF",
+            font=("Segoe UI", 8, "bold"), relief="flat", pady=5, cursor="hand2",
+        ).pack(fill="x", padx=8, pady=(0, 4))
 
         # Character-Select Inspector Strip
         insp = tk.Frame(self.root, bg=STRIP_BG, padx=16, pady=10)
@@ -433,9 +465,10 @@ class WorldSwitcherApp:
             font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=5, cursor="hand2",
         )
         tk.Button(util, text="Day/Night Auto-Switch", command=self._open_schedule_dialog, **btn_style).pack(side="left", padx=(0, 6))
-        tk.Button(util, text="Open Browser Theme Folder", command=self._open_browser_folder, **btn_style).pack(side="left", padx=(0, 6))
-        tk.Button(util, text="Open Avatar & Wallpapers", command=self._open_assets_folder, **btn_style).pack(side="left", padx=(0, 6))
-        tk.Button(util, text="Import Wallpapers ZIP", command=self._import_zip, **btn_style).pack(side="left")
+        tk.Button(util, text="Browser Theme", command=self._open_browser_folder, **btn_style).pack(side="left", padx=(0, 6))
+        tk.Button(util, text="Telegram & App Themes", command=self._open_app_themes_folder, **btn_style).pack(side="left", padx=(0, 6))
+        tk.Button(util, text="Avatar & Wallpapers", command=self._open_assets_folder, **btn_style).pack(side="left", padx=(0, 6))
+        tk.Button(util, text="Import ZIP", command=self._import_zip, **btn_style).pack(side="left")
         tk.Label(util, textvariable=self.sched_badge_var, bg=PANEL_BG, fg=SUB_FG, font=("Segoe UI", 8)).pack(side="right")
 
         self.status_var = tk.StringVar(value="Tip: Right-click the System Tray icon while VFX runs to trigger World Events or toggle modes without hotkeys.")
@@ -454,6 +487,37 @@ class WorldSwitcherApp:
         self.selected.set(world_id)
         self._highlight_selected()
 
+    def _all_toggle_vars(self):
+        return {
+            "events_auto": self.events_auto_var,
+            "event_sound": self.event_sound_var,
+            "shake": self.shake_var,
+            "autopause": self.autopause_var,
+            "vol_hud": self.vol_hud_var,
+            "action_banners": self.action_banners_var,
+            "corner_frame": self.corner_frame_var,
+            "ambient_audio": self.ambient_audio_var,
+            "media_hud": self.media_hud_var,
+            "battery_hud": self.battery_hud_var,
+            "audio_horizon": self.audio_horizon_var,
+            "desktop_clock": self.desktop_clock_var,
+            "study_mode": self.study_mode_var,
+            "key_foley": self.key_foley_var,
+            "micro_echoes": self.micro_echoes_var,
+        }
+
+    def _apply_preset(self, preset_id: str):
+        p = PRESETS.get(preset_id)
+        if not p:
+            return
+        self.intensity_var.set(p["intensity"])
+        for k, var in self._all_toggle_vars().items():
+            if k in p:
+                var.set(p[k])
+        self._save_studio_prefs()
+        self._refresh_intensity_pills()
+        self.status_var.set(f"Applied '{preset_id.title()}' atmosphere preset! Click Launch/Restart Effects to apply live.")
+
     def _set_intensity(self, level: str):
         self.intensity_var.set(level)
         self._save_studio_prefs()
@@ -461,22 +525,17 @@ class WorldSwitcherApp:
         self.status_var.set(f"Ambient intensity set to {level.title()} (applies on next VFX launch, or cycle live from System Tray).")
 
     def _save_studio_prefs(self):
-        if self.self_test:
-            return
-        save_vfx_prefs({
-            "intensity": self.intensity_var.get(),
-            "events_auto": self.events_auto_var.get(),
-            "event_sound": self.event_sound_var.get(),
-            "shake": self.shake_var.get(),
-            "autopause": self.autopause_var.get(),
-            "vol_hud": self.vol_hud_var.get(),
-            "action_banners": self.action_banners_var.get(),
-            "corner_frame": self.corner_frame_var.get(),
-            "ambient_audio": self.ambient_audio_var.get(),
-            "media_hud": self.media_hud_var.get(),
-            "battery_hud": self.battery_hud_var.get(),
-            "audio_horizon": self.audio_horizon_var.get(),
-        })
+        if not self.self_test:
+            data = {"intensity": self.intensity_var.get()}
+            for k, var in self._all_toggle_vars().items():
+                data[k] = var.get()
+            save_vfx_prefs(data)
+        self._refresh_studio_summary()
+
+    def _refresh_studio_summary(self):
+        tv = self._all_toggle_vars()
+        on_cnt = sum(1 for v in tv.values() if v.get())
+        self.studio_summary_var.set(f"{on_cnt} / {len(tv)} immersion modules enabled")
 
     def _refresh_intensity_pills(self):
         sel = self.selected.get()
@@ -487,6 +546,76 @@ class WorldSwitcherApp:
                 btn.configure(bg=accent, fg="#FFFFFF")
             else:
                 btn.configure(bg="#1E212C", fg="#B8B6C4")
+        # Highlight matching preset pill if current toggles match a preset exactly
+        cur_map = {"intensity": cur, **{k: v.get() for k, v in self._all_toggle_vars().items()}}
+        for pid, btn in self.preset_btns.items():
+            if PRESETS.get(pid) == cur_map:
+                btn.configure(bg=accent, fg="#FFFFFF")
+            else:
+                btn.configure(bg="#1E212C", fg="#B8B6C4")
+        self._refresh_studio_summary()
+
+    def _open_effects_drawer(self):
+        """Clean, decluttered 3-column dark dialog for customizing all 15 immersion toggles."""
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Atmosphere Studio - Customize All Effects")
+        dlg.configure(bg=PANEL_BG)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        dlg.grab_set()
+        apply_win11_dark_titlebar(dlg, PANEL_BG)
+
+        body = tk.Frame(dlg, bg=PANEL_BG, padx=18, pady=14)
+        body.pack()
+
+        cols = [
+            ("Visuals & Atmosphere", [
+                ("Auto Rare Art Events (32-bit Alpha)", self.events_auto_var),
+                ("Atmospheric Screen-Corner Frame", self.corner_frame_var),
+                ("Desktop-Only Clock & World Quote", self.desktop_clock_var),
+                ("Study Sanctuary Auto-Calm (PDFs)", self.study_mode_var),
+                ("Auto-Pause in Fullscreen Games/Videos", self.autopause_var),
+            ]),
+            ("Typing & Interactions", [
+                ("Shake-to-Awaken Mouse Power Surge", self.shake_var),
+                ("Copy (Ctrl+C) & Screenshot Echoes", self.micro_echoes_var),
+                ("Quiet World Keystroke Foley", self.key_foley_var),
+                ("Quiet Event Sound Cues", self.event_sound_var),
+                ("Quiet Looping Ambient Soundscape", self.ambient_audio_var),
+            ]),
+            ("Live Desktop HUDs", [
+                ("Themed Volume Bar HUD (No Win11 OSD)", self.vol_hud_var),
+                ("Now-Playing Media Card (Spotify/YT)", self.media_hud_var),
+                ("Living Audio Horizon (Visualizer)", self.audio_horizon_var),
+                ("Battery & Charger Lore Alerts", self.battery_hud_var),
+                ("Action Lore Banners (Recycle Bin / USB)", self.action_banners_var),
+            ]),
+        ]
+
+        chk_style = dict(
+            bg=CARD_BG, fg=TEXT_FG, selectcolor="#242836",
+            activebackground=CARD_BG, activeforeground="#FFFFFF",
+            font=("Segoe UI", 8), anchor="w", pady=3, cursor="hand2",
+            command=lambda: (self._save_studio_prefs(), self._refresh_intensity_pills()),
+        )
+        for cidx, (heading, items) in enumerate(cols):
+            col_f = tk.Frame(body, bg=CARD_BG, padx=12, pady=10)
+            col_f.grid(row=0, column=cidx, padx=6, sticky="nsew")
+            tk.Label(col_f, text=heading.upper(), bg=CARD_BG, fg=SUB_FG, font=("Segoe UI", 8, "bold"), anchor="w").pack(fill="x", pady=(0, 6))
+            for lbl, var in items:
+                tk.Checkbutton(col_f, text=lbl, variable=var, **chk_style).pack(fill="x")
+
+        foot = tk.Frame(body, bg=PANEL_BG)
+        foot.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(12, 0))
+        tk.Label(foot, text="All changes save automatically (also accessible live via System Tray submenus).", bg=PANEL_BG, fg=SUB_FG, font=("Segoe UI", 8)).pack(side="left")
+        tk.Button(foot, text="Done", command=dlg.destroy, bg="#2A2F42", fg="#FFFFFF", font=("Segoe UI", 9, "bold"), relief="flat", padx=18, pady=5, cursor="hand2").pack(side="right")
+
+    def _open_app_themes_folder(self):
+        world = self.selected.get()
+        folder = WORLDS_DIR / world / "app_themes"
+        if folder.exists():
+            os.startfile(str(folder))
+            self.status_var.set(f"Opened Telegram (.tdesktop-theme) & Discord CSS themes for {world.title()} World! Double-click .tdesktop-theme or drag into Telegram.")
 
     def _highlight_selected(self):
         sel = self.selected.get()

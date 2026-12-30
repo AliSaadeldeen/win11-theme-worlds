@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Winter World
+ * @description Zero-bloat matching Discord dark palette for Winter World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #08111D;
+  --background-secondary: #0E1C2E;
+  --background-secondary-alt: #08111D;
+  --background-tertiary: #08111D;
+  --background-floating: #0E1C2E;
+  --channeltextarea-background: #101E30;
+  --brand-experiment: #3898D6;
+  --brand-experiment-560: #6BF0F5;
+  --text-normal: #EBF7FF;
+  --text-muted: #8EB4CF;
+  --text-link: #6BF0F5;
+  --interactive-active: #6BF0F5;
+}

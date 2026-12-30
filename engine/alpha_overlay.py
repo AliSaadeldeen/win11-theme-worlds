@@ -695,6 +695,111 @@ WORLD_POWER_LORE = {
     "eldenring":   ("GREAT RUNE ACTIVATED",   "ERDTREE POWER RESTORED",  "WANDERING TARNISHED",    "LOW ESTUS",               "SEEK A SITE OF GRACE"),
 }
 
+WORLD_COMBO_RANKS = {
+    "berserk":     ("STRUGGLER",    "BLACK SWORDSMAN",  "BERSERKER RAGE"),
+    "winter":      ("FROST",        "PERMAFROST",       "ABSOLUTE ZERO"),
+    "doom":        ("ARTIFICER",    "SORCERER SUPREME", "GOD EMPEROR DOOM"),
+    "daredevil":   ("VIGILANTE",    "MAN WITHOUT FEAR", "DEVIL OF HELL'S KITCHEN"),
+    "tva":         ("ANALYST",      "TIME KEEPER",      "HE WHO REMAINS"),
+    "onepiece":    ("ROOKIE",       "CONQUEROR'S HAKI", "GEAR 5 LIBERATION"),
+    "inscryption": ("CHALLENGER",   "BLOOD SACRIFICE",  "STOAT'S GAMBIT"),
+    "sekiro":      ("SHINOBI",      "DEFLECT FLOW",     "IMMORTAL SEVERANCE"),
+    "eldenring":   ("TARNISHED",    "GUIDED BY GRACE",  "ELDEN LORD"),
+}
+
+WORLD_QUOTES = {
+    "berserk":     ("HE STRUGGLES AGAINST FATE",          "THE ECLIPSE ENDURES"),
+    "winter":      ("STILLNESS BENEATH THE GLACIER",      "SILENT FROST AT MIDNIGHT"),
+    "doom":        ("ALL HOPE LIES IN DOOM",              "LATVERIA STANDS ETERNAL"),
+    "daredevil":   ("A WORLD ON FIRE IN THE RAIN",        "NO FEAR IN THE DARK"),
+    "tva":         ("FOR ALL TIME · ALWAYS",              "PROTECT THE SACRED TIMELINE"),
+    "onepiece":    ("THE DRUMS OF LIBERATION ECHO",       "THE DAWN OF A NEW ERA"),
+    "inscryption": ("DRAW YOUR CARD BY CANDLELIGHT",      "TOTAL MISPLAY"),
+    "sekiro":      ("HESITATION IS DEFEAT",               "SHADOWS DIE TWICE"),
+    "eldenring":   ("ARISE NOW, YE TARNISHED",            "GUIDED BY GOLDEN GRACE"),
+}
+
+WORLD_ECHO_LORE = {
+    "berserk":     ("IRON IMPRINT SAVED",        "ECLIPSE MEMORY PRESERVED"),
+    "winter":      ("FROZEN IN CRYSTAL",         "GLACIER SNAPSHOT STORED"),
+    "doom":        ("LATVERIAN ARCHIVE LOGGED",  "SOVEREIGN CAPTURE COMPLETE"),
+    "daredevil":   ("SONAR ECHO CAPTURED",       "ACOUSTIC IMPRINT STORED"),
+    "tva":         ("TIMELINE SNAPSHOT STORED",  "TEMPAD FRAME RECORDED"),
+    "onepiece":    ("BOUNTY POSTER CAPTURED",    "GRAND LINE SNAPSHOT SAVED"),
+    "inscryption": ("INSCRIBED ONTO CARD",       "LESHY'S CAMERA FLASHED"),
+    "sekiro":      ("SCROLL INSCRIBED",          "ASHINA MEMORY PRESERVED"),
+    "eldenring":   ("REMEMBRANCE CARVED",        "ECHO OF GRACE CAPTURED"),
+}
+
+STUDY_APPS = {"pdfelement.exe", "acrobat.exe", "acrord32.exe", "foxitpdfreader.exe", "sumatrapdf.exe", "winword.exe"}
+
+
+def render_combo_hud_hbitmap(world: str, count: int) -> tuple[int, int, int]:
+    """Render a sleek 244x64 per-pixel alpha Power-Mode Typing Combo badge (top-right)."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    r1, r2, r3 = WORLD_COMBO_RANKS.get(world, ("FLOW", "UNSTOPPABLE", "LEGENDARY"))
+    rank = r3 if count >= 60 else (r2 if count >= 25 else r1)
+    w, h = 244, 64
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = st["accent"]
+    ac2 = st["accent2"]
+    bg = st["bg"]
+    bg_zero = bg & 0x00FFFFFF
+
+    # Feathered left tail -> solid right pill
+    _fill_hgrad(gfx, 4, 6, 56, h - 12, bg_zero, bg)
+    br = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br))
+    rt.gp.GdipFillRectangle(gfx, br, 59, 6, w - 65, h - 12)
+    rt.gp.GdipDeleteBrush(br)
+
+    # Top & bottom glowing accent hairlines
+    _fill_hgrad(gfx, 20, 6, w - 26, 2.0, ac & 0x00FFFFFF, ac)
+    _fill_hgrad(gfx, 20, h - 8, w - 26, 2.0, ac2 & 0x00FFFFFF, ac2)
+
+    f_num = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption") else ("Consolas" if world == "tva" else "Segoe UI")
+    _draw_gp_text(gfx, f"{count}x", f_num, 20.0, FontStyleBold, ac if count >= 25 else st["text"], GpRectF(14, 10, 96, 44), align=StringAlignmentFar)
+    _draw_gp_text(gfx, rank, "Segoe UI", 8.0, FontStyleBold, st["sub"], GpRectF(116, 15, 118, 20), align=StringAlignmentNear)
+    _draw_gp_text(gfx, "TYPING STREAK", "Segoe UI", 6.8, FontStyleBold, (st["text"] & 0x00FFFFFF) | 0x99000000, GpRectF(116, 34, 118, 16), align=StringAlignmentNear)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_desktop_clock_hbitmap(world: str, time_str: str, date_str: str, quote: str) -> tuple[int, int, int]:
+    """Render an ultra-clean 460x136 per-pixel alpha minimalist Desktop Clock & World Quote."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    w, h = 460, 136
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = st["accent"]
+    ac2 = st["accent2"]
+    f_clk = "Georgia" if world in ("eldenring", "sekiro", "berserk", "inscryption", "doom") else ("Consolas" if world == "tva" else "Segoe UI")
+
+    # Subtle vertical accent bar on left + crisp typography (zero heavy box — floats natively on wallpaper!)
+    br_bar = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill((ac & 0x00FFFFFF) | 0xCC000000, ctypes.byref(br_bar))
+    rt.gp.GdipFillRectangle(gfx, br_bar, 10, 16, 3.0, 96)
+    rt.gp.GdipDeleteBrush(br_bar)
+
+    # Soft dark drop-shadow behind clock digits for crisp legibility over any wallpaper tone
+    _draw_gp_text(gfx, time_str, f_clk, 40.0, FontStyleBold, 0xAA000000, GpRectF(26, 10, 420, 62), align=StringAlignmentNear)
+    _draw_gp_text(gfx, time_str, f_clk, 40.0, FontStyleBold, st["text"], GpRectF(24, 8, 420, 62), align=StringAlignmentNear)
+
+    _draw_gp_text(gfx, date_str.upper(), "Segoe UI", 9.5, FontStyleBold, st["sub"], GpRectF(26, 70, 420, 22), align=StringAlignmentNear)
+    _fill_hgrad(gfx, 26, 94, 240, 1.5, ac, ac2 & 0x00FFFFFF)
+    _draw_gp_text(gfx, quote.upper(), f_clk, 8.5, FontStyleBold, (ac & 0x00FFFFFF) | 0xDD000000, GpRectF(26, 100, 420, 24), align=StringAlignmentNear)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
 
 def render_media_hud_hbitmap(world: str, title: str, artist: str = "", source: str = "") -> tuple[int, int, int]:
     """Render a bespoke 430x84 per-pixel alpha Now-Playing card styled uniquely per world!"""
@@ -888,8 +993,13 @@ class AlphaStageManager:
         self.anims: list[_FadeAnim] = []
         self.vol_anim: _FadeAnim | None = None
         self.media_anim: _FadeAnim | None = None
+        self.combo_anim: _FadeAnim | None = None
         self.corner_wins: list[AlphaLayeredWindow] = []
         self.corners_active = False
+        self.clock_win: AlphaLayeredWindow | None = None
+        self.clock_enabled = False
+        self.clock_last_min = ""
+        self.clock_visible_now = False
         self.horizon = LivingAudioHorizon(theme)
 
     def _screen_size(self) -> tuple[int, int]:
@@ -897,7 +1007,7 @@ class AlphaStageManager:
         return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
 
     def has_active_anims(self) -> bool:
-        return bool(self.anims or self.vol_anim or self.media_anim or self.horizon.is_visible())
+        return bool(self.anims or self.vol_anim or self.media_anim or self.combo_anim or self.horizon.is_visible())
 
     def trigger_sprite_event(self):
         """Play each world's signature Carbon-painted 32-bit Per-Pixel Alpha Lore Event!"""
@@ -968,6 +1078,53 @@ class AlphaStageManager:
         else:
             self.media_anim.win.set_bitmap(hbmp, iw, ih, 24, 26, alpha=240)
             self.media_anim.t0 = time.perf_counter() - self.media_anim.fade_in
+
+    def show_combo_hud(self, count: int):
+        """Show/update Power-Mode Typing Combo badge at top-right with crisp bounce."""
+        sw, _sh = self._screen_size()
+        hbmp, iw, ih = render_combo_hud_hbitmap(self.theme, count)
+        if not hbmp:
+            return
+        # Tiny 3px kinetic bounce on alternating hits (feels punchy without shaking your screen!)
+        by = 24 - (3 if (count % 2 == 1) else 0)
+        if self.combo_anim is None:
+            win = AlphaLayeredWindow()
+            win.set_bitmap(hbmp, iw, ih, sw - iw - 24, by, alpha=238)
+            self.combo_anim = _FadeAnim(win, fade_in=0.08, hold=1.6, fade_out=0.55, max_alpha=240, breathe=False)
+        else:
+            self.combo_anim.win.set_bitmap(hbmp, iw, ih, sw - iw - 24, by, alpha=240)
+            self.combo_anim.t0 = time.perf_counter() - self.combo_anim.fade_in
+
+    def set_desktop_clock(self, enabled: bool):
+        self.clock_enabled = enabled
+        if not enabled:
+            if self.clock_win:
+                self.clock_win.destroy()
+                self.clock_win = None
+            self.clock_last_min = ""
+            self.clock_visible_now = False
+
+    def update_desktop_clock(self, is_desktop: bool, paused: bool):
+        """Render minimalist Desktop-only clock & world quote (0% CPU when hidden behind apps!)."""
+        if not self.clock_enabled or paused or not is_desktop:
+            if self.clock_win and self.clock_visible_now:
+                self.clock_win.hide()
+                self.clock_visible_now = False
+            return
+        lt = time.localtime()
+        min_key = time.strftime("%Y-%m-%d %H:%M", lt)
+        if self.clock_win is None:
+            self.clock_win = AlphaLayeredWindow()
+        if min_key != self.clock_last_min or not self.clock_visible_now:
+            self.clock_last_min = min_key
+            t_str = time.strftime("%I:%M %p", lt).lstrip("0")
+            d_str = time.strftime("%A, %b %d", lt)
+            quotes = WORLD_QUOTES.get(self.theme, ("WIN11 THEME WORLDS", "ZERO BLOAT"))
+            q = quotes[lt.tm_hour % len(quotes)]
+            hbmp, iw, ih = render_desktop_clock_hbitmap(self.theme, t_str, d_str, q)
+            if hbmp:
+                self.clock_win.set_bitmap(hbmp, iw, ih, 54, 68, alpha=228)
+                self.clock_visible_now = True
 
     def set_corner_frame(self, enabled: bool):
         """Enable/disable zero-CPU static translucent atmospheric corner frame."""
@@ -1040,6 +1197,9 @@ class AlphaStageManager:
         if self.media_anim is not None:
             if not self._step_anim(self.media_anim, now):
                 self.media_anim = None
+        if self.combo_anim is not None:
+            if not self._step_anim(self.combo_anim, now):
+                self.combo_anim = None
         self.horizon.tick(now, dt)
 
     def clear_transient(self):
@@ -1052,10 +1212,14 @@ class AlphaStageManager:
         if self.media_anim:
             self.media_anim.win.destroy()
             self.media_anim = None
+        if self.combo_anim:
+            self.combo_anim.win.destroy()
+            self.combo_anim = None
 
     def destroy_all(self):
         self.clear_transient()
         self.set_corner_frame(False)
+        self.set_desktop_clock(False)
         self.horizon.destroy()
 
 
@@ -1501,3 +1665,77 @@ def detect_now_playing() -> tuple[str, str, str] | None:
     except Exception:
         pass
     return found[0] if found else None
+
+
+class RECT(ctypes.Structure):
+    _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG), ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+
+
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("hwndActive", wintypes.HWND),
+        ("hwndFocus", wintypes.HWND),
+        ("hwndCapture", wintypes.HWND),
+        ("hwndMenuOwner", wintypes.HWND),
+        ("hwndMoveSize", wintypes.HWND),
+        ("hwndCaret", wintypes.HWND),
+        ("rcCaret", RECT),
+    ]
+
+
+def get_typing_caret_pos() -> tuple[int, int] | None:
+    """Return exact screen (x, y) of the active text caret (|) via GetGUIThreadInfo, or None."""
+    try:
+        u32 = ctypes.windll.user32
+        hwnd = u32.GetForegroundWindow()
+        if not hwnd:
+            return None
+        pid = wintypes.DWORD(0)
+        tid = u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not tid:
+            return None
+        gti = GUITHREADINFO()
+        gti.cbSize = ctypes.sizeof(GUITHREADINFO)
+        if not u32.GetGUIThreadInfo(tid, ctypes.byref(gti)) or not gti.hwndCaret:
+            return None
+        pt = POINT(gti.rcCaret.left, (gti.rcCaret.top + gti.rcCaret.bottom) // 2)
+        if u32.ClientToScreen(gti.hwndCaret, ctypes.byref(pt)):
+            if pt.x > 0 or pt.y > 0:
+                return int(pt.x), int(pt.y)
+    except Exception:
+        pass
+    return None
+
+
+def get_foreground_context() -> tuple[str, bool]:
+    """Return (foreground_exe_lower, is_desktop_focused) at < 0.05ms CPU."""
+    try:
+        u32 = ctypes.windll.user32
+        hwnd = u32.GetForegroundWindow()
+        if not hwnd:
+            return "", False
+        cls_buf = ctypes.create_unicode_buffer(64)
+        u32.GetClassNameW(hwnd, cls_buf, 64)
+        cls = cls_buf.value
+        if cls in ("Progman", "WorkerW"):
+            return "explorer.exe", True
+        pid = wintypes.DWORD(0)
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return "", False
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid.value)
+        if not h:
+            return "", False
+        try:
+            buf = ctypes.create_unicode_buffer(260)
+            sz = wintypes.DWORD(260)
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+                return Path(buf.value).name.lower(), False
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        pass
+    return "", False

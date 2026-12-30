@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Daredevil World
+ * @description Zero-bloat matching Discord dark palette for Daredevil World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #0A0A0D;
+  --background-secondary: #121217;
+  --background-secondary-alt: #0A0A0D;
+  --background-tertiary: #0A0A0D;
+  --background-floating: #121217;
+  --channeltextarea-background: #15141A;
+  --brand-experiment: #C81D25;
+  --brand-experiment-560: #FF5A5F;
+  --text-normal: #EFECEE;
+  --text-muted: #9A949A;
+  --text-link: #FF5A5F;
+  --interactive-active: #FF5A5F;
+}

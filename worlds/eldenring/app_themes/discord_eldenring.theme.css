@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Eldenring World
+ * @description Zero-bloat matching Discord dark palette for Eldenring World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #0A171F;
+  --background-secondary: #10232E;
+  --background-secondary-alt: #0A171F;
+  --background-tertiary: #0A171F;
+  --background-floating: #10232E;
+  --channeltextarea-background: #112430;
+  --brand-experiment: #7FD8BE;
+  --brand-experiment-560: #E8C97A;
+  --text-normal: #E8F5F0;
+  --text-muted: #8CB5AC;
+  --text-link: #E8C97A;
+  --interactive-active: #E8C97A;
+}

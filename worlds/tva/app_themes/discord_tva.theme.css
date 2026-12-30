@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Tva World
+ * @description Zero-bloat matching Discord dark palette for Tva World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #14110E;
+  --background-secondary: #1D1813;
+  --background-secondary-alt: #14110E;
+  --background-tertiary: #14110E;
+  --background-floating: #1D1813;
+  --channeltextarea-background: #1E1914;
+  --brand-experiment: #D48B28;
+  --brand-experiment-560: #F4C95D;
+  --text-normal: #F4EAD6;
+  --text-muted: #A8987E;
+  --text-link: #F4C95D;
+  --interactive-active: #F4C95D;
+}

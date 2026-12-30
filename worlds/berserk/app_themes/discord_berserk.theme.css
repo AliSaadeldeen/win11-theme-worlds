@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Berserk World
+ * @description Zero-bloat matching Discord dark palette for Berserk World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #0B0C10;
+  --background-secondary: #13141B;
+  --background-secondary-alt: #0B0C10;
+  --background-tertiary: #0B0C10;
+  --background-floating: #13141B;
+  --channeltextarea-background: #161720;
+  --brand-experiment: #A31621;
+  --brand-experiment-560: #FF384B;
+  --text-normal: #EFEAE6;
+  --text-muted: #9E9498;
+  --text-link: #FF384B;
+  --interactive-active: #FF384B;
+}

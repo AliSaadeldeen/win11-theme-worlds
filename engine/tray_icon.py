@@ -74,6 +74,10 @@ CMD_MEDIA_HUD = 1018
 CMD_BATTERY_HUD = 1019
 CMD_AUDIO_HORIZON = 1020
 CMD_WORLD_WHEEL = 1021
+CMD_DESKTOP_CLOCK = 1022
+CMD_STUDY_MODE = 1023
+CMD_KEY_FOLEY = 1024
+CMD_MICRO_ECHOES = 1025
 CMD_FOCUS_25 = 1031
 CMD_FOCUS_50 = 1032
 CMD_FOCUS_5 = 1033
@@ -239,23 +243,22 @@ class NativeTrayIcon:
         if not hmenu:
             return
 
-        def add_chk(cid, label, checked):
+        def add_chk(menu, cid, label, checked):
             flags = MF_STRING | (MF_CHECKED if checked else MF_UNCHECKED)
-            self.u32.AppendMenuW(hmenu, flags, cid, label)
+            self.u32.AppendMenuW(menu, flags, cid, label)
 
-        add_chk(CMD_PAUSE, "Pause All VFX (Ctrl+Alt+S)", st.get("paused", False))
+        add_chk(hmenu, CMD_PAUSE, "Pause All VFX (Ctrl+Alt+S)", st.get("paused", False))
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
 
-        # Instant Switch World -> Submenu (all 9 worlds!)
+        # 1. Instant Switch World -> Submenu (all 9 worlds!)
         h_worlds = self.u32.CreatePopupMenu()
         cur_w = st.get("theme", "berserk")
         for idx, (wid, wlbl) in enumerate(zip(WORLD_IDS, WORLD_LABELS)):
-            fl = MF_STRING | (MF_CHECKED if wid == cur_w else MF_UNCHECKED)
-            self.u32.AppendMenuW(h_worlds, fl, CMD_SWITCH_BASE + idx, wlbl)
+            add_chk(h_worlds, CMD_SWITCH_BASE + idx, wlbl, wid == cur_w)
         self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_worlds), "Switch World")
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_WORLD_WHEEL, "Quick-Switch Radial Wheel (Ctrl+Alt+W)")
 
-        # Focus / Bonfire Rest -> Submenu
+        # 2. World-Themed Focus Rest -> Submenu
         h_focus = self.u32.CreatePopupMenu()
         focus_lbl = st.get("focus_menu_label", "Focus Rest Timer")
         rem_min = st.get("focus_rem_min", 0)
@@ -268,27 +271,45 @@ class NativeTrayIcon:
         self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_focus), f"{focus_lbl} [{rem_min}m]" if rem_min > 0 else focus_lbl)
 
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
-        add_chk(CMD_CURSOR_VFX, "Cursor VFX: Trails + Clicks (Ctrl+Alt+C)", st.get("cursor_vfx", True))
-        add_chk(CMD_AMBIENT, f"Ambient: {st.get('ambient_label', 'Screen Particles')} (Ctrl+Alt+A)", st.get("ambient", False))
+
+        # 3. Visuals & Atmosphere -> Submenu
+        h_vis = self.u32.CreatePopupMenu()
+        add_chk(h_vis, CMD_CURSOR_VFX, "Cursor VFX: Trails + Clicks (Ctrl+Alt+C)", st.get("cursor_vfx", True))
+        add_chk(h_vis, CMD_AMBIENT, f"Ambient: {st.get('ambient_label', 'Screen Particles')} (Ctrl+Alt+A)", st.get("ambient", False))
         inten = st.get("intensity", "balanced").title()
-        self.u32.AppendMenuW(hmenu, MF_STRING, CMD_INTENSITY, f"Intensity: {inten}  (Click to Cycle)")
-        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
-        add_chk(CMD_EVENTS_TOGGLE, "Rare World Events - Auto (Ctrl+Alt+E)", st.get("events_auto", True))
-        add_chk(CMD_EVENT_SOUND, "Event Sound Cues (Quiet)", st.get("event_sound", False))
-        self.u32.AppendMenuW(hmenu, MF_STRING, CMD_EVENT, "Trigger World Event Now!")
-        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
-        add_chk(CMD_VOL_HUD, "Themed Volume Bar HUD", st.get("vol_hud", True))
-        add_chk(CMD_MEDIA_HUD, "Now-Playing Media Card", st.get("media_hud", True))
-        add_chk(CMD_AUDIO_HORIZON, "Living Audio Horizon (Visualizer)", st.get("audio_horizon", True))
-        add_chk(CMD_BATTERY_HUD, "Battery & Charger Lore Alerts", st.get("battery_hud", True))
-        add_chk(CMD_ACTION_BANNERS, "Action Lore Banners (Bin / USB)", st.get("action_banners", True))
-        add_chk(CMD_CORNER_FRAME, "Atmospheric Corner Frame", st.get("corner_frame", False))
-        add_chk(CMD_AMBIENT_AUDIO, "Quiet Ambient Soundscape", st.get("ambient_audio", False))
-        self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
-        add_chk(CMD_IDLE, "Idle Cursor Aura (Ctrl+Alt+I)", st.get("idle", True))
-        add_chk(CMD_KEYS, "Typing Micro-Sparks (Ctrl+Alt+K)", st.get("keys", True))
-        add_chk(CMD_SHAKE, "Shake-to-Awaken Mouse Surge", st.get("shake", True))
-        add_chk(CMD_AUTOPAUSE, "Auto-Pause in Fullscreen Games/Videos", st.get("autopause", True))
+        self.u32.AppendMenuW(h_vis, MF_STRING, CMD_INTENSITY, f"Intensity: {inten}  (Click to Cycle)")
+        self.u32.AppendMenuW(h_vis, MF_SEPARATOR, 0, None)
+        add_chk(h_vis, CMD_EVENTS_TOGGLE, "Auto Rare Art Events (Ctrl+Alt+E)", st.get("events_auto", True))
+        self.u32.AppendMenuW(h_vis, MF_STRING, CMD_EVENT, "Trigger World Event Now!")
+        self.u32.AppendMenuW(h_vis, MF_SEPARATOR, 0, None)
+        add_chk(h_vis, CMD_CORNER_FRAME, "Atmospheric Corner Frame", st.get("corner_frame", False))
+        add_chk(h_vis, CMD_DESKTOP_CLOCK, "Desktop Clock & World Quote", st.get("desktop_clock", True))
+        add_chk(h_vis, CMD_STUDY_MODE, "Study Sanctuary Auto-Calm (PDFs)", st.get("study_mode", True))
+        self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_vis), "Visuals & Atmosphere")
+
+        # 4. Typing & Micro-Echoes -> Submenu
+        h_typ = self.u32.CreatePopupMenu()
+        add_chk(h_typ, CMD_KEYS, "Power-Mode Typing & Combos (Ctrl+Alt+K)", st.get("keys", True))
+        add_chk(h_typ, CMD_KEY_FOLEY, "Quiet Keystroke Foley", st.get("key_foley", False))
+        add_chk(h_typ, CMD_IDLE, "Idle Cursor Aura (Ctrl+Alt+I)", st.get("idle", True))
+        add_chk(h_typ, CMD_SHAKE, "Shake-to-Awaken Mouse Surge", st.get("shake", True))
+        add_chk(h_typ, CMD_MICRO_ECHOES, "Copy & Screenshot Micro-Echoes", st.get("micro_echoes", True))
+        self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_typ), "Typing & Interactions")
+
+        # 5. HUDs & Audio -> Submenu
+        h_hud = self.u32.CreatePopupMenu()
+        add_chk(h_hud, CMD_VOL_HUD, "Themed Volume Bar HUD", st.get("vol_hud", True))
+        add_chk(h_hud, CMD_MEDIA_HUD, "Now-Playing Media Card", st.get("media_hud", True))
+        add_chk(h_hud, CMD_AUDIO_HORIZON, "Living Audio Horizon (Visualizer)", st.get("audio_horizon", True))
+        add_chk(h_hud, CMD_BATTERY_HUD, "Battery & Charger Lore Alerts", st.get("battery_hud", True))
+        add_chk(h_hud, CMD_ACTION_BANNERS, "Action Lore Banners (Bin / USB)", st.get("action_banners", True))
+        self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
+        add_chk(h_hud, CMD_EVENT_SOUND, "Quiet Event Sound Cues", st.get("event_sound", False))
+        add_chk(h_hud, CMD_AMBIENT_AUDIO, "Quiet Ambient Soundscape (Loop)", st.get("ambient_audio", False))
+        self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
+        add_chk(h_hud, CMD_AUTOPAUSE, "Auto-Pause in Fullscreen Games/Videos", st.get("autopause", True))
+        self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_hud), "HUDs & Audio")
+
         self.u32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_SWITCHER, "Open World Switcher...")
         self.u32.AppendMenuW(hmenu, MF_STRING, CMD_QUIT, "Quit VFX (Ctrl+Alt+Q)")

@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Onepiece World
+ * @description Zero-bloat matching Discord dark palette for Onepiece World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #1A1B2E;
+  --background-secondary: #22243D;
+  --background-secondary-alt: #1A1B2E;
+  --background-tertiary: #1A1B2E;
+  --background-floating: #22243D;
+  --channeltextarea-background: #21233B;
+  --brand-experiment: #F5B700;
+  --brand-experiment-560: #9B5DE5;
+  --text-normal: #F4F1EA;
+  --text-muted: #A8A4C2;
+  --text-link: #9B5DE5;
+  --interactive-active: #9B5DE5;
+}

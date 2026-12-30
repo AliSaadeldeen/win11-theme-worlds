@@ -70,8 +70,9 @@ def import_zip(zip_path: Path) -> list[str]:
 
             if kind == "wallpaper":
                 ntp = WORLDS_DIR / world / "browser_theme" / "images" / "ntp_background.png"
-                ntp.parent.mkdir(parents=True, exist_ok=True)
-                im.save(ntp, "PNG")
+                if not ntp.exists():
+                    ntp.parent.mkdir(parents=True, exist_ok=True)
+                    im.save(ntp, "PNG")
                 thumb = WORLDS_DIR / world / "assets" / "thumb.png"
                 im.resize((200, 102), Image.Resampling.LANCZOS).save(thumb, "PNG", optimize=True)
 

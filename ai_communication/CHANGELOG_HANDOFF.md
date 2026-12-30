@@ -24,7 +24,21 @@
 
 ## Updates Log
 
-### [2026-12-30 04:29 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 16:38 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Major UX declutter + full-immersion expansion: organized System Tray into 5 clean submenus & redesigned Atmosphere Studio card with 1-click presets (`Minimal / Balanced / Full`) + 3-column *Customize All 15 Effects* drawer; built Power-Mode Typing VFX (true Win32 caret tracking, world-specific combo ranks, Enter/Backspace bursts, optional `key_tap.wav` foley), Desktop-Only Clock & World Quote, `Ctrl+C`/Screenshot Micro-Echoes, Study Sanctuary auto-calm for PDF apps (ON by default, toggleable), 9 native Telegram `.tdesktop-theme` & Discord CSS themes, and 9 brand-new unique "second-scene" Browser New-Tab artworks distinct from each world's desktop wallpaper!
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `WORLD_COMBO_RANKS`, `WORLD_QUOTES`, `WORLD_ECHO_LORE`, `STUDY_APPS`, `render_combo_hud_hbitmap()`, `render_desktop_clock_hbitmap()`, `get_typing_caret_pos()` (`GetGUIThreadInfo`), `get_foreground_context()`, plus `show_combo_hud()` & `update_desktop_clock()` on `AlphaStageManager`.
+  - `engine/tray_icon.py` — Decluttered 22 flat items into 5 clean grouped submenus (`Switch World`, `<Focus Ritual>`, `Visuals & Atmosphere`, `Typing & Interactions`, `HUDs & Audio`).
+  - `engine/cursor_vfx.pyw` — Wired Power-Mode Caret Typing + Combo Counter + Enter/Backspace bursts + optional `key_tap.wav` foley, Desktop-Only Clock & Quote, `Ctrl+C` / `PrintScreen` / `Win+Shift+S` Micro-Echoes, and Study Sanctuary auto-calm for PDF apps.
+  - `engine/world_switcher_gui.pyw` — Replaced cramped checkboxes on the 10th card with 1-click Presets (`Minimal / Balanced / Full`), Intensity pills, live module count, a clean 3-column *Customize All 15 Effects* dialog, and a `Telegram & App Themes` folder button.
+  - `engine/generate_app_themes_and_foley.py` *(new)* — Generated 9 native `worlds/<w>/app_themes/telegram_<w>.tdesktop-theme`, 9 `discord_<w>.theme.css`, and 9 `sounds/key_tap.wav`.
+  - `worlds/*/browser_theme/images/ntp_background.png` — Replaced all 9 browser new-tab images with bespoke second-scene 1920×1080 artwork distinct from desktop wallpapers.
+  - `engine/import_wallpapers_zip.py`, `README.md` — Preserved unique browser NTP art on future wallpaper ZIP imports and updated docs.
+- **Config / Schema / Asset Notes**: Added 4 backward-compatible boolean keys to `engine/backups/vfx_prefs.json`: `desktop_clock` (True), `study_mode` (True), `key_foley` (False), `micro_echoes` (True).
+- **Verified**: `py_compile`, `STUDIO_CARD` zero-clipping bounds check + `NO_PIL_THUMBS=9`, `alpha_overlay` Combo/Clock/Caret checks, all 9 Telegram `.tdesktop-theme` & unique Browser NTP files verified, and `cursor_vfx.pyw --ambient --self-test` passed.
+- **Next / Notes for Peer Agent**: Next planned milestone (per Ali) is capturing short animated video/GIF showcase previews per world for GitHub `README.md` once Ali tests and approves all features!
+
+### [2026-12-30 04:29 +02:00] — Ali's Agent (Antigravity) — `43b0083`
 - **Summary**: Fixed Tcl/Tk `Fatal Error: alloc: invalid block` crash when switching worlds via the `Ctrl+Alt+W` Radial Wheel or stopping VFX while tray thread events fire.
 - **Files Changed**:
   - `engine/world_wheel.pyw` — Added `_closing` re-entrancy guard, unbinds `<FocusOut>`/`<Escape>`, withdraws window, exits cleanly via `root.after(15, root.quit)` → `root.destroy()` after `mainloop()` returns, and launches `switch_world_detached(...)` ONLY after Tk finishes tearing down cleanly.

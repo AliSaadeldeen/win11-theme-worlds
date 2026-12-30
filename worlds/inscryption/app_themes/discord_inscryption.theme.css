@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Inscryption World
+ * @description Zero-bloat matching Discord dark palette for Inscryption World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #151412;
+  --background-secondary: #1D1C18;
+  --background-secondary-alt: #151412;
+  --background-tertiary: #151412;
+  --background-floating: #1D1C18;
+  --channeltextarea-background: #1E1D19;
+  --brand-experiment: #5E9E72;
+  --brand-experiment-560: #98D4A8;
+  --text-normal: #E4DCCB;
+  --text-muted: #9AA89C;
+  --text-link: #98D4A8;
+  --interactive-active: #98D4A8;
+}

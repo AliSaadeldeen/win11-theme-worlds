@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Doom World
+ * @description Zero-bloat matching Discord dark palette for Doom World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #101412;
+  --background-secondary: #161D19;
+  --background-secondary-alt: #101412;
+  --background-tertiary: #101412;
+  --background-floating: #161D19;
+  --channeltextarea-background: #171F1B;
+  --brand-experiment: #1F8A4C;
+  --brand-experiment-560: #2ECC71;
+  --text-normal: #E0EBE4;
+  --text-muted: #8FA398;
+  --text-link: #2ECC71;
+  --interactive-active: #2ECC71;
+}

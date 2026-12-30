@@ -1,0 +1,19 @@
+/**
+ * @name Win11 Theme Worlds - Sekiro World
+ * @description Zero-bloat matching Discord dark palette for Sekiro World.
+ * @version 1.0.0
+ */
+.theme-dark {
+  --background-primary: #121114;
+  --background-secondary: #1A181E;
+  --background-secondary-alt: #121114;
+  --background-tertiary: #121114;
+  --background-floating: #1A181E;
+  --channeltextarea-background: #1B1920;
+  --brand-experiment: #E0463A;
+  --brand-experiment-560: #F4B8C4;
+  --text-normal: #F2EAE0;
+  --text-muted: #B09CA4;
+  --text-link: #F4B8C4;
+  --interactive-active: #F4B8C4;
+}
