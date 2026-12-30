@@ -24,7 +24,17 @@
 
 ## Updates Log
 
-### [2026-12-30 22:40 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 22:47 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Stripped all remaining `2X` / `3X` multiplier labels from Ritual UI banners so Overdrive stays 100% implicit & pure-lore, and upgraded the **25-second Stage-3 World Crisis Aftermath** from a quiet taskbar countdown into a full-blown, zero-lag **9-World Living Cataclysm Storm** (GPU breathing atmospheric haze + painted 32-bit alpha edge/corner presence + 9 completely unique lore-accurate storm phenomena + periodic ~5s mid-aftermath Cataclysm Strikes with whole-screen lighting surges + crackling unstable cursor trails — all still 1-key `Esc` dismissible and auto-paused on fullscreen!).
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Removed `2X COMBO SURGE` from `WORLD_RITUAL_LORE`, added `WORLD_AFTERMATH_COLORS` and `AftermathAtmosphereDirector` (GPU `SolidAlphaVeilWindow` breathing haze, `surge_win` lighting pulse, and painted `corner.png`/`event.png` edge presence), wired into `AlphaStageManager`.
+  - `engine/cursor_vfx.pyw` — Added `CataclysmFX`, `_spawn_cataclysm_item()` (9 unique phenomena: Berserk reverse-gravity bloodstorm, Winter horizontal whiteout gale, Doom emerald plasma rain, Daredevil slanting storm rain + embers, TVA glitching CRT scan-bars & pruning ash, One Piece Conqueror's Haki lightning arcs, Inscryption blinking pairs of Leshy's glowing sage eyes in the dark, Sekiro Shura thermal firestorm, Elden Ring weeping Frenzied Flame drops), `_trigger_cataclysm_surge()` (periodic ~5s strikes: Astral Rifts, Glacial Ice Fractures, Orbital Emerald Beams, Radar Overload Rings, Branching Molten-Amber Timeline Fractures, Sky-Split Haki Bolts, Multi-Eye Cabin Watch, Triple `One Mind` Flame Slashes, Frenzied Flame Eruption Pillars), unstable storm cursor trails, and clean `Esc`/Pause/Fullscreen teardown.
+  - `README.md` — Updated Forbidden Ritual docs to describe the implicit escalation and all 9 bespoke 25-second Cataclysm Aftermath storms.
+- **Config / Schema / Asset Notes**: None.
+- **Verified**: `py_compile`, zero `2X`/`3X`/`SEAL I/II` UI strings, `AftermathAtmosphereDirector` 9/9 worlds, `_spawn_cataclysm_item` + `_trigger_cataclysm_surge` + `_update_vfx` 9/9 worlds, and `cursor_vfx.pyw --ambient --self-test` (`tva`, `eldenring`) with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Keep `CataclysmFX` capped at 40 items and always cancel `alpha_stage.aftermath` + `_clear_cataclysm()` on `Esc`, Pause, and Fullscreen auto-pause.
+
+### [2026-12-30 22:40 +02:00] — Ali's Agent (Antigravity) — `78c14a7`
 - **Summary**: Fixed the **Living Audio Horizon dipping 12px into the taskbar on 125%+ DPI displays** (replaced hardcoded `sh - 48` with live DPI-aware `_get_taskbar_top(sh)` reading `Shell_TrayWnd`'s exact `rc.top` — e.g. `1020px` at 125% DPI instead of `1032px`, aligning Audio Horizon, Luminous Rim, and all 4-corner frames pixel-flush above the taskbar!), removed the cluttered top-center **Overdrive Pill** (which overlapped app title bars & wrapped on TVA Stage 2), and made Ritual progression **100% implicit** by removing all `"SEAL I"`, `"SEAL II"`, `"SEAL III"`, `"[Seal X/3]"`, and `"SEAL SHATTERED"` labels from banners, telemetry, toasts, and tray menu.
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `_get_taskbar_top(sh)` and applied it to `LivingAudioHorizon.tick()`, `trigger_sprite_event()`, `set_corner_frame()`, and Stage-2 corner frames; kept `TaskbarAtmosphereManager` Rim at `t - 5` even during audio playback; deleted `overdrive_win` / `update_overdrive_badge()` / `render_overdrive_badge_hbitmap()`; removed all `SEAL I //` and `SEAL II //` prefixes from `WORLD_RITUAL_LORE`.

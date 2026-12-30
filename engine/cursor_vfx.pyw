@@ -595,6 +595,24 @@ class WorldEventEffect:
         self.extra = extra or {}
 
 
+class CataclysmFX:
+    """Bespoke 25-second Stage-3 World Crisis Aftermath storm item (zero generic dots, capped for 60 FPS!)."""
+    __slots__ = ("kind", "cids", "x", "y", "vx", "vy", "age", "life", "phase", "ramp", "extra")
+
+    def __init__(self, kind: str, cids: list[int], x: float, y: float, vx: float, vy: float, life: float, ramp: tuple[str, ...], extra=None):
+        self.kind = kind
+        self.cids = cids
+        self.x = x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.age = 0.0
+        self.life = life
+        self.phase = random.uniform(0.0, math.tau)
+        self.ramp = ramp
+        self.extra = extra or {}
+
+
 class CursorVFXOverlay:
     def __init__(
         self,
@@ -763,6 +781,10 @@ class CursorVFXOverlay:
         self.ritual_overdrive_until = 0.0
         self.ritual_overdrive_tier = 0
         self.curse_until = 0.0
+        self.aftermath_active = False
+        self.cataclysm_fx: list[CataclysmFX] = []
+        self.last_cataclysm_spawn_t = 0.0
+        self.next_cataclysm_surge_t = 0.0
         self.last_pull_t = 0.0
         self.active_fg_app = "WINDOWS"
 
@@ -883,6 +905,12 @@ class CursorVFXOverlay:
             self.canvas.delete(a.cid)
         self.ambient.clear()
 
+    def _clear_cataclysm(self):
+        for cf in self.cataclysm_fx:
+            for cid in cf.cids:
+                self.canvas.delete(cid)
+        self.cataclysm_fx.clear()
+
     def _clear_all_vfx(self):
         for p in self.particles:
             self.canvas.delete(p.cid)
@@ -901,6 +929,7 @@ class CursorVFXOverlay:
         self.events.clear()
         self._clear_hold_seal()
         self._clear_ambient()
+        self._clear_cataclysm()
 
     def _persist_prefs(self):
         if self.self_test:
@@ -1321,9 +1350,11 @@ class CursorVFXOverlay:
             if self.alpha_stage:
                 self.alpha_stage.clear_transient()
                 self.alpha_stage.crisis.cancel()
+                self.alpha_stage.aftermath.cancel()
                 self.alpha_stage.set_corners_hidden(True)
                 self.alpha_stage.horizon.set_paused(True)
                 self.alpha_stage.taskbar.set_paused(True)
+            self.aftermath_active = False
             self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · PAUSED  (Ctrl+Alt+S)", "#FF5E6C", 1.3)
         else:
@@ -1755,18 +1786,288 @@ class CursorVFXOverlay:
             if self.alpha_stage:
                 self.alpha_stage.crisis.trigger_stage(2, cx=cx + self.vx, cy=cy + self.vy)
         else:
-            # Stage 3 Climax: 4th-Wall Full-Screen World Crisis + Physical Backlight Eclipse/Flash + 25s Curse Aftermath!
+            # Stage 3 Climax: Full-Screen World Crisis + Physical Backlight Eclipse/Flash + 25s Living Cataclysm Aftermath!
             self.ritual_stage = 0
             self.ritual_overdrive_tier = 0
             self.ritual_overdrive_until = 0.0
-            self.curse_until = now + 31.2  # 6.2s Crisis + 25s Curse Fallout!
+            self.curse_until = now + 31.2  # 6.2s Crisis + 25s Living Cataclysm Aftermath!
+            self.aftermath_active = False
             self._play_world_wav("crisis.wav")
             if self.alpha_stage:
+                self.alpha_stage.aftermath.cancel()
                 uname = os.environ.get("USERNAME", "CHALLENGER")
                 self.alpha_stage.crisis.trigger_stage(
                     3, cx=cx + self.vx, cy=cy + self.vy,
                     username=uname, active_app=self.active_fg_app, backlight_fx=True,
                 )
+
+    def _pick_cataclysm_margin_x(self, margin_frac: float = 0.24) -> float:
+        if random.random() < 0.5:
+            return random.uniform(18.0, max(60.0, self.vw * margin_frac))
+        return random.uniform(min(self.vw - 60.0, self.vw * (1.0 - margin_frac)), self.vw - 18.0)
+
+    def _make_jagged_pts(self, x0: float, y0: float, x1: float, y1: float, segs: int = 7, jitter: float = 26.0) -> list[float]:
+        pts = [x0, y0]
+        dx, dy = (x1 - x0), (y1 - y0)
+        ln = max(1.0, math.hypot(dx, dy))
+        nx, ny = -dy / ln, dx / ln
+        for i in range(1, segs):
+            u = i / float(segs)
+            off = random.uniform(-jitter, jitter)
+            pts.extend([x0 + dx * u + nx * off, y0 + dy * u + ny * off])
+        pts.extend([x1, y1])
+        return pts
+
+    def _spawn_cataclysm_item(self, preseed: bool = False):
+        """Spawn one bespoke lore-accurate 25s Cataclysm Aftermath phenomenon for the active world."""
+        if len(self.cataclysm_fx) >= 40:
+            return
+        self._ensure_visible()
+        w, h = float(self.vw), float(self.vh)
+        th = self.theme
+
+        if th == "berserk":
+            # Reverse-gravity Blood Rain & Black Eclipse Ash rising UPWARD into the crimson sky!
+            x = random.uniform(12.0, w - 12.0)
+            y = random.uniform(h * 0.2, h - 10.0) if preseed else (h - 4.0)
+            vy = -random.uniform(155.0, 310.0)
+            vx = random.uniform(-22.0, 22.0)
+            ln = random.uniform(14.0, 34.0)
+            col = random.choice(("#E81E30", "#B81422", "#FF4858", "#1C080C"))
+            cid = self.canvas.create_line(x, y, x, y + ln, fill=col, width=2 if col != "#1C080C" else 3)
+            self.cataclysm_fx.append(CataclysmFX("drift", [cid], x, y, vx, vy, random.uniform(1.6, 2.8), ("#FF4858", "#D81828", "#8A0E1A", "#3A080E")))
+
+        elif th == "winter":
+            # Violent Horizontal Long-Night Whiteout Gale (wind-sheared ice needles whipping across the screen!)
+            x = random.uniform(0.0, w) if preseed else (w + 18.0 if random.random() < 0.72 else random.uniform(w * 0.25, w))
+            y = random.uniform(0.0, h * 0.85) if preseed else random.uniform(-10.0, h * 0.78)
+            vx = -random.uniform(380.0, 640.0)
+            vy = random.uniform(110.0, 240.0)
+            ln = random.uniform(18.0, 42.0)
+            col = random.choice(("#EAF9FF", "#B4E8FF", "#68C8FF", "#FFFFFF"))
+            cid = self.canvas.create_line(x, y, x + ln, y - ln * 0.34, fill=col, width=random.choice((1, 2)))
+            self.cataclysm_fx.append(CataclysmFX("drift", [cid], x, y, vx, vy, random.uniform(1.0, 1.8), ("#FFFFFF", "#B8EAFF", "#64C2F5", "#245C88")))
+
+        elif th == "doom":
+            # Descending Emerald Plasma Bolts & Steel Sparks plunging down both screen flanks!
+            x = self._pick_cataclysm_margin_x(0.30)
+            y = random.uniform(0.0, h * 0.85) if preseed else -16.0
+            vy = random.uniform(340.0, 620.0)
+            vx = random.uniform(-24.0, 24.0)
+            ln = random.uniform(18.0, 44.0)
+            c1 = self.canvas.create_line(x, y, x, y - ln, fill="#2ECC71", width=3)
+            c2 = self.canvas.create_line(x, y, x, y - ln * 0.65, fill="#C8FFE0", width=1)
+            self.cataclysm_fx.append(CataclysmFX("drift", [c1, c2], x, y, vx, vy, random.uniform(1.1, 1.9), ("#C8FFE0", "#2ECC71", "#1B7A43", "#0E3C22")))
+
+        elif th == "daredevil":
+            # Heavy Slanting Hell's Kitchen Storm Rain + Rising Rooftop Fire Embers!
+            if random.random() < 0.58:
+                x = random.uniform(0.0, w + 90.0)
+                y = random.uniform(0.0, h) if preseed else -20.0
+                vx, vy = -140.0, random.uniform(560.0, 780.0)
+                cid = self.canvas.create_line(x, y, x + 10.0, y - 42.0, fill=random.choice(("#E0242E", "#8A141A", "#B8A8AC")), width=1)
+                self.cataclysm_fx.append(CataclysmFX("drift", [cid], x, y, vx, vy, random.uniform(0.8, 1.4), ("#FF5A5F", "#C81D25", "#6E1016", "#2B0B0D")))
+            else:
+                x = random.uniform(20.0, w - 20.0)
+                y = random.uniform(h * 0.35, h) if preseed else (h - 4.0)
+                vx, vy = random.uniform(-45.0, 55.0), -random.uniform(120.0, 240.0)
+                r = random.uniform(2.5, 5.0)
+                cid = self.canvas.create_oval(x - r, y - r, x + r, y + r, fill=random.choice(("#FF5A5F", "#FF8C42", "#D81E28")), outline="")
+                self.cataclysm_fx.append(CataclysmFX("swirl", [cid], x, y, vx, vy, random.uniform(1.5, 2.5), ("#FF9E58", "#FF4850", "#A6161E", "#3D0A0E")))
+
+        elif th == "tva":
+            # Glitching CRT Amber/Redline Scan-Bars + Disintegrating Pruning Sparks!
+            if random.random() < 0.52:
+                x = self._pick_cataclysm_margin_x(0.28)
+                y = random.uniform(40.0, h - 80.0)
+                bw = random.uniform(44.0, 140.0)
+                bh = random.choice((2.0, 3.0))
+                col = random.choice(("#FF4B3A", "#F4C95D", "#D48B28", "#9B5DE5"))
+                cid = self.canvas.create_rectangle(x - bw * 0.5, y, x + bw * 0.5, y + bh, fill=col, outline="")
+                self.cataclysm_fx.append(CataclysmFX("glitch_bar", [cid], x, y, random.uniform(-25, 25), 0.0, random.uniform(0.24, 0.55), ("#FFF0B8", "#F4C95D", "#FF4B3A", "#5A2C0A")))
+            else:
+                x = random.uniform(16.0, w - 16.0)
+                y = random.uniform(h * 0.2, h) if preseed else (h - 6.0)
+                vx, vy = random.uniform(-35.0, 35.0), -random.uniform(95.0, 195.0)
+                r = random.uniform(2.0, 4.2)
+                cid = self.canvas.create_rectangle(x - r, y - r, x + r, y + r, fill=random.choice(("#F4C95D", "#D48B28", "#B37CFF")), outline="")
+                self.cataclysm_fx.append(CataclysmFX("swirl", [cid], x, y, vx, vy, random.uniform(1.4, 2.4), ("#FFF0B8", "#F4C95D", "#B86F1A", "#4A2A0A")))
+
+        elif th == "onepiece":
+            # Black-Core Crimson-Gold Conqueror's Haki Sparks crackling across upper sky & margins!
+            x = random.uniform(30.0, w - 30.0)
+            y = random.uniform(20.0, h * 0.42)
+            x2 = x + random.uniform(-110.0, 110.0)
+            y2 = y + random.uniform(40.0, 140.0)
+            pts = self._make_jagged_pts(x, y, x2, y2, segs=6, jitter=18.0)
+            c_out = self.canvas.create_line(*pts, fill=random.choice(("#E02030", "#F5B700", "#9B5DE5")), width=5)
+            c_in = self.canvas.create_line(*pts, fill="#0D0812", width=2)
+            self.cataclysm_fx.append(CataclysmFX("flash_bolt", [c_out, c_in], x, y, 0.0, 0.0, random.uniform(0.28, 0.52), ("#FFF0A8", "#F5B700", "#B81D2B", "#261230")))
+
+        elif th == "inscryption":
+            # Glowing Pairs of Leshy's Sage-Green & Candle-Amber Eyes blinking open in the dark margins!
+            if random.random() < 0.42:
+                x = self._pick_cataclysm_margin_x(0.20)
+                y = random.uniform(70.0, h - 130.0)
+                ew, eh = random.uniform(11.0, 16.0), random.uniform(5.5, 8.5)
+                sep = ew * 1.45
+                col = random.choice(("#7BE096", "#8CF0A8", "#E09A48"))
+                e1 = self.canvas.create_oval(x - sep - ew, y - eh, x - sep + ew, y + eh, fill=col, outline="#1C2E20", width=1)
+                e2 = self.canvas.create_oval(x + sep - ew, y - eh, x + sep + ew, y + eh, fill=col, outline="#1C2E20", width=1)
+                p1 = self.canvas.create_oval(x - sep - 2.5, y - eh * 0.75, x - sep + 2.5, y + eh * 0.75, fill="#0C100C", outline="")
+                p2 = self.canvas.create_oval(x + sep - 2.5, y - eh * 0.75, x + sep + 2.5, y + eh * 0.75, fill="#0C100C", outline="")
+                self.cataclysm_fx.append(CataclysmFX("cabin_eyes", [e1, e2, p1, p2], x, y, 0.0, 0.0, random.uniform(2.0, 3.2), ("#8CF0A8", "#5E9E72", "#355C40", "#162418"), {"ew": ew, "eh": eh, "sep": sep}))
+            else:
+                x = random.uniform(12.0, w - 12.0)
+                y = random.uniform(0.0, h) if preseed else -10.0
+                vx, vy = random.uniform(-24.0, 24.0), random.uniform(42.0, 95.0)
+                r = random.uniform(2.5, 5.0)
+                cid = self.canvas.create_polygon(x - r, y, x, y - r * 1.4, x + r, y, x, y + r * 1.4, fill=random.choice(("#D8CCB8", "#7A6E5E", "#5E9E72")), outline="")
+                self.cataclysm_fx.append(CataclysmFX("swirl", [cid], x, y, vx, vy, random.uniform(2.0, 3.2), ("#D8CCB8", "#9E9280", "#5A5248", "#24201C")))
+
+        elif th == "sekiro":
+            # Roaring Shura Embers & Burning Cherry Blossoms whipping upward in thermal updrafts!
+            x = random.uniform(14.0, w - 14.0)
+            y = random.uniform(h * 0.15, h) if preseed else (h - 6.0)
+            vx = random.uniform(-65.0, 95.0)
+            vy = -random.uniform(165.0, 340.0)
+            r = random.uniform(3.0, 6.2)
+            col = random.choice(("#FF5238", "#FF9234", "#E0463A", "#F4B8C4", "#FFE088"))
+            cid = self.canvas.create_polygon(x, y - r, x + r * 0.8, y, x, y + r * 1.2, x - r * 0.8, y, fill=col, outline="")
+            self.cataclysm_fx.append(CataclysmFX("swirl", [cid], x, y, vx, vy, random.uniform(1.4, 2.5), ("#FFE088", "#FF6238", "#C82820", "#4A0E0C")))
+
+        elif th == "eldenring":
+            # Weeping Golden-Orange Frenzied Flame Droplets cascading downward like burning tears!
+            x = random.uniform(16.0, w - 16.0)
+            y = random.uniform(0.0, h * 0.85) if preseed else -16.0
+            vx = random.uniform(-32.0, 32.0)
+            vy = random.uniform(210.0, 420.0)
+            ln = random.uniform(14.0, 30.0)
+            c1 = self.canvas.create_line(x, y, x - vx * 0.04, y - ln, fill=random.choice(("#FFD044", "#FF8A1C", "#FFB82E")), width=3)
+            c2 = self.canvas.create_oval(x - 3.0, y - 3.0, x + 3.0, y + 3.0, fill="#FFF2B2", outline="")
+            self.cataclysm_fx.append(CataclysmFX("drift", [c1, c2], x, y, vx, vy, random.uniform(1.3, 2.3), ("#FFF2B2", "#FFD044", "#FF7B1C", "#662C06")))
+
+    def _trigger_cataclysm_surge(self):
+        """Every ~5s during the 25s Aftermath, unleash a dramatic lore-accurate World Cataclysm Strike!"""
+        self._ensure_visible()
+        if self.alpha_stage:
+            self.alpha_stage.aftermath.pulse_surge()
+        w, h = float(self.vw), float(self.vh)
+        th = self.theme
+
+        if th == "berserk":
+            # Twin Jagged Crimson Astral Tears ripping diagonally across left & right margins!
+            for side in (0, 1):
+                x0 = random.uniform(30.0, w * 0.22) if side == 0 else random.uniform(w * 0.78, w - 30.0)
+                y0 = random.uniform(60.0, h * 0.35)
+                x1 = x0 + random.uniform(-90.0, 90.0)
+                y1 = y0 + random.uniform(220.0, 380.0)
+                pts = self._make_jagged_pts(x0, y0, x1, y1, segs=8, jitter=22.0)
+                c1 = self.canvas.create_line(*pts, fill="#180408", width=9)
+                c2 = self.canvas.create_line(*pts, fill="#D81626", width=4)
+                c3 = self.canvas.create_line(*pts, fill="#FF8C96", width=1)
+                self.cataclysm_fx.append(CataclysmFX("flash_bolt", [c1, c2, c3], x0, y0, 0.0, 0.0, 0.85, ("#FF8C96", "#D81626", "#780B14", "#180408")))
+
+        elif th == "winter":
+            # Branching Glacial Ice Fractures splintering inward from left & right screen borders!
+            for side in (0, 1):
+                x0 = 0.0 if side == 0 else w
+                y0 = random.uniform(h * 0.16, h * 0.74)
+                dir_x = 1.0 if side == 0 else -1.0
+                cids = []
+                for b in range(3):
+                    x1 = x0 + dir_x * random.uniform(140.0, 290.0)
+                    y1 = y0 + random.uniform(-110.0, 110.0)
+                    pts = self._make_jagged_pts(x0, y0, x1, y1, segs=6, jitter=16.0)
+                    cids.append(self.canvas.create_line(*pts, fill="#68C8FF", width=3))
+                    cids.append(self.canvas.create_line(*pts, fill="#FFFFFF", width=1))
+                self.cataclysm_fx.append(CataclysmFX("flash_bolt", cids, x0, y0, 0.0, 0.0, 1.15, ("#FFFFFF", "#A8E6FF", "#48A8E0", "#184468")))
+
+        elif th == "doom":
+            # Twin Orbital Emerald Plasma Columns striking down left & right flanks!
+            for side in (0, 1):
+                bx = random.uniform(45.0, w * 0.18) if side == 0 else random.uniform(w * 0.82, w - 45.0)
+                c1 = self.canvas.create_line(bx, 0.0, bx, h - 60.0, fill="#145A32", width=18)
+                c2 = self.canvas.create_line(bx, 0.0, bx, h - 60.0, fill="#2ECC71", width=7)
+                c3 = self.canvas.create_line(bx, 0.0, bx, h - 60.0, fill="#E0FFEC", width=2)
+                self.cataclysm_fx.append(CataclysmFX("flash_bolt", [c1, c2, c3], bx, 0.0, 0.0, 0.0, 0.65, ("#E0FFEC", "#2ECC71", "#145A32", "#082414")))
+
+        elif th == "daredevil":
+            # Full-Edge Concentric Acoustic Radar Overload Pulses radiating from screen flanks!
+            cx = random.choice((w * 0.14, w * 0.86))
+            cy = random.uniform(h * 0.25, h * 0.72)
+            for k in range(3):
+                r0 = 12.0 + k * 14.0
+                rid = self.canvas.create_oval(cx - r0, cy - r0, cx + r0, cy + r0, outline="#FF424A" if k == 0 else "#C81D25", width=2)
+                self.rings.append(ShockRing(rid, [], cx, cy, max_r=220.0 + k * 75.0, life=0.85 + k * 0.12, ramp=self.cfg["ring_ramp"]))
+
+        elif th == "tva":
+            # Jagged Molten-Amber Branching Timeline Fractures forking inward from left & right edges!
+            for side in (0, 1):
+                x0 = 0.0 if side == 0 else w
+                y0 = random.uniform(h * 0.20, h * 0.72)
+                dir_x = 1.0 if side == 0 else -1.0
+                xm = x0 + dir_x * random.uniform(120.0, 210.0)
+                ym = y0 + random.uniform(-45.0, 45.0)
+                cids = []
+                trunk = self._make_jagged_pts(x0, y0, xm, ym, segs=4, jitter=12.0)
+                cids.append(self.canvas.create_line(*trunk, fill="#FF4B3A", width=4))
+                cids.append(self.canvas.create_line(*trunk, fill="#FFF0B0", width=1))
+                for dy_b in (-95.0, 95.0):
+                    br = self._make_jagged_pts(xm, ym, xm + dir_x * random.uniform(110.0, 190.0), ym + dy_b, segs=4, jitter=16.0)
+                    cids.append(self.canvas.create_line(*br, fill="#F4C95D", width=3))
+                    cids.append(self.canvas.create_line(*br, fill="#FF4B3A", width=1))
+                self.cataclysm_fx.append(CataclysmFX("flash_bolt", cids, x0, y0, 0.0, 0.0, 1.05, ("#FFF0B0", "#F4C95D", "#FF4B3A", "#5A2408")))
+
+        elif th == "onepiece":
+            # Massive Conqueror's Haki Black-and-Crimson Sky-Split Lightning Bolts crashing from above!
+            for _ in range(2):
+                x0 = random.uniform(w * 0.08, w * 0.92)
+                x1 = x0 + random.uniform(-180.0, 180.0)
+                y1 = random.uniform(h * 0.42, h * 0.78)
+                pts = self._make_jagged_pts(x0, 0.0, x1, y1, segs=9, jitter=34.0)
+                c1 = self.canvas.create_line(*pts, fill="#D81B2C", width=9)
+                c2 = self.canvas.create_line(*pts, fill="#F5B700", width=5)
+                c3 = self.canvas.create_line(*pts, fill="#0D0814", width=2)
+                self.cataclysm_fx.append(CataclysmFX("flash_bolt", [c1, c2, c3], x0, 0.0, 0.0, 0.0, 0.62, ("#FFF2A8", "#F5B700", "#D81B2C", "#160A1E")))
+
+        elif th == "inscryption":
+            # 3 Pairs of Leshy's Glowing Sage-Green Eyes snap open simultaneously around the dark edges!
+            for _ in range(3):
+                x = self._pick_cataclysm_margin_x(0.22)
+                y = random.uniform(80.0, h - 140.0)
+                ew, eh = random.uniform(13.0, 19.0), random.uniform(6.5, 9.5)
+                sep = ew * 1.45
+                e1 = self.canvas.create_oval(x - sep - ew, y - eh, x - sep + ew, y + eh, fill="#8CF0A8", outline="#1A3020", width=1)
+                e2 = self.canvas.create_oval(x + sep - ew, y - eh, x + sep + ew, y + eh, fill="#8CF0A8", outline="#1A3020", width=1)
+                p1 = self.canvas.create_oval(x - sep - 2.5, y - eh * 0.8, x - sep + 2.5, y + eh * 0.8, fill="#080C08", outline="")
+                p2 = self.canvas.create_oval(x + sep - 2.5, y - eh * 0.8, x + sep + 2.5, y + eh * 0.8, fill="#080C08", outline="")
+                self.cataclysm_fx.append(CataclysmFX("cabin_eyes", [e1, e2, p1, p2], x, y, 0.0, 0.0, 2.8, ("#9CFFB8", "#5E9E72", "#2C4E36", "#101C14"), {"ew": ew, "eh": eh, "sep": sep}))
+
+        elif th == "sekiro":
+            # Triple Shura 'One Mind' Vermilion Flame-Katana Slashes cutting across screen margins!
+            for _ in range(3):
+                x0 = self._pick_cataclysm_margin_x(0.26)
+                y0 = random.uniform(90.0, h - 150.0)
+                ang = random.uniform(-0.85, 0.85)
+                ln = random.uniform(170.0, 320.0)
+                dx, dy = math.cos(ang) * ln * 0.5, math.sin(ang) * ln * 0.5
+                c1 = self.canvas.create_line(x0 - dx, y0 - dy, x0 + dx, y0 + dy, fill="#C82018", width=8)
+                c2 = self.canvas.create_line(x0 - dx, y0 - dy, x0 + dx, y0 + dy, fill="#FF6B38", width=4)
+                c3 = self.canvas.create_line(x0 - dx, y0 - dy, x0 + dx, y0 + dy, fill="#FFF2D6", width=1)
+                self.cataclysm_fx.append(CataclysmFX("flash_bolt", [c1, c2, c3], x0, y0, 0.0, 0.0, 0.58, ("#FFF2D6", "#FF6B38", "#C82018", "#3A0A08")))
+
+        elif th == "eldenring":
+            # Blazing Golden Frenzied Flame Eruption Pillars bursting upward from bottom screen flanks!
+            for side in (0, 1):
+                bx = random.uniform(50.0, w * 0.22) if side == 0 else random.uniform(w * 0.78, w - 50.0)
+                pts = self._make_jagged_pts(bx, h - 55.0, bx + random.uniform(-45.0, 45.0), random.uniform(h * 0.22, h * 0.45), segs=7, jitter=20.0)
+                c1 = self.canvas.create_line(*pts, fill="#FF6A14", width=10)
+                c2 = self.canvas.create_line(*pts, fill="#FFD044", width=5)
+                c3 = self.canvas.create_line(*pts, fill="#FFF8CC", width=2)
+                self.cataclysm_fx.append(CataclysmFX("flash_bolt", [c1, c2, c3], bx, h - 55.0, 0.0, 0.0, 0.85, ("#FFF8CC", "#FFD044", "#FF6A14", "#5A2404")))
+                rid = self.canvas.create_oval(bx - 12, h - 72, bx + 12, h - 48, outline="#FFD044", width=2)
+                self.rings.append(ShockRing(rid, [], bx, h - 60.0, max_r=150.0, life=0.68, ramp=("#FFF8CC", "#FFD044", "#FF8A1C", "#B84C0E", "#4A1E04")))
 
     def _trigger_circle_vortex(self, cx: float, cy: float, r: float = 68.0):
         """Legacy helper routed cleanly into the upgraded 32-bit Per-Pixel Alpha Forbidden Ritual Director."""
@@ -2207,12 +2508,16 @@ class CursorVFXOverlay:
             self._invoke_forbidden_ritual(mx, my)
         self.prev_ritual_hotkey = ritual_combo
 
-        # Pressing Esc anytime immediately dismisses an active World Crisis Takeover OR Curse Aftermath!
+        # Pressing Esc anytime immediately dismisses an active World Crisis Takeover OR 25s Cataclysm Aftermath!
         if self._key_down(VK_ESCAPE):
             if self.alpha_stage and self.alpha_stage.crisis.is_active():
                 self.alpha_stage.crisis.cancel()
-            if self.curse_until > 0.0:
+            if self.alpha_stage and self.alpha_stage.aftermath.is_active():
+                self.alpha_stage.aftermath.cancel()
+            if self.curse_until > 0.0 or self.aftermath_active:
                 self.curse_until = 0.0
+                self.aftermath_active = False
+                self._clear_cataclysm()
                 if self.alpha_stage:
                     self.alpha_stage.taskbar.set_telemetry_override("", False)
 
@@ -2595,6 +2900,65 @@ class CursorVFXOverlay:
             alive_ev.append(ev)
         self.events = alive_ev
 
+        # Animate bespoke 25-second Cataclysm Aftermath storm phenomena!
+        if self.cataclysm_fx:
+            alive_cf = []
+            for cf in self.cataclysm_fx:
+                cf.age += dt
+                if cf.age >= cf.life:
+                    for cid in cf.cids:
+                        self.canvas.delete(cid)
+                    continue
+                t = cf.age / cf.life
+                if cf.kind == "drift":
+                    dx, dy = cf.vx * dt, cf.vy * dt
+                    cf.x += dx
+                    cf.y += dy
+                    for cid in cf.cids:
+                        self.canvas.move(cid, dx, dy)
+                    if t > 0.65:
+                        col = cf.ramp[min(len(cf.ramp) - 1, int(((t - 0.65) / 0.35) * len(cf.ramp)))]
+                        self.canvas.itemconfigure(cf.cids[0], fill=col)
+                elif cf.kind == "swirl":
+                    dx = (cf.vx + math.sin(cf.phase + cf.age * 5.2) * 58.0) * dt
+                    dy = cf.vy * dt
+                    cf.x += dx
+                    cf.y += dy
+                    for cid in cf.cids:
+                        self.canvas.move(cid, dx, dy)
+                    if t > 0.60:
+                        col = cf.ramp[min(len(cf.ramp) - 1, int(((t - 0.60) / 0.40) * len(cf.ramp)))]
+                        self.canvas.itemconfigure(cf.cids[0], fill=col)
+                elif cf.kind == "glitch_bar":
+                    dx = cf.vx * dt
+                    cf.x += dx
+                    self.canvas.move(cf.cids[0], dx, 0.0)
+                    col = cf.ramp[min(len(cf.ramp) - 1, int(t * len(cf.ramp)))]
+                    self.canvas.itemconfigure(cf.cids[0], fill=col)
+                elif cf.kind == "flash_bolt":
+                    if t > 0.35:
+                        col = cf.ramp[min(len(cf.ramp) - 1, int(((t - 0.35) / 0.65) * len(cf.ramp)))]
+                        for cid in cf.cids:
+                            self.canvas.itemconfigure(cid, fill=col)
+                elif cf.kind == "cabin_eyes":
+                    # Eerie blink-open -> stare -> blink-shut eyelids!
+                    if t < 0.14:
+                        open_f = t / 0.14
+                    elif t > 0.82:
+                        open_f = max(0.05, (1.0 - t) / 0.18)
+                    else:
+                        open_f = 1.0
+                    ew = cf.extra.get("ew", 13.0)
+                    eh = cf.extra.get("eh", 7.0) * open_f
+                    sep = cf.extra.get("sep", 19.0)
+                    x, y = cf.x, cf.y
+                    self.canvas.coords(cf.cids[0], x - sep - ew, y - eh, x - sep + ew, y + eh)
+                    self.canvas.coords(cf.cids[1], x + sep - ew, y - eh, x + sep + ew, y + eh)
+                    self.canvas.coords(cf.cids[2], x - sep - 2.5, y - eh * 0.78, x - sep + 2.5, y + eh * 0.78)
+                    self.canvas.coords(cf.cids[3], x + sep - 2.5, y - eh * 0.78, x + sep + 2.5, y + eh * 0.78)
+                alive_cf.append(cf)
+            self.cataclysm_fx = alive_cf
+
         if self.toast_ids and now >= self.toast_expire_t:
             self._clear_toast()
 
@@ -2633,9 +2997,11 @@ class CursorVFXOverlay:
                 if self.alpha_stage:
                     self.alpha_stage.clear_transient()
                     self.alpha_stage.crisis.cancel()
+                    self.alpha_stage.aftermath.cancel()
                     self.alpha_stage.set_corners_hidden(True)
                     self.alpha_stage.horizon.set_paused(True)
                     self.alpha_stage.taskbar.set_paused(True)
+                self.aftermath_active = False
                 self._sync_ambient_audio()
                 self._ensure_hidden()
             elif not fs_busy and self.fullscreen_paused:
@@ -2815,8 +3181,16 @@ class CursorVFXOverlay:
                 dist = math.hypot(mx - self.last_mx, my - self.last_my)
                 if dist >= MOVE_THRESHOLD_PX and (now - self.last_spawn_t) >= SPAWN_COOLDOWN_S:
                     if now < self.curse_until:
-                        # 25s Curse Fallout: dead ash-grey static motes instead of vibrant trail!
-                        self._spawn_particle(mx, my, random.uniform(-18, 18), random.uniform(10, 32), random.uniform(2.2, 3.6), 0.42, secondary=True)
+                        # 25s Living Cataclysm Aftermath: unstable crackling world-storm trail sparks!
+                        for k_c in range(2):
+                            ang_c = random.uniform(0.0, math.tau)
+                            spd_c = random.uniform(35.0, 95.0)
+                            self._spawn_particle(
+                                mx + random.uniform(-6, 6), my + random.uniform(-6, 6),
+                                math.cos(ang_c) * spd_c, math.sin(ang_c) * spd_c,
+                                random.uniform(2.8, 4.8), random.uniform(0.40, 0.68),
+                                secondary=(k_c == 1),
+                            )
                     else:
                         self._spawn_trail(self.last_mx, self.last_my, mx, my, dist)
                     # Unmistakable Forbidden Overdrive visual reward (Stage 1 = 2X luminous surge, Stage 2 = 3X unstable crackle!)
@@ -3021,6 +3395,26 @@ class CursorVFXOverlay:
                             self.alpha_stage.show_lore_banner(hr_label, rl[3], hold=1.8)
                             self._play_focus_chime()
 
+            # 25-Second Living Cataclysm Aftermath Storm (transitions directly from Stage-3 Climax, Esc cancels anytime!)
+            crisis_now = bool(self.alpha_stage and self.alpha_stage.crisis.is_active())
+            if now < self.curse_until and not crisis_now:
+                if not self.aftermath_active:
+                    self.aftermath_active = True
+                    if self.alpha_stage:
+                        self.alpha_stage.aftermath.start(max(2.0, self.curse_until - now))
+                    self.next_cataclysm_surge_t = now + 1.3
+                    self.last_cataclysm_spawn_t = now
+                    for _ in range(10):
+                        self._spawn_cataclysm_item(preseed=True)
+                if (now - self.last_cataclysm_spawn_t) >= 0.08:
+                    self._spawn_cataclysm_item(preseed=False)
+                    self.last_cataclysm_spawn_t = now
+                if now >= self.next_cataclysm_surge_t:
+                    self._trigger_cataclysm_surge()
+                    self.next_cataclysm_surge_t = now + random.uniform(4.8, 6.2)
+            elif self.aftermath_active and now >= self.curse_until:
+                self.aftermath_active = False
+
             # Full-screen ambient world particles (independent of mouse; capped cleanly in Study Sanctuary!)
             if self.ambient_enabled:
                 if self.in_study_app:
@@ -3045,10 +3439,10 @@ class CursorVFXOverlay:
         if self.alpha_stage and (self.alpha_stage.has_active_anims() or (self.audio_horizon_enabled and not effective_paused) or tb_active):
             self.alpha_stage.tick(now, dt)
 
-        has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.hold_ids or self.toast_ids)
+        has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.cataclysm_fx or self.hold_ids or self.toast_ids)
         if has_visuals:
             self._update_vfx(dt, now)
-            has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.hold_ids or self.toast_ids)
+            has_visuals = bool(self.particles or self.ambient or self.rings or self.slashes or self.events or self.cataclysm_fx or self.hold_ids or self.toast_ids)
 
         if not has_visuals:
             self._ensure_hidden()

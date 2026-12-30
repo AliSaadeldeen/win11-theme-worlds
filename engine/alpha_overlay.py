@@ -1359,13 +1359,14 @@ class AlphaStageManager:
         self.horizon = LivingAudioHorizon(theme)
         self.taskbar = TaskbarAtmosphereManager(theme)
         self.crisis = RitualCrisisDirector(theme)
+        self.aftermath = AftermathAtmosphereDirector(theme)
 
     def _screen_size(self) -> tuple[int, int]:
         u = get_rt().u32
         return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
 
     def has_active_anims(self) -> bool:
-        return bool(self.anims or self.vol_anim or self.bright_anim or self.media_anim or self.combo_anim or self.horizon.is_visible() or self.crisis.is_active())
+        return bool(self.anims or self.vol_anim or self.bright_anim or self.media_anim or self.combo_anim or self.horizon.is_visible() or self.crisis.is_active() or self.aftermath.is_active())
 
     def trigger_sprite_event(self):
         """Play each world's signature Carbon-painted 32-bit Per-Pixel Alpha Lore Event!"""
@@ -1585,6 +1586,7 @@ class AlphaStageManager:
         self.horizon.tick(now, dt)
         self.taskbar.tick(now, horizon_active=self.horizon.is_visible())
         self.crisis.tick(now)
+        self.aftermath.tick(now)
 
     def clear_transient(self):
         for a in self.anims:
@@ -1610,6 +1612,7 @@ class AlphaStageManager:
         self.horizon.destroy()
         self.taskbar.destroy()
         self.crisis.cancel()
+        self.aftermath.cancel()
 
 
 # =============================================================================
@@ -2687,55 +2690,55 @@ class TaskbarAtmosphereManager:
 # (s1_title, s1_sub, s2_title, s2_sub, s3_title, s3_sub, veil_argb, flash_argb)
 WORLD_RITUAL_LORE = {
     "berserk": (
-        "BLOOD OATH AWAKENED", "FORBIDDEN OVERDRIVE · 2X COMBO SURGE",
+        "BLOOD OATH AWAKENED", "FORBIDDEN OVERDRIVE · POWER UNBOUND",
         "THE BEHELIT WEEPS", "ONE MORE OFFERING AND THE ECLIPSE OPENS...",
         "THE ECLIPSE", "SACRIFICE · THE GOD HAND DESCENDS",
         0xD8140408, 0xCCFF2838,
     ),
     "winter": (
-        "GLACIAL RIFT OPENED", "ABSOLUTE OVERDRIVE · 2X COMBO SURGE",
+        "GLACIAL RIFT OPENED", "ABSOLUTE OVERDRIVE · FROST AWAKENED",
         "THE LONG NIGHT STIRS", "DO NOT WAKE WHAT SLEEPS BENEATH THE ICE...",
         "WINTER HAS COME", "THE LONG NIGHT CLAIMS THIS REALM",
         0xD406101C, 0xC8A6EAFF,
     ),
     "doom": (
-        "ARCANE REACTOR UNLOCKED", "SOVEREIGN OVERDRIVE · 2X COMBO SURGE",
+        "ARCANE REACTOR UNLOCKED", "SOVEREIGN OVERDRIVE · LATVERIAN SURGE",
         "TEMPORAL BARRIER FRACTURING", "LATVERIA'S SOVEREIGN WATCHES YOUR HUBRIS...",
         "KNEEL BEFORE DOOM", "BATTLEWORLD PROTOCOL ENGAGED",
         0xD808140E, 0xC838FF88,
     ),
     "daredevil": (
-        "RADAR OVERCLOCKED", "FEARLESS OVERDRIVE · 2X COMBO SURGE",
+        "RADAR OVERCLOCKED", "FEARLESS OVERDRIVE · SENSES HEIGHTENED",
         "THE DEVIL TAKES OVER", "ONE MORE STEP AND HE WON'T LET GO...",
         "A WORLD ON FIRE", "HELL'S KITCHEN ABSOLUTE OVERLOAD",
         0xDC120406, 0xC8FF3840,
     ),
     "tva": (
-        "TEMPAD LIMITERS OFF", "TEMPORAL OVERDRIVE · 2X COMBO SURGE",
+        "TEMPAD LIMITERS OFF", "TEMPORAL OVERDRIVE · TIMELINE BENT",
         "REDLINE NEXUS APPROACHING", "CROSS ONCE MORE AND THIS BRANCH IS PRUNED...",
         "NEXUS EVENT — REDLINE", "SACRED TIMELINE RESET INITIATED",
         0xD8140E06, 0xD8FFB838,
     ),
     "onepiece": (
-        "GEAR 5 PULSE IGNITED", "LIBERATION OVERDRIVE · 2X COMBO SURGE",
+        "GEAR 5 PULSE IGNITED", "LIBERATION OVERDRIVE · DRUMS RISING",
         "THE DRUMS GROW DEAFENING", "ONE MORE BEAT AND THE SKY SPLITS IN TWO...",
         "THE SKY HAS SPLIT", "THE DRUMS OF LIBERATION ECHO",
         0xD4101022, 0xD0FFE066,
     ),
     "inscryption": (
-        "FIRST CANDLE SNUFFED", "BLOOD BOON OVERDRIVE · 2X COMBO SURGE",
+        "FIRST CANDLE SNUFFED", "BLOOD BOON OVERDRIVE · THE TABLE SHIFTS",
         "LESHY LEANS FORWARD", "TWO CANDLES OUT... ONE MORE AND HE TAKES YOUR PHOTO.",
         "INSCRIBED IN DARKNESS", "YOUR DEATHCARD HAS BEEN CLAIMED",
         0xE40A0908, 0xF5FFF8E6,
     ),
     "sekiro": (
-        "MORTAL BLADE UNSHEATHED", "SHINOBI OVERDRIVE · 2X COMBO SURGE",
+        "MORTAL BLADE UNSHEATHED", "SHINOBI OVERDRIVE · SPIRIT UNBOUND",
         "DRAGONROT SPREADS · SHURA STIRS", "ONE MORE BLOW AND FLAMES CONSUME ASHINA...",
         "S H U R A", "FLAMES OF HATRED CONSUME ASHINA",
         0xDA14080A, 0xD4FF4433,
     ),
     "eldenring": (
-        "GREAT RUNE UNBOUND", "ELDEN OVERDRIVE · 2X COMBO SURGE",
+        "GREAT RUNE UNBOUND", "ELDEN OVERDRIVE · GRACE OVERFLOWING",
         "THE THREE FINGERS WHISPER", "ONE MORE STEP AND FRENZIED FLAME MELTS ALL...",
         "LORD OF FRENZIED FLAME", "MAY CHAOS TAKE THE WORLD",
         0xD8120C06, 0xDCFFD044,
@@ -3218,3 +3221,140 @@ class RitualCrisisDirector:
                 if abs(ba - self._last_ban_a) >= 14 or (ba == 250 and self._last_ban_a != 250):
                     self._last_ban_a = ba
                     self.banner_win.update(alpha=ba)
+
+
+# Per-world cataclysm atmospheric haze colors (0x00RRGGBB) + surge flash colors
+WORLD_AFTERMATH_COLORS = {
+    "berserk":     (0x2A050A, 0x7A0C16),  # Blood Eclipse shadow + crimson rift pulse
+    "winter":      (0x0B243A, 0x4C94C4),  # Long Night whiteout frost haze + ice gust pulse
+    "doom":        (0x082414, 0x1A6B3A),  # Latverian emerald plasma haze + orbital flash
+    "daredevil":   (0x260609, 0x781018),  # Hell's Kitchen smoke-crimson + sonar pulse
+    "tva":         (0x281806, 0x8A5614),  # Molten pruning amber haze + CRT redline flicker
+    "onepiece":    (0x16122A, 0x7A5A18),  # Conqueror's Haki stormcloud + dawn thunder
+    "inscryption": (0x080B08, 0x243A28),  # Pitch-dark candleless cabin + eerie sage pulse
+    "sekiro":      (0x2B0C08, 0x882416),  # Ashina Shura firestorm haze + flame slash flash
+    "eldenring":   (0x2C1A04, 0x9A6810),  # Frenzied Flame golden madness glow + eruption flash
+}
+
+
+class AftermathAtmosphereDirector:
+    """Zero-lag 25-second Cataclysm Aftermath atmosphere: GPU breathing haze, painted edge presence & surge flashes."""
+    def __init__(self, theme: str):
+        self.theme = theme
+        self.active = False
+        self.t0 = 0.0
+        self.until = 0.0
+        self.veil_win: SolidAlphaVeilWindow | None = None
+        self.surge_win: SolidAlphaVeilWindow | None = None
+        self.edge_wins: list[AlphaLayeredWindow] = []
+        self.surge_t0 = 0.0
+        self._last_step_t = 0.0
+        self._last_edge_a = -1
+
+    def is_active(self) -> bool:
+        return self.active
+
+    def _screen_size(self) -> tuple[int, int]:
+        u = get_rt().u32
+        return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+
+    def start(self, duration: float = 25.0):
+        self.cancel()
+        sw, sh = self._screen_size()
+        tb_top = _get_taskbar_top(sh)
+        haze_rgb, surge_rgb = WORLD_AFTERMATH_COLORS.get(self.theme, (0x20080C, 0x601018))
+
+        # 1. GPU-composited breathing cataclysm haze (0.01ms/frame, stays readable while transforming the whole screen!)
+        self.veil_win = SolidAlphaVeilWindow(0xFF000000 | haze_rgb, sw, sh)
+        self.veil_win.update(1)
+        self.surge_win = SolidAlphaVeilWindow(0xFF000000 | surge_rgb, sw, sh)
+
+        # 2. Painted 32-bit per-pixel alpha looming presence anchored cleanly to real screen edges/corners
+        if self.theme == "winter":
+            cpath = WORLDS_DIR / "winter" / "sprites" / "corner.png"
+            sz = 340
+            for x, y, flip in (
+                (0, 0, 0),
+                (sw - sz, 0, RotateNoneFlipX),
+                (0, tb_top - sz, RotateNoneFlipY),
+                (sw - sz, tb_top - sz, RotateNoneFlipXY),
+            ):
+                hb, iw, ih = load_png_hbitmap(cpath, target_size=(sz, sz), flip_mode=flip)
+                if hb:
+                    ew = AlphaLayeredWindow()
+                    ew.set_bitmap(hb, iw, ih, x, y, alpha=1)
+                    self.edge_wins.append(ew)
+        else:
+            sz_b = 150
+            for idx, (x, y) in enumerate(((0, 0), (sw - sz_b, 0), (0, tb_top - sz_b), (sw - sz_b, tb_top - sz_b))):
+                hb, iw, ih = render_corner_bracket_hbitmap(self.theme, idx, size=sz_b)
+                if hb:
+                    ew = AlphaLayeredWindow()
+                    ew.set_bitmap(hb, iw, ih, x, y, alpha=1)
+                    self.edge_wins.append(ew)
+            epath = WORLDS_DIR / self.theme / "sprites" / "event.png"
+            hb_e, iw, ih = load_png_hbitmap(epath, target_size=(310, 310))
+            if hb_e:
+                ew = AlphaLayeredWindow()
+                ew.set_bitmap(hb_e, iw, ih, sw - iw - 32, max(12, tb_top - ih - 24), alpha=1)
+                self.edge_wins.append(ew)
+
+        now = time.perf_counter()
+        self.t0 = now
+        self.until = now + max(3.0, duration)
+        self.surge_t0 = 0.0
+        self._last_step_t = 0.0
+        self._last_edge_a = -1
+        self.active = True
+
+    def pulse_surge(self):
+        """Trigger a 0.55s whole-screen atmospheric lighting surge synchronized with a Cataclysm strike!"""
+        if self.active:
+            self.surge_t0 = time.perf_counter()
+
+    def cancel(self):
+        self.active = False
+        self._last_edge_a = -1
+        self.surge_t0 = 0.0
+        for ew in self.edge_wins:
+            ew.destroy()
+        self.edge_wins.clear()
+        if self.veil_win:
+            self.veil_win.destroy()
+            self.veil_win = None
+        if self.surge_win:
+            self.surge_win.destroy()
+            self.surge_win = None
+
+    def tick(self, now: float):
+        if not self.active:
+            return
+        if now >= self.until:
+            self.cancel()
+            return
+        if (now - self._last_step_t) < 0.045:  # ~22 FPS smooth breathing (tiny CPU)
+            return
+        self._last_step_t = now
+
+        el = now - self.t0
+        rem = self.until - now
+        # Smooth 1.0s fade-in and 1.6s fade-out envelope
+        env = min(1.0, el / 1.0) * min(1.0, rem / 1.6)
+        breathe = 0.72 + 0.28 * math.sin(el * 2.1)
+
+        if self.veil_win:
+            base_v = 46 if self.theme == "inscryption" else (38 if self.theme in ("berserk", "sekiro", "eldenring") else 32)
+            self.veil_win.update(int(base_v * env * breathe))
+
+        if self.surge_win:
+            if self.surge_t0 > 0.0 and (now - self.surge_t0) <= 0.55:
+                su = (now - self.surge_t0) / 0.55
+                self.surge_win.update(int(68 * ((1.0 - su) ** 1.7) * env))
+            elif self.surge_win.visible:
+                self.surge_win.hide()
+
+        ea = int((200 if self.theme == "winter" else 178) * env * (0.80 + 0.20 * math.sin(el * 2.4)))
+        if abs(ea - self._last_edge_a) >= 6:
+            self._last_edge_a = ea
+            for ew in self.edge_wins:
+                ew.update(alpha=max(1, ea))
