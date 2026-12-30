@@ -24,7 +24,23 @@
 
 ## Updates Log
 
-### [2026-12-30 22:56 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 23:16 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Built all **5 Psychological-Horror & OS-Level Cataclysm Disaster Upgrades** for the 25-second Stage-3 Aftermath across all 9 worlds (100% safe, zero system-file edits, `Esc` + `atexit` instant-restore guaranteed):
+  1. **9 Bespoke 4th-Wall "Possession" Moments**: Leshy's massive sage eyes **physically tracking your live mouse cursor** (`Inscryption`), **pitch-black blindness pierced only by mouse sonar** (`Daredevil`), **frozen heavy cursor drag + spreading glass cracks** (`Winter`), **crimson `lub-dub` heartbeat + cursor-reaching astral tendrils** (`Berserk`), **top-to-bottom molten CRT pruning scan-beam** (`TVA`), **burning center-screen Perilous Kanji `危` + cross-slashes** (`Sekiro`), **Frenzied Flame madness storm + quake** (`Elden Ring`), **emerald Latverian Lockdown shutter bars** (`Doom`), and **horizontal Conqueror's Haki sky-split crack** (`One Piece`).
+  2. **Continuous 25s Disaster Soundscape Loops + Physical Room Power-Flicker**: Generated 9 seamless 7s brooding acoustic loops (`worlds/<w>/sounds/cataclysm_loop.wav` via `ffmpeg`) + `0.14s` physical laptop backlight power-flicker on Cataclysm strikes (plus LCD ramp-cooldown protection in `backlight_begin_override()` so back-to-back flickers NEVER drift!).
+  3. **Real Active-Window Earthquake Shake**: Non-blocking main-thread rattle on non-maximized user app windows (`±8..10px`, exact pixel restore).
+  4. **Temporary Ruined Desktop Wallpaper Swap + Vanishing Climax Icons**: Generated 9 storm-ravaged `worlds/<w>/assets/<w>_cataclysm.png` wallpapers (`SPIF_SENDCHANGE`-only so registry is untouched!) + brief `SysListView32` icon hide during the 6.2s Climax, both `atexit` + `Esc` restored.
+  5. **Heavy Breathing 4-Edge Choking Vignette**: 4 lightweight per-pixel alpha border strips pulsing inward with each world's heartbeat while keeping the center readable.
+- **Files Changed**:
+  - `engine/generate_cataclysm_assets.py` *(new, dev-only)*, `worlds/*/assets/*_cataclysm.png` *(9 new ruined wallpapers)*, `worlds/*/sounds/cataclysm_loop.wav` *(9 new disaster loops)*.
+  - `engine/alpha_overlay.py` — Added `_fill_vgrad()`, LCD-ramp-safe `backlight_begin_override()` / `backlight_is_overriding()` / `backlight_restore()`, `cataclysm_wallpaper_begin/restore()`, `desktop_icons_hide/restore()`, `get_shakeable_foreground_window()`, `move_window_safe()`, 6 new pure-GDI+ vignette & possession renderers, and upgraded `AftermathAtmosphereDirector`.
+  - `engine/cursor_vfx.pyw` — Wired continuous `cataclysm_loop.wav` playback/mute, ruined wallpaper + climax icon hide/restore, main-thread `_shake_active_window()`, Daredevil blinded mouse sonar, Winter frozen cursor drag, Berserk cursor-reaching tendrils, and ironclad `_end_cataclysm_all()` on `Esc`/Pause/Fullscreen/Exit.
+  - `README.md` — Documented all 5 disaster upgrades & `Esc` safety.
+- **Config / Schema / Asset Notes**: Added 9 `*_cataclysm.png` wallpapers and 9 `cataclysm_loop.wav` loops (~11.5 MB total). Users can drop `cataclysm_loop_custom.wav` to customize.
+- **Verified**: `py_compile`, 9/9 ruined wallpapers & disaster loops, all 6 GDI+ renderers, 9/9 `AftermathAtmosphereDirector` + Possession + LCD-ramp-safe backlight flicker invariant (`br=100` before & after 9 back-to-back flickers!), exact wallpaper & desktop-icon restore invariants, and `cursor_vfx.pyw --ambient --self-test` (`inscryption`, `berserk`) with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Always use `SPIF_SENDCHANGE` (`0x02`) ONLY (never `SPIF_UPDATEINIFILE`) for temporary disaster wallpaper swaps so a hard crash never persists a ruined wallpaper! Always keep `_BL_LAST_RESTORED_VAL` ramp guard in `backlight_begin_override()`.
+
+### [2026-12-30 22:56 +02:00] — Ali's Agent (Antigravity) — `85cb30f`
 - **Summary**: Extended the 9-world Crisis & 25-second Living Cataclysm directly into the **Desktop Minimalist Clock** — during Stage 2 Warning the date/weather line shifts into ominous foreshadowing (`THE BEHELIT WEEPS · SKY DARKENING`, `VARIANCE +94% · REDLINE IMMINENT`, `ONE CANDLE REMAINS · HE LEANS FORWARD`, etc.), and during Stage 3 & the 25s Cataclysm **time itself breaks** across all 3 lines (big glowing headline, date/weather line, and bottom lore — `ECLIPSE`, `-273°C`, `DOOM`, `BLINDED`, `REDLINE`, `DAWN`, `NO LIGHT`, `S H U R A`, `FRENZY`), snapping cleanly back to real time/date/weather the instant the Cataclysm finishes or `Esc` is pressed!
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `WORLD_CRISIS_CLOCK` & `WORLD_WARN_CLOCK_DATE` across all 9 worlds, widened `render_desktop_clock_hbitmap()` to `480×142` with glowing `crisis_col` double-halo rendering, and added `crisis_mode` & `warn_mode` flags to `AlphaStageManager.update_desktop_clock()`.

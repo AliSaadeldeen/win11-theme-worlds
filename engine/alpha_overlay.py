@@ -508,6 +508,16 @@ def _fill_hgrad(gfx, x: float, y: float, w: float, h: float, c_left: int, c_righ
         rt.gp.GdipDeleteBrush(br)
 
 
+def _fill_vgrad(gfx, x: float, y: float, w: float, h: float, c_top: int, c_bot: int):
+    rt = get_rt()
+    rf = GpRectF(x, y, w, h)
+    br = ctypes.c_void_p(0)
+    rt.gp.GdipCreateLineBrushFromRect(ctypes.byref(rf), c_top, c_bot, 1, 0, ctypes.byref(br))
+    if br.value:
+        rt.gp.GdipFillRectangle(gfx, br, x, y, w, h)
+        rt.gp.GdipDeleteBrush(br)
+
+
 def render_lore_banner_hbitmap(world: str, title: str, subtitle: str = "") -> tuple[int, int, int]:
     """Render a sleek FromSoftware-style translucent cinematic banner (720x114) with feathered edges."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
@@ -736,11 +746,19 @@ def set_screen_brightness(pct: int) -> bool:
         return False
 
 
+_BL_LAST_RESTORED_VAL: int | None = None
+_BL_LAST_RESTORED_T: float = 0.0
+
+
 def backlight_begin_override() -> int | None:
-    """Snapshot exact current physical laptop brightness before Crisis dimming/flash."""
+    """Snapshot exact current physical laptop brightness before Crisis dimming/flash (LCD ramp-safe!)."""
     global _BL_ORIG, _BL_ACTIVE
     if not _BL_ACTIVE:
-        cur = get_screen_brightness()
+        now = time.perf_counter()
+        if _BL_LAST_RESTORED_VAL is not None and (now - _BL_LAST_RESTORED_T) < 1.25:
+            cur = _BL_LAST_RESTORED_VAL
+        else:
+            cur = get_screen_brightness()
         if cur is None:
             return None
         _BL_ORIG = cur
@@ -749,13 +767,15 @@ def backlight_begin_override() -> int | None:
 
 
 def backlight_is_overriding() -> bool:
-    return _BL_ACTIVE
+    return _BL_ACTIVE or (_BL_LAST_RESTORED_VAL is not None and (time.perf_counter() - _BL_LAST_RESTORED_T) < 0.45)
 
 
 def backlight_restore():
     """Ironclad guarantee: always restores exact user brightness on Crisis finish, Esc, pause, or process exit!"""
-    global _BL_ORIG, _BL_ACTIVE
+    global _BL_ORIG, _BL_ACTIVE, _BL_LAST_RESTORED_VAL, _BL_LAST_RESTORED_T
     if _BL_ACTIVE and _BL_ORIG is not None:
+        _BL_LAST_RESTORED_VAL = _BL_ORIG
+        _BL_LAST_RESTORED_T = time.perf_counter()
         set_screen_brightness(_BL_ORIG)
     _BL_ACTIVE = False
     _BL_ORIG = None
@@ -3266,22 +3286,319 @@ class RitualCrisisDirector:
                     self.banner_win.update(alpha=ba)
 
 
+# =============================================================================
+#  IRONCLAD REVERSIBLE OS DISASTER PRIMITIVES (atexit + Esc GUARANTEED RESTORE)
+# =============================================================================
+_CATACLYSM_ORIG_WALLPAPER: str | None = None
+_DESKTOP_ICONS_HWND: int = 0
+
+
+def cataclysm_wallpaper_begin(world: str) -> bool:
+    """Temporarily swap desktop wallpaper to worlds/<w>/assets/<w>_cataclysm.png WITHOUT touching registry/backup."""
+    global _CATACLYSM_ORIG_WALLPAPER
+    cat_p = WORLDS_DIR / world / "assets" / f"{world}_cataclysm.png"
+    if not cat_p.exists():
+        return False
+    try:
+        u32 = get_rt().u32
+        if _CATACLYSM_ORIG_WALLPAPER is None:
+            buf = ctypes.create_unicode_buffer(520)
+            if u32.SystemParametersInfoW(0x0073, 520, buf, 0) and buf.value:
+                _CATACLYSM_ORIG_WALLPAPER = buf.value
+        # SPIF_SENDCHANGE (0x02) ONLY — never modifies registry on disk!
+        return bool(u32.SystemParametersInfoW(0x0014, 0, str(cat_p), 0x02))
+    except Exception:
+        return False
+
+
+def cataclysm_wallpaper_restore():
+    """Immediately restore the exact pre-Cataclysm wallpaper (idempotent, atexit-registered)."""
+    global _CATACLYSM_ORIG_WALLPAPER
+    orig = _CATACLYSM_ORIG_WALLPAPER
+    _CATACLYSM_ORIG_WALLPAPER = None
+    if not orig:
+        return
+    try:
+        get_rt().u32.SystemParametersInfoW(0x0014, 0, orig, 0x02)
+    except Exception:
+        pass
+
+
+def _find_desktop_listview() -> int:
+    try:
+        u32 = get_rt().u32
+        progman = u32.FindWindowW("Progman", None)
+        defview = u32.FindWindowExW(progman, None, "SHELLDLL_DefView", None) if progman else 0
+        if not defview:
+            found = []
+            def _cb(hwnd, _lp):
+                dv = u32.FindWindowExW(hwnd, None, "SHELLDLL_DefView", None)
+                if dv:
+                    found.append(dv)
+                    return False
+                return True
+            u32.EnumWindows(_ENUM_WND_PROC(_cb), 0)
+            defview = found[0] if found else 0
+        if defview:
+            return int(u32.FindWindowExW(defview, None, "SysListView32", None) or 0)
+    except Exception:
+        pass
+    return 0
+
+
+def desktop_icons_hide() -> bool:
+    """Briefly hide desktop icons during the 6s Stage-3 Crisis climax (always restored cleanly!)."""
+    global _DESKTOP_ICONS_HWND
+    if _DESKTOP_ICONS_HWND:
+        return True
+    try:
+        u32 = get_rt().u32
+        lv = _find_desktop_listview()
+        if lv and u32.IsWindowVisible(lv):
+            _DESKTOP_ICONS_HWND = lv
+            u32.ShowWindow(lv, SW_HIDE)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def desktop_icons_restore():
+    """Restore desktop icons immediately (idempotent, atexit-registered)."""
+    global _DESKTOP_ICONS_HWND
+    lv = _DESKTOP_ICONS_HWND
+    _DESKTOP_ICONS_HWND = 0
+    if not lv:
+        return
+    try:
+        get_rt().u32.ShowWindow(lv, 5)  # SW_SHOW = 5
+    except Exception:
+        pass
+
+
+def get_shakeable_foreground_window() -> tuple[int, int, int] | None:
+    """Return (hwnd, left, top) if foreground window is a normal, non-maximized user app safe to rattle."""
+    try:
+        u32 = get_rt().u32
+        fg = u32.GetForegroundWindow()
+        if not fg or not u32.IsWindowVisible(fg) or u32.IsZoomed(fg) or u32.IsIconic(fg):
+            return None
+        pid = wintypes.DWORD(0)
+        u32.GetWindowThreadProcessId(fg, ctypes.byref(pid))
+        if pid.value == os.getpid():
+            return None
+        cls_buf = ctypes.create_unicode_buffer(64)
+        u32.GetClassNameW(fg, cls_buf, 64)
+        if cls_buf.value in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow"):
+            return None
+        rc = RECT()
+        if not u32.GetWindowRect(fg, ctypes.byref(rc)):
+            return None
+        if (rc.right - rc.left) < 200 or (rc.bottom - rc.top) < 120:
+            return None
+        return int(fg), int(rc.left), int(rc.top)
+    except Exception:
+        return None
+
+
+def move_window_safe(hwnd: int, x: int, y: int):
+    try:
+        u32 = get_rt().u32
+        if hwnd and u32.IsWindow(hwnd) and not u32.IsZoomed(hwnd):
+            u32.SetWindowPos(hwnd, None, int(x), int(y), 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | 0x0004)  # SWP_NOZORDER
+    except Exception:
+        pass
+
+
+atexit.register(cataclysm_wallpaper_restore)
+atexit.register(desktop_icons_restore)
+
+
+# =============================================================================
+#  CHOKING VIGNETTE & 9 BESPOKE 4TH-WALL POSSESSION RENDERERS (PURE GDI+)
+# =============================================================================
+def render_vignette_strip_hbitmap(side: str, width: int, height: int, tint_rgb: int) -> tuple[int, int, int]:
+    """Render one lightweight choking dark vignette edge strip ('top'|'bottom'|'left'|'right') fading to 0 inward."""
+    w, h = max(8, int(width)), max(8, int(height))
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+    c_solid = 0xEE000000 | (tint_rgb & 0x00FFFFFF)
+    c_zero = tint_rgb & 0x00FFFFFF
+    if side == "top":
+        _fill_vgrad(gfx, 0, 0, w, h, c_solid, c_zero)
+    elif side == "bottom":
+        _fill_vgrad(gfx, 0, 0, w, h, c_zero, c_solid)
+    elif side == "left":
+        _fill_hgrad(gfx, 0, 0, w, h, c_solid, c_zero)
+    else:
+        _fill_hgrad(gfx, 0, 0, w, h, c_zero, c_solid)
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_leshy_tracking_eyes_hbitmap(look_dx: float = 0.0, look_dy: float = 0.0, open_frac: float = 1.0) -> tuple[int, int, int]:
+    """Inscryption 4th-Wall Possession: Massive glowing sage eyes whose slit pupils track the user's real mouse!"""
+    w, h = 480, 190
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+    of = max(0.06, min(1.0, float(open_frac)))
+    ldx = max(-1.0, min(1.0, float(look_dx)))
+    ldy = max(-1.0, min(1.0, float(look_dy)))
+
+    br_glow = ctypes.c_void_p(0)
+    br_eye = ctypes.c_void_p(0)
+    br_iris = ctypes.c_void_p(0)
+    br_pup = ctypes.c_void_p(0)
+    p_rim = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0x4060D884, ctypes.byref(br_glow))
+    rt.gp.GdipCreateSolidFill(0xFF8EF4AA, ctypes.byref(br_eye))
+    rt.gp.GdipCreateSolidFill(0xFF42985A, ctypes.byref(br_iris))
+    rt.gp.GdipCreateSolidFill(0xFF060A06, ctypes.byref(br_pup))
+    rt.gp.GdipCreatePen1(0xFF142418, 4.0, 2, ctypes.byref(p_rim))
+
+    eh = 46.0 * of
+    ew = 74.0
+    cy = h * 0.5
+    for cx in (w * 0.5 - 115.0, w * 0.5 + 115.0):
+        # Soft eerie sage outer glow
+        rt.gp.GdipFillEllipse(gfx, br_glow, cx - ew - 24, cy - eh - 18, (ew + 24) * 2, (eh + 18) * 2)
+        # Glowing sclera
+        rt.gp.GdipFillEllipse(gfx, br_eye, cx - ew, cy - eh, ew * 2, eh * 2)
+        rt.gp.GdipDrawEllipse(gfx, p_rim, cx - ew, cy - eh, ew * 2, eh * 2)
+        # Cursor-tracking iris + vertical predatory slit pupil!
+        px = cx + ldx * (ew * 0.48)
+        py = cy + ldy * (eh * 0.36)
+        ir_w, ir_h = 28.0, min(eh * 0.92, 34.0)
+        rt.gp.GdipFillEllipse(gfx, br_iris, px - ir_w, py - ir_h, ir_w * 2, ir_h * 2)
+        slit_w, slit_h = 7.5, min(eh * 0.88, 32.0)
+        rt.gp.GdipFillEllipse(gfx, br_pup, px - slit_w, py - slit_h, slit_w * 2, slit_h * 2)
+
+    rt.gp.GdipDeleteBrush(br_glow)
+    rt.gp.GdipDeleteBrush(br_eye)
+    rt.gp.GdipDeleteBrush(br_iris)
+    rt.gp.GdipDeleteBrush(br_pup)
+    rt.gp.GdipDeletePen(p_rim)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_perilous_kanji_hbitmap() -> tuple[int, int, int]:
+    """Sekiro 4th-Wall Possession: Massive burning sumi-e Perilous Kanji '危' flashing dead-center!"""
+    w, h = 320, 320
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+    br_halo = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0x50D82418, ctypes.byref(br_halo))
+    rt.gp.GdipFillEllipse(gfx, br_halo, 34, 34, w - 68, h - 68)
+    rt.gp.GdipDeleteBrush(br_halo)
+
+    _draw_gp_text(gfx, "\u5371", "Yu Gothic", 148.0, FontStyleBold, 0xCC0D0404, GpRectF(14, 24, w - 20, h - 20), align=StringAlignmentCenter)
+    _draw_gp_text(gfx, "\u5371", "Yu Gothic", 148.0, FontStyleBold, 0xFFFF3A28, GpRectF(10, 20, w - 20, h - 20), align=StringAlignmentCenter)
+    _draw_gp_text(gfx, "\u5371", "Yu Gothic", 144.0, FontStyleBold, 0x55FFF0D8, GpRectF(10, 18, w - 20, h - 20), align=StringAlignmentCenter)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_doom_lockdown_bar_hbitmap(width: int, is_top: bool = True) -> tuple[int, int, int]:
+    """Doom 4th-Wall Possession: Heavy armored emerald Latverian Lockdown Shutter Bar."""
+    w, h = max(320, int(width)), 58
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+    br_bg = ctypes.c_void_p(0)
+    br_ac = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xF009120D, ctypes.byref(br_bg))
+    rt.gp.GdipCreateSolidFill(0xFF2ECC71, ctypes.byref(br_ac))
+    rt.gp.GdipFillRectangle(gfx, br_bg, 0, 0, w, h)
+    edge_y = h - 4 if is_top else 0
+    rt.gp.GdipFillRectangle(gfx, br_ac, 0, edge_y, w, 4)
+    for x in range(40, w - 40, 110):
+        rt.gp.GdipFillRectangle(gfx, br_ac, float(x), float(h - 12 if is_top else 6), 34.0, 4.0)
+    rt.gp.GdipDeleteBrush(br_bg)
+    rt.gp.GdipDeleteBrush(br_ac)
+    lbl = "LATVERIA SOVEREIGN LOCKDOWN  \u00b7  BATTLEWORLD PROTOCOL" if is_top else "ALL SYSTEMS SUBJUGATED  \u00b7  KNEEL BEFORE DOOM"
+    _draw_gp_text(gfx, lbl, "Consolas", 10.5, FontStyleBold, 0xFF78FFAE, GpRectF(20, 16, w - 40, 26), align=StringAlignmentCenter)
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_tva_prune_beam_hbitmap(width: int) -> tuple[int, int, int]:
+    """TVA 4th-Wall Possession: Molten-amber horizontal CRT Pruning Scan-Beam sweeping across the monitor!"""
+    w, h = max(320, int(width)), 44
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+    _fill_vgrad(gfx, 0, 0, w, 18, 0x00D48B28, 0xDDFF6A28)
+    _fill_vgrad(gfx, 0, 26, w, 18, 0xDDFF6A28, 0x00D48B28)
+    br_core = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xFFFFF4C2, ctypes.byref(br_core))
+    rt.gp.GdipFillRectangle(gfx, br_core, 0, 18, w, 8)
+    rt.gp.GdipDeleteBrush(br_core)
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_onepiece_skysplit_hbitmap(width: int) -> tuple[int, int, int]:
+    """One Piece 4th-Wall Possession: Jagged horizontal Conqueror's Haki black-and-gold Sky-Split Crack!"""
+    w, h = max(400, int(width)), 120
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+    p_red = ctypes.c_void_p(0)
+    p_gold = ctypes.c_void_p(0)
+    p_blk = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(0xE8D81B2C, 16.0, 2, ctypes.byref(p_red))
+    rt.gp.GdipCreatePen1(0xFFF5C838, 8.0, 2, ctypes.byref(p_gold))
+    rt.gp.GdipCreatePen1(0xFF0A0610, 3.5, 2, ctypes.byref(p_blk))
+
+    # Deterministic dramatic jagged cleave across the entire monitor width
+    pts = []
+    segs = 18
+    for i in range(segs + 1):
+        px = (i / float(segs)) * w
+        py = h * 0.5 + math.sin(i * 1.9) * 26.0 + math.cos(i * 3.7) * 14.0
+        pts.append((px, py))
+    for i in range(len(pts) - 1):
+        x0, y0 = pts[i]
+        x1, y1 = pts[i + 1]
+        rt.gp.GdipDrawLine(gfx, p_red, x0, y0, x1, y1)
+        rt.gp.GdipDrawLine(gfx, p_gold, x0, y0, x1, y1)
+        rt.gp.GdipDrawLine(gfx, p_blk, x0, y0, x1, y1)
+
+    rt.gp.GdipDeletePen(p_red)
+    rt.gp.GdipDeletePen(p_gold)
+    rt.gp.GdipDeletePen(p_blk)
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
 # Per-world cataclysm atmospheric haze colors (0x00RRGGBB) + surge flash colors
 WORLD_AFTERMATH_COLORS = {
     "berserk":     (0x2A050A, 0x7A0C16),  # Blood Eclipse shadow + crimson rift pulse
     "winter":      (0x0B243A, 0x4C94C4),  # Long Night whiteout frost haze + ice gust pulse
     "doom":        (0x082414, 0x1A6B3A),  # Latverian emerald plasma haze + orbital flash
-    "daredevil":   (0x260609, 0x781018),  # Hell's Kitchen smoke-crimson + sonar pulse
+    "daredevil":   (0x260609, 0x050203),  # Hell's Kitchen smoke-crimson + pitch-black blindness veil!
     "tva":         (0x281806, 0x8A5614),  # Molten pruning amber haze + CRT redline flicker
     "onepiece":    (0x16122A, 0x7A5A18),  # Conqueror's Haki stormcloud + dawn thunder
-    "inscryption": (0x080B08, 0x243A28),  # Pitch-dark candleless cabin + eerie sage pulse
+    "inscryption": (0x050806, 0x060907),  # Pitch-dark candleless cabin + blackout eyes veil
     "sekiro":      (0x2B0C08, 0x882416),  # Ashina Shura firestorm haze + flame slash flash
     "eldenring":   (0x2C1A04, 0x9A6810),  # Frenzied Flame golden madness glow + eruption flash
 }
 
 
 class AftermathAtmosphereDirector:
-    """Zero-lag 25-second Cataclysm Aftermath atmosphere: GPU breathing haze, painted edge presence & surge flashes."""
+    """Zero-lag 25-second Cataclysm Aftermath: choking edge vignette, breathing haze, backlight power-flicker & 9 unique 4th-wall possessions!"""
     def __init__(self, theme: str):
         self.theme = theme
         self.active = False
@@ -3289,13 +3606,26 @@ class AftermathAtmosphereDirector:
         self.until = 0.0
         self.veil_win: SolidAlphaVeilWindow | None = None
         self.surge_win: SolidAlphaVeilWindow | None = None
+        self.vig_wins: list[AlphaLayeredWindow] = []
         self.edge_wins: list[AlphaLayeredWindow] = []
+        self.poss_wins: list[AlphaLayeredWindow] = []
         self.surge_t0 = 0.0
+        self.flicker_t0 = 0.0
+        self._flicker_orig_bl: int | None = None
+        self._flicker_active = False
+        self._poss_phase = 0   # 0=waiting, 1=active, 2=done
+        self._poss_t0 = 0.0
+        self._poss_dur = 3.8
+        self._last_eye_t = 0.0
         self._last_step_t = 0.0
         self._last_edge_a = -1
+        self._last_vig_a = -1
 
     def is_active(self) -> bool:
         return self.active
+
+    def is_possession_active(self) -> bool:
+        return bool(self.active and self._poss_phase == 1)
 
     def _screen_size(self) -> tuple[int, int]:
         u = get_rt().u32
@@ -3307,12 +3637,28 @@ class AftermathAtmosphereDirector:
         tb_top = _get_taskbar_top(sh)
         haze_rgb, surge_rgb = WORLD_AFTERMATH_COLORS.get(self.theme, (0x20080C, 0x601018))
 
-        # 1. GPU-composited breathing cataclysm haze (0.01ms/frame, stays readable while transforming the whole screen!)
+        # 1. GPU-composited breathing cataclysm haze + surge/blackout veil (0.01ms/frame)
         self.veil_win = SolidAlphaVeilWindow(0xFF000000 | haze_rgb, sw, sh)
         self.veil_win.update(1)
         self.surge_win = SolidAlphaVeilWindow(0xFF000000 | surge_rgb, sw, sh)
 
-        # 2. Painted 32-bit per-pixel alpha looming presence anchored cleanly to real screen edges/corners
+        # 2. Heavy Choking 4-Edge Dark Vignette (frames all 4 screen borders tightly while keeping center readable!)
+        vig_rgb = 0x050204 if self.theme in ("berserk", "daredevil", "sekiro") else (0x040A12 if self.theme == "winter" else 0x050506)
+        v_h = 135
+        v_w = 165
+        for side, vx, vy, vw, vh in (
+            ("top", 0, 0, sw, v_h),
+            ("bottom", 0, max(0, tb_top - v_h), sw, v_h),
+            ("left", 0, 0, v_w, tb_top),
+            ("right", max(0, sw - v_w), 0, v_w, tb_top),
+        ):
+            hb_v, iw, ih = render_vignette_strip_hbitmap(side, vw, vh, vig_rgb)
+            if hb_v:
+                vw_win = AlphaLayeredWindow()
+                vw_win.set_bitmap(hb_v, iw, ih, vx, vy, alpha=1)
+                self.vig_wins.append(vw_win)
+
+        # 3. Painted 32-bit per-pixel alpha looming presence anchored cleanly to real screen edges/corners
         if self.theme == "winter":
             cpath = WORLDS_DIR / "winter" / "sprites" / "corner.png"
             sz = 340
@@ -3346,19 +3692,93 @@ class AftermathAtmosphereDirector:
         self.t0 = now
         self.until = now + max(3.0, duration)
         self.surge_t0 = 0.0
+        self.flicker_t0 = 0.0
+        self._flicker_active = False
+        self._poss_phase = 0
+        self._poss_t0 = 0.0
+        self._poss_dur = 3.8 if self.theme == "inscryption" else (3.2 if self.theme == "daredevil" else 2.8)
+        self._last_eye_t = 0.0
         self._last_step_t = 0.0
         self._last_edge_a = -1
+        self._last_vig_a = -1
         self.active = True
 
-    def pulse_surge(self):
-        """Trigger a 0.55s whole-screen atmospheric lighting surge synchronized with a Cataclysm strike!"""
-        if self.active:
-            self.surge_t0 = time.perf_counter()
+    def pulse_surge(self, backlight_flicker: bool = True):
+        """Trigger a 0.55s whole-screen lighting surge + brief 0.14s physical room backlight power-flicker!"""
+        if not self.active:
+            return
+        now = time.perf_counter()
+        self.surge_t0 = now
+        if backlight_flicker and not self._flicker_active and not backlight_is_overriding():
+            orig = backlight_begin_override()
+            if orig is not None:
+                self._flicker_orig_bl = orig
+                self._flicker_active = True
+                self.flicker_t0 = now
+                set_screen_brightness(max(8, orig - 68))
+
+    def _clear_possession(self):
+        for pw in self.poss_wins:
+            pw.destroy()
+        self.poss_wins.clear()
+
+    def _start_possession(self, now: float):
+        """Unleash each world's signature mid-Cataclysm 4th-Wall Possession moment!"""
+        self._clear_possession()
+        self._poss_phase = 1
+        self._poss_t0 = now
+        sw, sh = self._screen_size()
+        tb_top = _get_taskbar_top(sh)
+
+        if self.theme == "inscryption":
+            hb, iw, ih = render_leshy_tracking_eyes_hbitmap(0.0, 0.0, 0.15)
+            if hb:
+                pw = AlphaLayeredWindow()
+                pw.set_bitmap(hb, iw, ih, (sw - iw) // 2, (tb_top - ih) // 2 - 20, alpha=250)
+                self.poss_wins.append(pw)
+        elif self.theme == "sekiro":
+            hb, iw, ih = render_perilous_kanji_hbitmap()
+            if hb:
+                pw = AlphaLayeredWindow()
+                pw.set_bitmap(hb, iw, ih, (sw - iw) // 2, (tb_top - ih) // 2 - 16, alpha=1)
+                self.poss_wins.append(pw)
+        elif self.theme == "doom":
+            for is_top, yy in ((True, 0), (False, max(0, tb_top - 58))):
+                hb, iw, ih = render_doom_lockdown_bar_hbitmap(sw, is_top=is_top)
+                if hb:
+                    pw = AlphaLayeredWindow()
+                    pw.set_bitmap(hb, iw, ih, 0, yy, alpha=1)
+                    self.poss_wins.append(pw)
+        elif self.theme == "tva":
+            hb, iw, ih = render_tva_prune_beam_hbitmap(sw)
+            if hb:
+                pw = AlphaLayeredWindow()
+                pw.set_bitmap(hb, iw, ih, 0, 0, alpha=235)
+                self.poss_wins.append(pw)
+        elif self.theme == "onepiece":
+            hb, iw, ih = render_onepiece_skysplit_hbitmap(sw)
+            if hb:
+                pw = AlphaLayeredWindow()
+                pw.set_bitmap(hb, iw, ih, 0, (tb_top - ih) // 2, alpha=1)
+                self.poss_wins.append(pw)
+
+    def _end_flicker(self):
+        if self._flicker_active:
+            self._flicker_active = False
+            self._flicker_orig_bl = None
+            backlight_restore()
 
     def cancel(self):
         self.active = False
         self._last_edge_a = -1
+        self._last_vig_a = -1
         self.surge_t0 = 0.0
+        self._poss_phase = 0
+        self._end_flicker()
+        self._clear_possession()
+        for vw in self.vig_wins:
+            vw.destroy()
+        self.vig_wins.clear()
         for ew in self.edge_wins:
             ew.destroy()
         self.edge_wins.clear()
@@ -3375,28 +3795,98 @@ class AftermathAtmosphereDirector:
         if now >= self.until:
             self.cancel()
             return
-        if (now - self._last_step_t) < 0.045:  # ~22 FPS smooth breathing (tiny CPU)
+
+        # Fast physical room backlight power-flicker restore (exact 0.14s pulse!)
+        if self._flicker_active and (now - self.flicker_t0) >= 0.14:
+            self._end_flicker()
+
+        if (now - self._last_step_t) < 0.042:
             return
         self._last_step_t = now
 
         el = now - self.t0
         rem = self.until - now
-        # Smooth 1.0s fade-in and 1.6s fade-out envelope
-        env = min(1.0, el / 1.0) * min(1.0, rem / 1.6)
-        breathe = 0.72 + 0.28 * math.sin(el * 2.1)
+        env = min(1.0, el / 0.9) * min(1.0, rem / 1.6)
+
+        # Trigger mid-Cataclysm 4th-Wall Possession at ~7.2s!
+        if self._poss_phase == 0 and el >= 7.2 and rem > 4.5:
+            self._start_possession(now)
+
+        # Step active 4th-Wall Possession
+        poss_veil_boost = 0
+        if self._poss_phase == 1:
+            pel = now - self._poss_t0
+            if pel >= self._poss_dur:
+                self._poss_phase = 2
+                self._clear_possession()
+            else:
+                pu = pel / self._poss_dur
+                sw, sh = self._screen_size()
+                tb_top = _get_taskbar_top(sh)
+                if self.theme == "inscryption" and self.poss_wins:
+                    poss_veil_boost = int(175 * math.sin(pu * math.pi))
+                    if (now - self._last_eye_t) >= 0.055:
+                        self._last_eye_t = now
+                        pt = POINT()
+                        get_rt().u32.GetCursorPos(ctypes.byref(pt))
+                        dx = (pt.x - sw * 0.5) / max(1.0, sw * 0.42)
+                        dy = (pt.y - tb_top * 0.5) / max(1.0, tb_top * 0.42)
+                        open_f = min(1.0, pel / 0.35) if pel < self._poss_dur - 0.35 else max(0.06, (self._poss_dur - pel) / 0.35)
+                        hb, iw, ih = render_leshy_tracking_eyes_hbitmap(dx, dy, open_f)
+                        if hb:
+                            self.poss_wins[0].set_bitmap(hb, iw, ih, (sw - iw) // 2, (tb_top - ih) // 2 - 20, alpha=250)
+                elif self.theme == "daredevil":
+                    # Pitch-black blindness (mouse sonar ripples pierce the dark!)
+                    fade_b = min(1.0, pel / 0.28) * min(1.0, (self._poss_dur - pel) / 0.45)
+                    poss_veil_boost = int(224 * fade_b)
+                elif self.theme == "sekiro" and self.poss_wins:
+                    poss_veil_boost = int(115 * math.sin(pu * math.pi))
+                    pa = int(250 * min(1.0, pel / 0.14) * min(1.0, (self._poss_dur - pel) / 0.55))
+                    self.poss_wins[0].update(alpha=max(1, pa))
+                elif self.theme == "doom" and len(self.poss_wins) >= 2:
+                    pa = int(242 * min(1.0, pel / 0.18) * min(1.0, (self._poss_dur - pel) / 0.45))
+                    self.poss_wins[0].update(alpha=max(1, pa))
+                    self.poss_wins[1].update(alpha=max(1, pa))
+                elif self.theme == "tva" and self.poss_wins:
+                    # Molten amber CRT pruning beam sweeping top-to-bottom across the monitor!
+                    by = int(pu * max(1, tb_top - 44))
+                    pa = int(240 * min(1.0, pel / 0.15) * min(1.0, (self._poss_dur - pel) / 0.20))
+                    self.poss_wins[0].update(alpha=max(1, pa), x=0, y=by)
+                elif self.theme == "onepiece" and self.poss_wins:
+                    pa = int(248 * min(1.0, pel / 0.12) * min(1.0, (self._poss_dur - pel) / 0.55))
+                    self.poss_wins[0].update(alpha=max(1, pa))
+                elif self.theme in ("berserk", "eldenring"):
+                    poss_veil_boost = int(85 * math.sin(pu * math.pi))
+
+        # Heartbeat breathing curve (Berserk/Daredevil use literal 'lub-dub' double-beat!)
+        if self.theme in ("berserk", "daredevil"):
+            cyc = (el * 1.15) % 1.0
+            hb_p = math.exp(-((cyc - 0.15) ** 2) / 0.004) + 0.65 * math.exp(-((cyc - 0.34) ** 2) / 0.005)
+            breathe = 0.62 + 0.58 * min(1.0, hb_p)
+        else:
+            breathe = 0.70 + 0.30 * math.sin(el * 2.2)
 
         if self.veil_win:
-            base_v = 46 if self.theme == "inscryption" else (38 if self.theme in ("berserk", "sekiro", "eldenring") else 32)
-            self.veil_win.update(int(base_v * env * breathe))
+            base_v = 56 if self.theme == "inscryption" else (46 if self.theme in ("berserk", "sekiro", "eldenring") else 36)
+            self.veil_win.update(min(220, int(base_v * env * breathe)))
 
         if self.surge_win:
-            if self.surge_t0 > 0.0 and (now - self.surge_t0) <= 0.55:
+            if poss_veil_boost > 0:
+                self.surge_win.update(min(232, poss_veil_boost))
+            elif self.surge_t0 > 0.0 and (now - self.surge_t0) <= 0.55:
                 su = (now - self.surge_t0) / 0.55
-                self.surge_win.update(int(68 * ((1.0 - su) ** 1.7) * env))
+                self.surge_win.update(int(78 * ((1.0 - su) ** 1.7) * env))
             elif self.surge_win.visible:
                 self.surge_win.hide()
 
-        ea = int((200 if self.theme == "winter" else 178) * env * (0.80 + 0.20 * math.sin(el * 2.4)))
+        # Breathing Choking Edge Vignette!
+        va = int(min(242, (205 if self.theme in ("berserk", "inscryption", "daredevil") else 182) * env * min(1.2, breathe)))
+        if abs(va - self._last_vig_a) >= 6:
+            self._last_vig_a = va
+            for vw in self.vig_wins:
+                vw.update(alpha=max(1, va))
+
+        ea = int((210 if self.theme == "winter" else 185) * env * (0.78 + 0.22 * math.sin(el * 2.5)))
         if abs(ea - self._last_edge_a) >= 6:
             self._last_edge_a = ea
             for ew in self.edge_wins:

@@ -782,9 +782,13 @@ class CursorVFXOverlay:
         self.ritual_overdrive_tier = 0
         self.curse_until = 0.0
         self.aftermath_active = False
+        self.cataclysm_audio_playing = False
         self.cataclysm_fx: list[CataclysmFX] = []
         self.last_cataclysm_spawn_t = 0.0
         self.next_cataclysm_surge_t = 0.0
+        self.last_poss_fx_t = 0.0
+        self._poss_triggered_fx = False
+        self._shake_busy = False
         self.last_pull_t = 0.0
         self.active_fg_app = "WINDOWS"
 
@@ -1196,6 +1200,8 @@ class CursorVFXOverlay:
                 self._invoke_forbidden_ritual(mx, my)
         elif cmd == CMD_RITUAL_AUDIO:
             self.ritual_audio_enabled = not self.ritual_audio_enabled
+            if not self.ritual_audio_enabled:
+                self._stop_cataclysm_audio()
             self._persist_prefs()
             self._show_toast(f"{self.cfg['label']} · RITUAL & CRISIS AUDIO {'ON' if self.ritual_audio_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
         elif cmd == CMD_TASKBAR_GLASS:
@@ -1273,6 +1279,8 @@ class CursorVFXOverlay:
             self._show_toast(f"{self.cfg['label']} · COPY & SCREENSHOT ECHOES {'ON' if self.micro_echoes_enabled else 'OFF'}", self.cfg["toast_fg"], 1.3)
         elif cmd == CMD_MUTE_ALL_AUDIO:
             self.mute_all_audio = not self.mute_all_audio
+            if self.mute_all_audio:
+                self._stop_cataclysm_audio()
             self._sync_ambient_audio()
             self._persist_prefs()
             st = "MUTED" if self.mute_all_audio else "UNMUTED"
@@ -1354,7 +1362,7 @@ class CursorVFXOverlay:
                 self.alpha_stage.set_corners_hidden(True)
                 self.alpha_stage.horizon.set_paused(True)
                 self.alpha_stage.taskbar.set_paused(True)
-            self.aftermath_active = False
+            self._end_cataclysm_all()
             self._sync_ambient_audio()
             self._show_toast(f"{self.cfg['label']} · PAUSED  (Ctrl+Alt+S)", "#FF5E6C", 1.3)
         else:
@@ -1787,14 +1795,20 @@ class CursorVFXOverlay:
             if self.alpha_stage:
                 self.alpha_stage.crisis.trigger_stage(2, cx=cx + self.vx, cy=cy + self.vy)
         else:
-            # Stage 3 Climax: Full-Screen World Crisis + Physical Backlight Eclipse/Flash + 25s Living Cataclysm Aftermath!
+            # Stage 3 Climax: Full-Screen World Crisis + Ruined Wallpaper + Hidden Icons + Physical Backlight + 25s Living Cataclysm!
             self.ritual_stage = 0
             self.ritual_overdrive_tier = 0
             self.ritual_overdrive_until = 0.0
             self.curse_until = now + 31.2  # 6.2s Crisis + 25s Living Cataclysm Aftermath!
             self.aftermath_active = False
+            self._poss_triggered_fx = False
             self.last_fg_check_t = 0.0
+            self._stop_cataclysm_audio()
             self._play_world_wav("crisis.wav")
+            if HAS_ALPHA and not self.self_test:
+                ao.cataclysm_wallpaper_begin(self.theme)
+                ao.desktop_icons_hide()
+                self._shake_active_window(amp=10)
             if self.alpha_stage:
                 self.alpha_stage.aftermath.cancel()
                 uname = os.environ.get("USERNAME", "CHALLENGER")
@@ -1802,6 +1816,89 @@ class CursorVFXOverlay:
                     3, cx=cx + self.vx, cy=cy + self.vy,
                     username=uname, active_app=self.active_fg_app, backlight_fx=True,
                 )
+
+    def _start_cataclysm_audio(self):
+        if self.self_test or self.mute_all_audio or not self.ritual_audio_enabled:
+            return
+        sdir = WORLDS_DIR / self.theme / "sounds"
+        p = sdir / "cataclysm_loop_custom.wav"
+        if not p.exists():
+            p = sdir / "cataclysm_loop.wav"
+        if not p.exists():
+            return
+        try:
+            self.ambient_audio_playing = False
+            winsound.PlaySound(str(p), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+            self.cataclysm_audio_playing = True
+        except Exception:
+            pass
+
+    def _stop_cataclysm_audio(self):
+        if self.cataclysm_audio_playing:
+            try:
+                winsound.PlaySound(None, winsound.SND_PURGE)
+            except Exception:
+                pass
+            self.cataclysm_audio_playing = False
+
+    def _end_cataclysm_all(self):
+        """Ironclad cleanup for every Cataclysm layer (audio, ruined wallpaper, desktop icons, particles)."""
+        self.aftermath_active = False
+        self._poss_triggered_fx = False
+        self._stop_cataclysm_audio()
+        self._clear_cataclysm()
+        if HAS_ALPHA:
+            ao.desktop_icons_restore()
+            ao.cataclysm_wallpaper_restore()
+        self._sync_ambient_audio()
+
+    def _shake_active_window(self, amp: int = 8):
+        """Non-blocking, exact-restore earthquake rattle on the foreground non-maximized user app window."""
+        if self.self_test or not HAS_ALPHA or self._shake_busy:
+            return
+        info = ao.get_shakeable_foreground_window()
+        if not info:
+            return
+        hwnd, x0, y0 = info
+        self._shake_busy = True
+        a = max(3, int(amp))
+        steps = [
+            (a, -a // 2),
+            (-a, a // 2),
+            (int(a * 0.65), -a // 3),
+            (-int(a * 0.45), a // 4),
+            (0, 0),
+        ]
+
+        def _do(idx: int):
+            if not self.running or idx >= len(steps):
+                ao.move_window_safe(hwnd, x0, y0)
+                self._shake_busy = False
+                return
+            dx, dy = steps[idx]
+            ao.move_window_safe(hwnd, x0 + dx, y0 + dy)
+            if idx + 1 < len(steps):
+                self.root.after(28, lambda: _do(idx + 1))
+            else:
+                self._shake_busy = False
+
+        _do(0)
+
+    def _spawn_berserk_tendril(self, mx: int, my: int):
+        """Dark crimson-black astral tendril creeping inward from the nearest screen edge toward the live cursor!"""
+        if len(self.cataclysm_fx) >= 42:
+            return
+        self._ensure_visible()
+        w, h = float(self.vw), float(self.vh)
+        edges = [(0.0, float(my)), (w, float(my)), (float(mx), 0.0), (float(mx), h - 60.0)]
+        sx, sy = min(edges, key=lambda pt: math.hypot(pt[0] - mx, pt[1] - my))
+        # Reach 68% of the way toward the cursor so it feels menacingly alive!
+        tx = sx + (mx - sx) * 0.68
+        ty = sy + (my - sy) * 0.68
+        pts = self._make_jagged_pts(sx, sy, tx, ty, segs=7, jitter=20.0)
+        c1 = self.canvas.create_line(*pts, fill="#120306", width=7)
+        c2 = self.canvas.create_line(*pts, fill="#C81424", width=2)
+        self.cataclysm_fx.append(CataclysmFX("flash_bolt", [c1, c2], sx, sy, 0.0, 0.0, 0.72, ("#FF4254", "#C81424", "#680812", "#120306")))
 
     def _pick_cataclysm_margin_x(self, margin_frac: float = 0.24) -> float:
         if random.random() < 0.5:
@@ -1950,10 +2047,11 @@ class CursorVFXOverlay:
             self.cataclysm_fx.append(CataclysmFX("drift", [c1, c2], x, y, vx, vy, random.uniform(1.3, 2.3), ("#FFF2B2", "#FFD044", "#FF7B1C", "#662C06")))
 
     def _trigger_cataclysm_surge(self):
-        """Every ~5s during the 25s Aftermath, unleash a dramatic lore-accurate World Cataclysm Strike!"""
+        """Every ~5s during the 25s Aftermath, unleash a dramatic lore-accurate World Cataclysm Strike + room power-flicker + window shake!"""
         self._ensure_visible()
         if self.alpha_stage:
-            self.alpha_stage.aftermath.pulse_surge()
+            self.alpha_stage.aftermath.pulse_surge(backlight_flicker=True)
+        self._shake_active_window(amp=8)
         w, h = float(self.vw), float(self.vh)
         th = self.theme
 
@@ -2518,8 +2616,7 @@ class CursorVFXOverlay:
                 self.alpha_stage.aftermath.cancel()
             if self.curse_until > 0.0 or self.aftermath_active:
                 self.curse_until = 0.0
-                self.aftermath_active = False
-                self._clear_cataclysm()
+                self._end_cataclysm_all()
                 self.last_fg_check_t = 0.0
                 if self.alpha_stage:
                     self.alpha_stage.taskbar.set_telemetry_override("", False)
@@ -3004,8 +3101,7 @@ class CursorVFXOverlay:
                     self.alpha_stage.set_corners_hidden(True)
                     self.alpha_stage.horizon.set_paused(True)
                     self.alpha_stage.taskbar.set_paused(True)
-                self.aftermath_active = False
-                self._sync_ambient_audio()
+                self._end_cataclysm_all()
                 self._ensure_hidden()
             elif not fs_busy and self.fullscreen_paused:
                 self.fullscreen_paused = False
@@ -3184,6 +3280,20 @@ class CursorVFXOverlay:
                 dist = math.hypot(mx - self.last_mx, my - self.last_my)
                 if dist >= MOVE_THRESHOLD_PX and (now - self.last_spawn_t) >= SPAWN_COOLDOWN_S:
                     if now < self.curse_until:
+                        poss_now = bool(self.alpha_stage and self.alpha_stage.aftermath.is_possession_active())
+                        if poss_now and self.theme == "daredevil":
+                            # Daredevil Blinded Sonar-Only Mode: mouse movement emits bright crimson radar rings piercing pitch blackness!
+                            if len(self.rings) < MAX_RINGS and (now - self.last_poss_fx_t) >= 0.09:
+                                self.last_poss_fx_t = now
+                                rid = self.canvas.create_oval(mx - 8, my - 8, mx + 8, my + 8, outline="#FF3B44", width=2)
+                                self.rings.append(ShockRing(rid, [], float(mx), float(my), max_r=185.0, life=0.68, ramp=self.cfg["ring_ramp"]))
+                        elif poss_now and self.theme == "winter" and dist > 6.0 and (now - self.last_poss_fx_t) >= 0.036:
+                            # Winter Frozen Cursor Drag: subtle 38% icy pull-back resistance (100% escapable & Esc cancels!)
+                            self.last_poss_fx_t = now
+                            fx = int(self.last_mx + (mx - self.last_mx) * 0.62) + self.vx
+                            fy = int(self.last_my + (my - self.last_my) * 0.62) + self.vy
+                            self.user32.SetCursorPos(fx, fy)
+                            mx, my = fx - self.vx, fy - self.vy
                         # 25s Living Cataclysm Aftermath: unstable crackling world-storm trail sparks!
                         for k_c in range(2):
                             ang_c = random.uniform(0.0, math.tau)
@@ -3406,9 +3516,13 @@ class CursorVFXOverlay:
             if now < self.curse_until and not crisis_now:
                 if not self.aftermath_active:
                     self.aftermath_active = True
+                    self._poss_triggered_fx = False
+                    if HAS_ALPHA:
+                        ao.desktop_icons_restore()
                     if self.alpha_stage:
                         self.alpha_stage.aftermath.start(max(2.0, self.curse_until - now))
-                    self.next_cataclysm_surge_t = now + 1.3
+                    self._start_cataclysm_audio()
+                    self.next_cataclysm_surge_t = now + 1.5
                     self.last_cataclysm_spawn_t = now
                     for _ in range(10):
                         self._spawn_cataclysm_item(preseed=True)
@@ -3418,8 +3532,21 @@ class CursorVFXOverlay:
                 if now >= self.next_cataclysm_surge_t:
                     self._trigger_cataclysm_surge()
                     self.next_cataclysm_surge_t = now + random.uniform(4.8, 6.2)
+
+                # Interactive mid-Cataclysm 4th-Wall Possession triggers (quake / slashes / creeping tendrils!)
+                if self.alpha_stage and self.alpha_stage.aftermath.is_possession_active():
+                    if not self._poss_triggered_fx:
+                        self._poss_triggered_fx = True
+                        if self.theme in ("doom", "onepiece", "eldenring", "sekiro"):
+                            self._shake_active_window(amp=10)
+                            self.alpha_stage.aftermath.pulse_surge(backlight_flicker=True)
+                        if self.theme in ("sekiro", "winter", "onepiece", "eldenring"):
+                            self._trigger_cataclysm_surge()
+                    if self.theme == "berserk" and (now - self.last_poss_fx_t) >= 0.42:
+                        self.last_poss_fx_t = now
+                        self._spawn_berserk_tendril(mx, my)
             elif self.aftermath_active and now >= self.curse_until:
-                self.aftermath_active = False
+                self._end_cataclysm_all()
                 self.last_fg_check_t = 0.0
 
             # Full-screen ambient world particles (independent of mouse; capped cleanly in Study Sanctuary!)
@@ -3483,6 +3610,11 @@ class CursorVFXOverlay:
         if not self.running:
             return
         self.running = False
+        self._stop_cataclysm_audio()
+        if HAS_ALPHA:
+            ao.desktop_icons_restore()
+            ao.cataclysm_wallpaper_restore()
+            ao.backlight_restore()
         if self.ambient_audio_playing:
             try:
                 winsound.PlaySound(None, winsound.SND_PURGE)
