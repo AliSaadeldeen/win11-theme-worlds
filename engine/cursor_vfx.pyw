@@ -297,7 +297,6 @@ DEFAULT_PREFS = {
     "taskbar_glass": "dynamic",
     "taskbar_rim": True,
     "taskbar_telemetry": True,
-    "taskbar_start_icon": True,
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
@@ -330,7 +329,7 @@ def load_vfx_prefs() -> dict:
                 for k in (
                     "events_auto", "event_sound", "shake", "autopause",
                     "vol_hud", "brightness_hud", "scroll_vfx", "circle_vortex",
-                    "taskbar_rim", "taskbar_telemetry", "taskbar_start_icon",
+                    "taskbar_rim", "taskbar_telemetry",
                     "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
@@ -633,7 +632,6 @@ class CursorVFXOverlay:
         self.taskbar_glass_mode = prefs["taskbar_glass"]
         self.taskbar_rim_enabled = prefs["taskbar_rim"]
         self.taskbar_telemetry_enabled = prefs["taskbar_telemetry"]
-        self.taskbar_start_icon_enabled = prefs["taskbar_start_icon"]
         self.action_banners_enabled = prefs["action_banners"]
         self.corner_frame_enabled = prefs["corner_frame"]
         self.ambient_audio_enabled = prefs["ambient_audio"]
@@ -825,7 +823,6 @@ class CursorVFXOverlay:
             self.alpha_stage.taskbar.set_glass_mode(self.taskbar_glass_mode)
             self.alpha_stage.taskbar.set_rim_enabled(self.taskbar_rim_enabled)
             self.alpha_stage.taskbar.set_telemetry_enabled(self.taskbar_telemetry_enabled)
-            self.alpha_stage.taskbar.set_start_icon_enabled(self.taskbar_start_icon_enabled)
         if self.weather_clock_enabled and HAS_ALPHA and not self.self_test:
             self._trigger_weather_refresh()
         if self.ambient_audio_enabled and not self.self_test:
@@ -922,7 +919,6 @@ class CursorVFXOverlay:
             "taskbar_glass": self.taskbar_glass_mode,
             "taskbar_rim": self.taskbar_rim_enabled,
             "taskbar_telemetry": self.taskbar_telemetry_enabled,
-            "taskbar_start_icon": self.taskbar_start_icon_enabled,
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
@@ -1000,7 +996,6 @@ class CursorVFXOverlay:
             "taskbar_glass": self.taskbar_glass_mode,
             "taskbar_rim": self.taskbar_rim_enabled,
             "taskbar_telemetry": self.taskbar_telemetry_enabled,
-            "taskbar_start_icon": self.taskbar_start_icon_enabled,
             "media_hud": self.media_hud_enabled,
             "battery_hud": self.battery_hud_enabled,
             "audio_horizon": self.audio_horizon_enabled,

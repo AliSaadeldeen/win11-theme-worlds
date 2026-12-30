@@ -2434,109 +2434,13 @@ def render_taskbar_telemetry_hbitmap(world: str, cpu_pct: int, ram_pct: int, ove
     return res
 
 
-# Opaque ARGB (0xAARRGGBB) smoky backing matching apply_world.ps1 Dark2 taskbar tint
-WORLD_START_BG_ARGB = {
-    "berserk":     0xFF340C12,
-    "winter":      0xFF0E243B,
-    "doom":        0xFF0D2C1B,
-    "daredevil":   0xFF300B0F,
-    "tva":         0xFF36230E,
-    "onepiece":    0xFF1E1B36,
-    "inscryption": 0xFF17261D,
-    "sekiro":      0xFF311217,
-    "eldenring":   0xFF0D2A2C,
-}
-
-
-def _start_tint_enabled() -> bool:
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
-            val, _t = winreg.QueryValueEx(k, "ColorPrevalence")
-            return int(val) != 0
-    except Exception:
-        return True
-
-
-def render_start_button_hbitmap(world: str, size: int = 32, hovered: bool = False) -> tuple[int, int, int]:
-    """Render a crisp click-through 32-bit per-pixel alpha World-Colored 4-Pane Start Button Crest."""
-    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
-    w = h = max(26, int(size))
-    bmp, gfx = _create_gp_canvas(w, h)
-    rt = get_rt()
-
-    ac = st["accent"]
-    ac2 = st["accent2"]
-    bg_core = WORLD_START_BG_ARGB.get(world, 0xFF1C1E26) if _start_tint_enabled() else 0xFF1F2026
-    if hovered:
-        # Subtle Fluent highlight lift on hover
-        r = min(255, ((bg_core >> 16) & 0xFF) + 18)
-        g = min(255, ((bg_core >> 8) & 0xFF) + 18)
-        b = min(255, (bg_core & 0xFF) + 18)
-        bg_core = 0xFF000000 | (r << 16) | (g << 8) | b
-
-    # Seamless backing tile concealing stock blue Windows squares with feathered 1px edge
-    br_bg = ctypes.c_void_p(0)
-    rt.gp.GdipCreateSolidFill(bg_core, ctypes.byref(br_bg))
-    rt.gp.GdipFillRectangle(gfx, br_bg, 2.0, 2.0, float(w - 4), float(h - 4))
-    rt.gp.GdipDeleteBrush(br_bg)
-
-    if hovered:
-        # Soft luminous accent aura + crisp Fluent border on hover
-        br_gl = ctypes.c_void_p(0)
-        p_bd = ctypes.c_void_p(0)
-        rt.gp.GdipCreateSolidFill((ac & 0x00FFFFFF) | 0x30000000, ctypes.byref(br_gl))
-        rt.gp.GdipFillRectangle(gfx, br_gl, 1.0, 1.0, float(w - 2), float(h - 2))
-        rt.gp.GdipDeleteBrush(br_gl)
-        rt.gp.GdipCreatePen1((ac & 0x00FFFFFF) | 0xCC000000, 1.2, 2, ctypes.byref(p_bd))
-        rt.gp.GdipDrawRectangle(gfx, p_bd, 1.5, 1.5, float(w - 3), float(h - 3))
-        rt.gp.GdipDeletePen(p_bd)
-
-    # Crisp 4-pane Windows 11 Start logo in the world's bespoke 2-tone palette
-    pad = 6.0
-    gap = 2.0
-    pane = (w - 2.0 * pad - gap) * 0.5
-    p1 = (ac & 0x00FFFFFF) | 0xFF000000
-    p2 = (ac2 & 0x00FFFFFF) | 0xFF000000
-    hi = 0x46FFFFFF if hovered else 0x2CFFFFFF
-
-    br1 = ctypes.c_void_p(0)
-    br2 = ctypes.c_void_p(0)
-    br_hi = ctypes.c_void_p(0)
-    rt.gp.GdipCreateSolidFill(p1, ctypes.byref(br1))
-    rt.gp.GdipCreateSolidFill(p2, ctypes.byref(br2))
-    rt.gp.GdipCreateSolidFill(hi, ctypes.byref(br_hi))
-
-    x0, y0 = pad, pad
-    x1, y1 = pad + pane + gap, pad + pane + gap
-    # Top-Left (primary accent) & Bottom-Right (primary accent)
-    rt.gp.GdipFillRectangle(gfx, br1, x0, y0, pane, pane)
-    rt.gp.GdipFillRectangle(gfx, br1, x1, y1, pane, pane)
-    # Top-Right & Bottom-Left (harmonized secondary accent)
-    rt.gp.GdipFillRectangle(gfx, br2, x1, y0, pane, pane)
-    rt.gp.GdipFillRectangle(gfx, br2, x0, y1, pane, pane)
-    # Subtle glass specular sheen along top edge of top panes
-    rt.gp.GdipFillRectangle(gfx, br_hi, x0, y0, pane, 2.0)
-    rt.gp.GdipFillRectangle(gfx, br_hi, x1, y0, pane, 2.0)
-
-    rt.gp.GdipDeleteBrush(br1)
-    rt.gp.GdipDeleteBrush(br2)
-    rt.gp.GdipDeleteBrush(br_hi)
-
-    res = _gp_bitmap_to_hbitmap(bmp)
-    rt.gp.GdipDeleteGraphics(gfx)
-    rt.gp.GdipDisposeImage(bmp)
-    return res
-
-
 class TaskbarAtmosphereManager:
-    """Pure-stdlib live Taskbar Glass (SWCA), Luminous World Rim, Lore Telemetry Pill & Start Button Crest."""
+    """Pure-stdlib live Taskbar Glass (SWCA), Luminous World Rim, and Lore Telemetry Pill."""
     def __init__(self, theme: str):
         self.theme = theme
         self.glass_mode = "off"   # "off" | "clear" | "acrylic" | "dynamic"
         self.rim_enabled = False
         self.telemetry_enabled = False
-        self.start_icon_enabled = False
         self.paused = False
 
         self.rim_win: AlphaLayeredWindow | None = None
@@ -2544,15 +2448,9 @@ class TaskbarAtmosphereManager:
         self.tel_win: AlphaLayeredWindow | None = None
         self.tel_override_text = ""
         self.tel_override_corrupt = False
-        self.start_win: AlphaLayeredWindow | None = None
-        self._start_hovered = False
-        self._start_xy: tuple[int, int] | None = None
-        self._start_tint_state: bool | None = None
         self.last_glass_t = 0.0
         self.last_tel_t = 0.0
         self.last_rim_t = 0.0
-        self.last_start_t = 0.0
-        self.last_start_z_t = 0.0
         self._prev_cpu: tuple[int, int, int] | None = None
         self._swca = None
         try:
@@ -2682,37 +2580,6 @@ class TaskbarAtmosphereManager:
         else:
             self.last_tel_t = 0.0
 
-    def set_start_icon_enabled(self, enabled: bool):
-        self.start_icon_enabled = bool(enabled)
-        if not self.start_icon_enabled and self.start_win:
-            self.start_win.destroy()
-            self.start_win = None
-            self._start_xy = None
-        else:
-            self.last_start_t = 0.0
-
-    def _start_button_rect(self) -> tuple[int, int, int, int] | None:
-        try:
-            u32 = get_rt().u32
-            tb = u32.FindWindowW("Shell_TrayWnd", None)
-            if not tb or not u32.IsWindowVisible(tb):
-                return None
-            sh = u32.GetSystemMetrics(1)
-            rc_tb = RECT()
-            if not u32.GetWindowRect(tb, ctypes.byref(rc_tb)) or rc_tb.top >= sh - 4:
-                return None
-            st = u32.FindWindowExW(tb, None, "Start", None)
-            if not st:
-                return None
-            rc = RECT()
-            if not u32.GetWindowRect(st, ctypes.byref(rc)):
-                return None
-            if (rc.right - rc.left) < 20 or (rc.bottom - rc.top) < 20 or rc.top >= sh - 4:
-                return None
-            return int(rc.left), int(rc.top), int(rc.right), int(rc.bottom)
-        except Exception:
-            return None
-
     def set_telemetry_override(self, text: str = "", corrupt: bool = False):
         if text != self.tel_override_text or corrupt != self.tel_override_corrupt:
             self.tel_override_text = text
@@ -2730,13 +2597,10 @@ class TaskbarAtmosphereManager:
                 self.rim_win.hide()
             if self.tel_win:
                 self.tel_win.hide()
-            if self.start_win:
-                self.start_win.hide()
         else:
             self.last_glass_t = 0.0
             self.last_rim_t = 0.0
             self.last_tel_t = 0.0
-            self.last_start_t = 0.0
 
     def _has_widgets_button(self) -> bool:
         try:
@@ -2811,39 +2675,6 @@ class TaskbarAtmosphereManager:
                     self.tel_win.set_bitmap(hb, iw, ih, tx, ty, alpha=236)
                     self.tel_win.update(alpha=236, x=tx, y=ty, raise_top=True)
 
-        # 4. World-Colored Start Button Crest — 100% click-through 32-bit per-pixel alpha badge tracking Start rect!
-        if self.start_icon_enabled and (now - self.last_start_t) >= 0.09:
-            self.last_start_t = now
-            src = self._start_button_rect()
-            if not src:
-                if self.start_win:
-                    self.start_win.hide()
-            else:
-                sl, st_y, sr, sb = src
-                sz = 32
-                sx = sl + ((sr - sl) - sz) // 2
-                sy = st_y + ((sb - st_y) - sz) // 2
-                pt = POINT()
-                get_rt().u32.GetCursorPos(ctypes.byref(pt))
-                hov = (sl <= pt.x <= sr and st_y <= pt.y <= sb)
-                tint_now = _start_tint_enabled()
-                need_bmp = (self.start_win is None) or (hov != self._start_hovered) or (tint_now != self._start_tint_state)
-                if need_bmp:
-                    hb, iw, ih = render_start_button_hbitmap(self.theme, size=sz, hovered=hov)
-                    if hb:
-                        if self.start_win is None:
-                            self.start_win = AlphaLayeredWindow()
-                        self._start_hovered = hov
-                        self._start_tint_state = tint_now
-                        self._start_xy = (sx, sy)
-                        self.last_start_z_t = now
-                        self.start_win.set_bitmap(hb, iw, ih, sx, sy, alpha=255)
-                        self.start_win.update(alpha=255, x=sx, y=sy, raise_top=True)
-                elif (sx, sy) != self._start_xy or (now - self.last_start_z_t) >= 0.35 or not self.start_win.visible:
-                    self._start_xy = (sx, sy)
-                    self.last_start_z_t = now
-                    self.start_win.update(alpha=255, x=sx, y=sy, raise_top=True)
-
     def destroy(self):
         if self.glass_mode != "off":
             self._apply_swca(0, 0, 0)
@@ -2853,9 +2684,6 @@ class TaskbarAtmosphereManager:
         if self.tel_win:
             self.tel_win.destroy()
             self.tel_win = None
-        if self.start_win:
-            self.start_win.destroy()
-            self.start_win = None
 
 
 # =============================================================================

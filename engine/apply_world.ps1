@@ -134,14 +134,14 @@ function Set-LockScreenImageNative([string]$ImagePath) {
 
 Write-Host "Applying $($spec.Label) native Windows 11 theme..." -ForegroundColor Cyan
 
-# Dark mode + smoky dark world-tinted Taskbar (respects Taskbar Studio preference, default ON) & clean dark Title Bars
-$taskbarTintVal = 1
+# Dark mode + high-contrast smoky neutral dark Taskbar by default (opt-in world tint via Taskbar Studio)
+$taskbarTintVal = 0
 $prefsPath = Join-Path $EngineDir 'backups\vfx_prefs.json'
 if (Test-Path $prefsPath) {
     try {
         $pObj = Get-Content -Path $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($null -ne $pObj.taskbar_world_tint -and -not [bool]$pObj.taskbar_world_tint) {
-            $taskbarTintVal = 0
+        if ($null -ne $pObj.taskbar_world_tint -and [bool]$pObj.taskbar_world_tint) {
+            $taskbarTintVal = 1
         }
     } catch {}
 }

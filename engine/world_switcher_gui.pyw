@@ -40,9 +40,8 @@ DEFAULT_VFX_PREFS = {
     "taskbar_glass": "dynamic",
     "taskbar_rim": True,
     "taskbar_telemetry": True,
-    "taskbar_start_icon": True,
-    "taskbar_world_tint": True,
-    "taskbar_auto_icons": True,
+    "taskbar_world_tint": False,
+    "taskbar_auto_icons": False,
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
@@ -66,8 +65,8 @@ PRESETS = {
         "intensity": "whisper",
         "events_auto": False, "event_sound": False, "shake": False, "autopause": True,
         "vol_hud": True, "brightness_hud": True, "scroll_vfx": False, "circle_vortex": False,
-        "taskbar_glass": "dynamic", "taskbar_rim": True, "taskbar_telemetry": False, "taskbar_start_icon": True,
-        "taskbar_world_tint": True, "taskbar_auto_icons": True,
+        "taskbar_glass": "dynamic", "taskbar_rim": True, "taskbar_telemetry": False,
+        "taskbar_world_tint": False, "taskbar_auto_icons": False,
         "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": False,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False, "mute_all_audio": False,
@@ -77,8 +76,8 @@ PRESETS = {
         "intensity": "balanced",
         "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
         "vol_hud": True, "brightness_hud": True, "scroll_vfx": True, "circle_vortex": True,
-        "taskbar_glass": "dynamic", "taskbar_rim": True, "taskbar_telemetry": True, "taskbar_start_icon": True,
-        "taskbar_world_tint": True, "taskbar_auto_icons": True,
+        "taskbar_glass": "dynamic", "taskbar_rim": True, "taskbar_telemetry": True,
+        "taskbar_world_tint": False, "taskbar_auto_icons": False,
         "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
@@ -88,8 +87,8 @@ PRESETS = {
         "intensity": "storm",
         "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
         "vol_hud": True, "brightness_hud": True, "scroll_vfx": True, "circle_vortex": True,
-        "taskbar_glass": "acrylic", "taskbar_rim": True, "taskbar_telemetry": True, "taskbar_start_icon": True,
-        "taskbar_world_tint": True, "taskbar_auto_icons": True,
+        "taskbar_glass": "acrylic", "taskbar_rim": True, "taskbar_telemetry": True,
+        "taskbar_world_tint": False, "taskbar_auto_icons": False,
         "action_banners": True, "corner_frame": True, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
@@ -111,7 +110,7 @@ def load_vfx_prefs() -> dict:
                 for k in (
                     "events_auto", "event_sound", "shake", "autopause",
                     "vol_hud", "brightness_hud", "scroll_vfx", "circle_vortex",
-                    "taskbar_rim", "taskbar_telemetry", "taskbar_start_icon", "taskbar_world_tint", "taskbar_auto_icons",
+                    "taskbar_rim", "taskbar_telemetry", "taskbar_world_tint", "taskbar_auto_icons",
                     "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
@@ -244,7 +243,6 @@ class WorldSwitcherApp:
         self.taskbar_glass_var = tk.StringVar(value=prefs["taskbar_glass"])
         self.taskbar_rim_var = tk.BooleanVar(value=prefs["taskbar_rim"])
         self.taskbar_telemetry_var = tk.BooleanVar(value=prefs["taskbar_telemetry"])
-        self.taskbar_start_icon_var = tk.BooleanVar(value=prefs["taskbar_start_icon"])
         self.taskbar_world_tint_var = tk.BooleanVar(value=prefs["taskbar_world_tint"])
         self.taskbar_auto_icons_var = tk.BooleanVar(value=prefs["taskbar_auto_icons"])
         self.action_banners_var = tk.BooleanVar(value=prefs["action_banners"])
@@ -557,7 +555,6 @@ class WorldSwitcherApp:
             "circle_vortex": self.circle_vortex_var,
             "taskbar_rim": self.taskbar_rim_var,
             "taskbar_telemetry": self.taskbar_telemetry_var,
-            "taskbar_start_icon": self.taskbar_start_icon_var,
             "taskbar_world_tint": self.taskbar_world_tint_var,
             "taskbar_auto_icons": self.taskbar_auto_icons_var,
             "action_banners": self.action_banners_var,
@@ -933,14 +930,13 @@ class WorldSwitcherApp:
         glass_cb.bind("<<ComboboxSelected>>", lambda _e: (self._save_studio_prefs(), self._refresh_intensity_pills()))
 
         tk.Checkbutton(body, text="Living Luminous World Taskbar Rim (top edge aura)", variable=self.taskbar_rim_var, command=lambda: (self._save_studio_prefs(), self._refresh_intensity_pills()), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=2, column=0, columnspan=2, sticky="w", pady=2)
-        tk.Checkbutton(body, text="Bespoke Lore Telemetry Pill (left taskbar zone: Strain/Chill/Reactor/Posture)", variable=self.taskbar_telemetry_var, command=lambda: (self._save_studio_prefs(), self._refresh_intensity_pills()), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
-        tk.Checkbutton(body, text="World-Colored Start Button Crest (click-through, tracks centered/left taskbar)", variable=self.taskbar_start_icon_var, command=lambda: (self._save_studio_prefs(), self._refresh_intensity_pills()), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=4, column=0, columnspan=2, sticky="w", pady=(2, 10))
+        tk.Checkbutton(body, text="Bespoke Lore Telemetry Pill (left taskbar zone: Strain/Chill/Reactor/Posture)", variable=self.taskbar_telemetry_var, command=lambda: (self._save_studio_prefs(), self._refresh_intensity_pills()), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 10))
 
-        # Section 2: Custom World-Themed Pinned Taskbar Icons (backed up automatically!)
-        tk.Label(body, text=f"2. Pinned Taskbar App Icons ({world.title()} World Set - Auto-Backed Up)", bg=PANEL_BG, fg=accent, font=("Segoe UI", 9, "bold")).grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 4))
-        tk.Checkbutton(body, text="Auto-swap pinned taskbar app icons whenever switching worlds", variable=self.taskbar_auto_icons_var, command=lambda: self._save_studio_prefs(), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=6, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        # Section 2: Custom World-Themed Pinned Taskbar Icons (optional, OFF by default, auto-backed up!)
+        tk.Label(body, text=f"2. Pinned Taskbar App Icons ({world.title()} Set - Optional, Off by Default)", bg=PANEL_BG, fg=accent, font=("Segoe UI", 9, "bold")).grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 4))
+        tk.Checkbutton(body, text="Auto-swap pinned taskbar app icons when switching worlds (optional)", variable=self.taskbar_auto_icons_var, command=lambda: self._save_studio_prefs(), bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 4))
         ic_row = tk.Frame(body, bg=PANEL_BG)
-        ic_row.grid(row=7, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        ic_row.grid(row=6, column=0, columnspan=2, sticky="w", pady=(0, 10))
 
         def do_theme_icons():
             n, msg = taskbar_studio.apply_pinned_icons(world, refresh_explorer=True)
@@ -958,7 +954,7 @@ class WorldSwitcherApp:
         tk.Button(ic_row, text="Restore Stock Pinned Icons", command=do_restore_icons, bg="#262836", fg="#E6DCDC", font=("Segoe UI", 8, "bold"), relief="flat", padx=12, pady=6, cursor="hand2").pack(side="left")
 
         # Section 3: Native Win11 Taskbar Layout (0 MB RAM, backed up & restored by Revert_To_Stock.bat)
-        tk.Label(body, text="3. Native Windows 11 Taskbar Layout (0 MB RAM, Auto-Backed Up)", bg=PANEL_BG, fg=accent, font=("Segoe UI", 9, "bold")).grid(row=8, column=0, columnspan=2, sticky="w", pady=(4, 6))
+        tk.Label(body, text="3. Native Windows 11 Taskbar Layout (0 MB RAM, Auto-Backed Up)", bg=PANEL_BG, fg=accent, font=("Segoe UI", 9, "bold")).grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 6))
         align_var = tk.StringVar(value="Center" if cur_lay["align"] == 1 else "Left")
         search_map = {0: "Hidden", 1: "Icon Only", 2: "Search Pill"}
         search_rev = {"Hidden": 0, "Icon Only": 1, "Search Pill": 2}
@@ -968,18 +964,18 @@ class WorldSwitcherApp:
         ah_var = tk.BooleanVar(value=bool(cur_lay["autohide"]))
         tint_var = tk.BooleanVar(value=bool(self.taskbar_world_tint_var.get()))
 
-        tk.Label(body, text="Icon Alignment:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=9, column=0, sticky="w", pady=2)
-        ttk.Combobox(body, textvariable=align_var, values=("Center", "Left"), state="readonly", width=16).grid(row=9, column=1, sticky="w", padx=(10, 0), pady=2)
-        tk.Label(body, text="Search Box:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=10, column=0, sticky="w", pady=2)
-        ttk.Combobox(body, textvariable=search_var, values=("Hidden", "Icon Only", "Search Pill"), state="readonly", width=16).grid(row=10, column=1, sticky="w", padx=(10, 0), pady=2)
+        tk.Label(body, text="Icon Alignment:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=8, column=0, sticky="w", pady=2)
+        ttk.Combobox(body, textvariable=align_var, values=("Center", "Left"), state="readonly", width=16).grid(row=8, column=1, sticky="w", padx=(10, 0), pady=2)
+        tk.Label(body, text="Search Box:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=9, column=0, sticky="w", pady=2)
+        ttk.Combobox(body, textvariable=search_var, values=("Hidden", "Icon Only", "Search Pill"), state="readonly", width=16).grid(row=9, column=1, sticky="w", padx=(10, 0), pady=2)
 
-        tk.Checkbutton(body, text="Show Task View Button", variable=tv_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=11, column=0, sticky="w", pady=2)
-        tk.Checkbutton(body, text="Show Widgets Button", variable=wid_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=11, column=1, sticky="w", padx=(10, 0), pady=2)
-        tk.Checkbutton(body, text="Cinematic Auto-Hide Taskbar (instant)", variable=ah_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=12, column=0, sticky="w", pady=(2, 10))
-        tk.Checkbutton(body, text="Smoky Dark World-Tinted Taskbar (Native Win11)", variable=tint_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=12, column=1, sticky="w", padx=(10, 0), pady=(2, 10))
+        tk.Checkbutton(body, text="Show Task View Button", variable=tv_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=10, column=0, sticky="w", pady=2)
+        tk.Checkbutton(body, text="Show Widgets Button", variable=wid_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=10, column=1, sticky="w", padx=(10, 0), pady=2)
+        tk.Checkbutton(body, text="Cinematic Auto-Hide Taskbar (instant)", variable=ah_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=11, column=0, sticky="w", pady=(2, 10))
+        tk.Checkbutton(body, text="World-Tinted Taskbar Color (optional, off by default)", variable=tint_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=11, column=1, sticky="w", padx=(10, 0), pady=(2, 10))
 
         foot = tk.Frame(body, bg=PANEL_BG)
-        foot.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        foot.grid(row=12, column=0, columnspan=2, sticky="ew", pady=(4, 0))
 
         def do_apply_layout():
             self.taskbar_world_tint_var.set(tint_var.get())

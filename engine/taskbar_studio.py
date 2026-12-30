@@ -310,7 +310,7 @@ def restore_pinned_icons(refresh_explorer: bool = True) -> tuple[int, str]:
 
 
 def is_auto_icons_enabled() -> bool:
-    """Check whether pinned taskbar app icons should auto-swap on world switches (default True)."""
+    """Check whether pinned taskbar app icons should auto-swap on world switches (optional, default False)."""
     prefs_p = BACKUPS_DIR / "vfx_prefs.json"
     try:
         if prefs_p.exists():
@@ -319,7 +319,7 @@ def is_auto_icons_enabled() -> bool:
                 return data["taskbar_auto_icons"]
     except Exception:
         pass
-    return True
+    return False
 
 
 def sync_pinned_icons_if_enabled(world: str, refresh_explorer: bool = False) -> tuple[int, str]:

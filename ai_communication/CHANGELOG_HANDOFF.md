@@ -24,7 +24,17 @@
 
 ## Updates Log
 
-### [2026-12-30 20:26 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 20:33 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Removed the experimental Start-button overlay (Windows 11 24H2's hidden legacy `Start` child window lags behind the live XAML centered icon strip when apps open/close!) and reverted **World-Tinted Taskbar Color** (`taskbar_world_tint`) and **Auto-Swapped Pinned Taskbar Icons** (`taskbar_auto_icons`) to **optional & OFF by default** inside *Taskbar Studio* — restoring crisp high-contrast neutral dark charcoal taskbar + recognizable stock app icons (so the glowing Luminous World Rim, Lore Telemetry Pill, and world accents pop cleanly without color-overload or UWP/Win32 icon mismatch!).
+- **Files Changed**:
+  - `engine/alpha_overlay.py` & `engine/cursor_vfx.pyw` — Completely removed the Start-button overlay (`render_start_button_hbitmap`, `start_win`, `taskbar_start_icon`).
+  - `engine/apply_world.ps1` — Restored default `Personalize\ColorPrevalence=0` (high-contrast neutral dark charcoal taskbar), only setting `1` if the user explicitly opts in to `taskbar_world_tint: true` in *Taskbar Studio*.
+  - `engine/taskbar_studio.py` & `engine/world_switcher_gui.pyw` — Set both `taskbar_world_tint` and `taskbar_auto_icons` to `False` by default across `DEFAULT_VFX_PREFS`, `PRESETS`, and `is_auto_icons_enabled()`, keeping both available as opt-in checkboxes in *Taskbar Studio*.
+- **Config / Schema / Asset Notes**: Restored user's 3 pinned shortcuts (`File Explorer`, `Microsoft Edge`, `Telegram`) back to stock icons and `Personalize\ColorPrevalence=0`.
+- **Verified**: `py_compile`, PowerShell AST parse on `apply_world.ps1`, `Personalize\ColorPrevalence=0`, `world_switcher_gui.pyw --self-test`, and `cursor_vfx.pyw --theme sekiro --ambient --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Do NOT overlay the Windows 11 24H2 Start button using legacy `FindWindowExW("Start")` coordinates — XAML shifts the real Start button independently of the hidden legacy HWND! Keep neutral dark charcoal taskbar (`ColorPrevalence=0`) and stock pinned icons as the crisp high-contrast default.
+
+### [2026-12-30 20:26 +02:00] — Ali's Agent (Antigravity) — `dbbcc1f`
 - **Summary**: Added the live **World-Colored Windows 11 Start Button Crest** inside `TaskbarAtmosphereManager` — a 100% click-through (`WS_EX_TRANSPARENT`), zero-DLL-patching 32-bit per-pixel alpha 4-pane Start crest (`32×32`) that tracks the real Windows 11 Start button coordinates via `0.005ms` pure-Win32 `FindWindowExW(Shell_TrayWnd, None, "Start", None)` (works on Centered OR Left-aligned taskbars, auto-tracks when opening/closing apps, lifts with a native Fluent glow on hover, adapts automatically to smoky-tinted vs dark-grey taskbars, and vanishes cleanly on fullscreen/pause/auto-hide/exit).
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `WORLD_START_BG_ARGB`, `_start_tint_enabled()`, `render_start_button_hbitmap()` (bespoke 2-tone per-world 4-pane Start crest + hover highlight), and `TaskbarAtmosphereManager._start_button_rect()` / `set_start_icon_enabled()` / live tracking in `tick()`.
