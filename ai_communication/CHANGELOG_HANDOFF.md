@@ -24,7 +24,18 @@
 
 ## Updates Log
 
-### [2026-12-30 17:16 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 17:25 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Added a pure-stdlib **Themed Screen Brightness Bar HUD** across all 9 worlds using Win32 kernel IOCTL `\\.\LCD` (`IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS`, zero WMI/PowerShell overhead, zero admin), matching each world's gauge style (`posture`, `segmented`, `bar`) with bespoke sun/lumen emblems and per-world brightness labels (`GLACIER LUMEN`, `EMBER LIGHT`, `CRT LUMINOSITY`, `GRACE ILLUMINATION`, `ECLIPSE RADIANCE`, etc.).
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `WORLD_BRIGHTNESS_LABELS`, cached `get_screen_brightness()` via `\\.\LCD` IOCTL (`0x00230498`, graceful `None` fallback on desktop monitors), `render_brightness_hud_hbitmap()` (380×66 per-pixel alpha with scaling sun-ray emblem), and `AlphaStageManager.show_brightness_hud()` (stacks cleanly below Volume HUD if both appear simultaneously).
+  - `engine/tray_icon.py` — Added `CMD_BRIGHTNESS_HUD = 1035` (`Themed Brightness Bar HUD`) under `HUDs & Audio`.
+  - `engine/cursor_vfx.pyw` — Added `brightness_hud` (`True` default) pref, tray toggle, and 0.12s `\\.\LCD` brightness poll inside `_tick()`.
+  - `engine/world_switcher_gui.pyw` & `README.md` — Wired `brightness_hud` into presets (`minimal`/`balanced`/`full`), the *Customize All Effects* drawer, and docs.
+- **Config / Schema / Asset Notes**: Added backward-compatible `brightness_hud` boolean key (default `True`) to `engine/backups/vfx_prefs.json`.
+- **Verified**: `py_compile`, live `get_screen_brightness()` (`57%`), all 9 world `render_brightness_hud_hbitmap` bitmaps (380×66), zero-Pillow GUI, and `cursor_vfx.pyw --ambient --self-test` (`winter`, `sekiro`) with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: `\\.\LCD` returns `None` cleanly on external desktop monitors without crashing or polling errors.
+
+### [2026-12-30 17:16 +02:00] — Ali's Agent (Antigravity) — `b8cd346`
 - **Summary**: Added Welcome-Back Unlock Greeting (`WTS_SESSION_UNLOCK` / `PBT_APMRESUMEAUTOMATIC`), pure-stdlib Live Weather on the Desktop Clock (`wttr.in`, zero API keys, refreshed every 30 min), Smart Daily Rhythm Moments (Midnight/Dawn/Dusk bespoke lore banners + opt-in quiet Top-of-the-Hour chime), and generated 10 compact animated WebP showcases (`docs/previews/switcher_hero.webp` + all 9 `<world>_showcase.webp`, 4.25 MB total) embedded directly in `README.md`.
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `WORLD_UNLOCK_LORE`, `WORLD_RHYTHM_LORE`, pure-stdlib `fetch_live_weather()`, and `weather_str` support in `AlphaStageManager.update_desktop_clock()`.

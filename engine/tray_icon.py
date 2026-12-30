@@ -91,6 +91,7 @@ CMD_FOCUS_25 = 1031
 CMD_FOCUS_50 = 1032
 CMD_FOCUS_5 = 1033
 CMD_FOCUS_CANCEL = 1034
+CMD_BRIGHTNESS_HUD = 1035
 CMD_SESSION_UNLOCK = 1098
 CMD_USB_ARRIVED = 1099
 CMD_VOL_UP = 1101
@@ -312,6 +313,7 @@ class NativeTrayIcon:
         add_chk(h_hud, CMD_MUTE_ALL_AUDIO, "Mute All VFX Sounds (Master)", st.get("mute_all_audio", False))
         self.u32.AppendMenuW(h_hud, MF_SEPARATOR, 0, None)
         add_chk(h_hud, CMD_VOL_HUD, "Themed Volume Bar HUD", st.get("vol_hud", True))
+        add_chk(h_hud, CMD_BRIGHTNESS_HUD, "Themed Brightness Bar HUD", st.get("brightness_hud", True))
         add_chk(h_hud, CMD_MEDIA_HUD, "Now-Playing Media Card", st.get("media_hud", True))
         add_chk(h_hud, CMD_AUDIO_HORIZON, "Living Audio Horizon (Visualizer)", st.get("audio_horizon", True))
         add_chk(h_hud, CMD_BATTERY_HUD, "Battery & Charger Lore Alerts", st.get("battery_hud", True))

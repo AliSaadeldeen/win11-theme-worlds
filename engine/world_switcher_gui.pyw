@@ -34,6 +34,7 @@ DEFAULT_VFX_PREFS = {
     "shake": True,
     "autopause": True,
     "vol_hud": True,
+    "brightness_hud": True,
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
@@ -55,7 +56,7 @@ PRESETS = {
     "minimal": {
         "intensity": "whisper",
         "events_auto": False, "event_sound": False, "shake": False, "autopause": True,
-        "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
+        "vol_hud": True, "brightness_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": False,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": False, "mute_all_audio": False,
         "unlock_greeting": True, "weather_clock": True, "daily_rhythm": False, "hourly_chime": False,
@@ -63,7 +64,7 @@ PRESETS = {
     "balanced": {
         "intensity": "balanced",
         "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
-        "vol_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
+        "vol_hud": True, "brightness_hud": True, "action_banners": True, "corner_frame": False, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
         "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
@@ -71,7 +72,7 @@ PRESETS = {
     "full": {
         "intensity": "storm",
         "events_auto": True, "event_sound": False, "shake": True, "autopause": True,
-        "vol_hud": True, "action_banners": True, "corner_frame": True, "ambient_audio": False,
+        "vol_hud": True, "brightness_hud": True, "action_banners": True, "corner_frame": True, "ambient_audio": False,
         "media_hud": True, "battery_hud": True, "audio_horizon": True,
         "desktop_clock": True, "study_mode": True, "key_foley": False, "micro_echoes": True, "mute_all_audio": False,
         "unlock_greeting": True, "weather_clock": True, "daily_rhythm": True, "hourly_chime": False,
@@ -89,7 +90,7 @@ def load_vfx_prefs() -> dict:
                     prefs["intensity"] = data["intensity"]
                 for k in (
                     "events_auto", "event_sound", "shake", "autopause",
-                    "vol_hud", "action_banners", "corner_frame", "ambient_audio",
+                    "vol_hud", "brightness_hud", "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
                     "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
@@ -205,6 +206,7 @@ class WorldSwitcherApp:
         self.shake_var = tk.BooleanVar(value=prefs["shake"])
         self.autopause_var = tk.BooleanVar(value=prefs["autopause"])
         self.vol_hud_var = tk.BooleanVar(value=prefs["vol_hud"])
+        self.brightness_hud_var = tk.BooleanVar(value=prefs["brightness_hud"])
         self.action_banners_var = tk.BooleanVar(value=prefs["action_banners"])
         self.corner_frame_var = tk.BooleanVar(value=prefs["corner_frame"])
         self.ambient_audio_var = tk.BooleanVar(value=prefs["ambient_audio"])
@@ -508,6 +510,7 @@ class WorldSwitcherApp:
             "shake": self.shake_var,
             "autopause": self.autopause_var,
             "vol_hud": self.vol_hud_var,
+            "brightness_hud": self.brightness_hud_var,
             "action_banners": self.action_banners_var,
             "corner_frame": self.corner_frame_var,
             "ambient_audio": self.ambient_audio_var,
@@ -607,6 +610,7 @@ class WorldSwitcherApp:
             ]),
             ("Live Desktop HUDs", [
                 ("Themed Volume Bar HUD (No Win11 OSD)", self.vol_hud_var),
+                ("Themed Screen Brightness Bar HUD", self.brightness_hud_var),
                 ("Now-Playing Media Card (Spotify/YT)", self.media_hud_var),
                 ("Living Audio Horizon (Visualizer)", self.audio_horizon_var),
                 ("Battery & Charger Lore Alerts", self.battery_hud_var),

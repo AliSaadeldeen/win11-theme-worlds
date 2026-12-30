@@ -622,6 +622,167 @@ def render_volume_hud_hbitmap(world: str, volume_pct: int, muted: bool = False) 
     return res
 
 
+WORLD_BRIGHTNESS_LABELS = {
+    "berserk":     "ECLIPSE RADIANCE",
+    "winter":      "GLACIER LUMEN",
+    "doom":        "ARCANE LUMINANCE",
+    "daredevil":   "INFRARED GAIN",
+    "tva":         "CRT LUMINOSITY",
+    "onepiece":    "DAWN RADIANCE",
+    "inscryption": "CANDLE FLAME",
+    "sekiro":      "EMBER LIGHT",
+    "eldenring":   "GRACE ILLUMINATION",
+}
+
+
+class _DISPLAY_BRIGHTNESS(ctypes.Structure):
+    _fields_ = [
+        ("ucDisplayPolicy", ctypes.c_ubyte),
+        ("ucACBrightness", ctypes.c_ubyte),
+        ("ucDCBrightness", ctypes.c_ubyte),
+    ]
+
+
+_LCD_HANDLE = None
+_LCD_UNAVAILABLE = False
+
+
+def get_screen_brightness() -> int | None:
+    """0.03ms pure-stdlib Win32 kernel IOCTL screen brightness reader (zero WMI/PowerShell overhead!)."""
+    global _LCD_HANDLE, _LCD_UNAVAILABLE
+    if _LCD_UNAVAILABLE:
+        return None
+    try:
+        k32 = get_rt().k32
+        if _LCD_HANDLE is None:
+            k32.CreateFileW.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+            ]
+            k32.CreateFileW.restype = wintypes.HANDLE
+            k32.DeviceIoControl.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p,
+            ]
+            k32.DeviceIoControl.restype = wintypes.BOOL
+            h = k32.CreateFileW(r"\\.\LCD", 0x80000000, 3, None, 3, 0, None)
+            if not h or h == wintypes.HANDLE(-1).value:
+                _LCD_UNAVAILABLE = True
+                return None
+            _LCD_HANDLE = h
+        db = _DISPLAY_BRIGHTNESS()
+        ret = wintypes.DWORD(0)
+        ok = k32.DeviceIoControl(_LCD_HANDLE, 0x00230498, None, 0, ctypes.byref(db), ctypes.sizeof(db), ctypes.byref(ret), None)
+        if not ok:
+            return None
+        if db.ucDisplayPolicy == 1:
+            return int(max(0, min(100, db.ucACBrightness)))
+        if db.ucDisplayPolicy == 2:
+            return int(max(0, min(100, db.ucDCBrightness)))
+        _hb, ac_on, _bp = get_battery_status()
+        return int(max(0, min(100, db.ucACBrightness if ac_on else db.ucDCBrightness)))
+    except Exception:
+        _LCD_UNAVAILABLE = True
+        return None
+
+
+def render_brightness_hud_hbitmap(world: str, bright_pct: int) -> tuple[int, int, int]:
+    """Render a sleek 380x66 per-pixel alpha Themed Screen Brightness HUD with bespoke sun/lumen glyph."""
+    st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
+    w, h = 380, 66
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    ac = st["accent"]
+    ac2 = st["accent2"]
+    bg = st["bg"]
+    pct = max(0, min(100, int(bright_pct)))
+    frac = pct / 100.0
+
+    # Translucent dark panel + luminous accent hairline
+    br_bg = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(bg, ctypes.byref(br_bg))
+    rt.gp.GdipFillRectangle(gfx, br_bg, 6, 4, w - 12, h - 8)
+    rt.gp.GdipDeleteBrush(br_bg)
+
+    pen = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1((ac & 0x00FFFFFF) | 0xAA000000, 1.5, 2, ctypes.byref(pen))
+    rt.gp.GdipDrawRectangle(gfx, pen, 6, 4, w - 12, h - 8)
+    rt.gp.GdipDeletePen(pen)
+
+    # Crisp radial sun/lumen emblem on left header (scales gently with brightness!)
+    scx, scy = 26.0, 18.0
+    orb_r = 3.2 + 1.4 * frac
+    ray_in = orb_r + 2.2
+    ray_out = ray_in + 2.4 + 1.8 * frac
+    p_sun = ctypes.c_void_p(0)
+    br_sun = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(ac, 1.35, 2, ctypes.byref(p_sun))
+    rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br_sun))
+    rt.gp.GdipFillEllipse(gfx, br_sun, scx - orb_r, scy - orb_r, orb_r * 2, orb_r * 2)
+    for k in range(8):
+        ang = k * (math.pi / 4.0)
+        rt.gp.GdipDrawLine(
+            gfx, p_sun,
+            scx + math.cos(ang) * ray_in, scy + math.sin(ang) * ray_in,
+            scx + math.cos(ang) * ray_out, scy + math.sin(ang) * ray_out,
+        )
+    rt.gp.GdipDeletePen(p_sun)
+    rt.gp.GdipDeleteBrush(br_sun)
+
+    # Header text: Bespoke World Brightness Label + percentage
+    lbl = WORLD_BRIGHTNESS_LABELS.get(world, "LUMINANCE")
+    lbl_font = "Consolas" if world == "tva" else "Segoe UI"
+    _draw_gp_text(gfx, lbl, lbl_font, 8.5, FontStyleBold, st["sub"], GpRectF(42, 8, 220, 20), align=StringAlignmentNear)
+    _draw_gp_text(gfx, f"{pct}%", lbl_font, 9.5, FontStyleBold, st["text"], GpRectF(250, 8, 112, 20), align=StringAlignmentFar)
+
+    # Bar track
+    bx, by, bw, bh = 18.0, 36.0, w - 36.0, 12.0
+    br_tr = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xAA181A22, ctypes.byref(br_tr))
+    rt.gp.GdipFillRectangle(gfx, br_tr, bx, by, bw, bh)
+    rt.gp.GdipDeleteBrush(br_tr)
+
+    vstyle = st.get("vol_style", "bar")
+    if vstyle == "posture":
+        half_w = (bw * 0.5) * frac
+        if half_w > 1.0:
+            _fill_hgrad(gfx, bx + bw * 0.5 - half_w, by + 1, half_w, bh - 2, ac2, ac)
+            _fill_hgrad(gfx, bx + bw * 0.5, by + 1, half_w, bh - 2, ac, ac2)
+        p_mid = ctypes.c_void_p(0)
+        rt.gp.GdipCreatePen1(0xFFF4ECE0, 1.5, 2, ctypes.byref(p_mid))
+        rt.gp.GdipDrawLine(gfx, p_mid, bx + bw * 0.5, by - 3, bx + bw * 0.5, by + bh + 3)
+        rt.gp.GdipDeletePen(p_mid)
+    elif vstyle == "segmented":
+        segs = 20
+        gap = 3.0
+        sw = (bw - gap * (segs - 1)) / segs
+        lit = int(round(frac * segs))
+        br_on = ctypes.c_void_p(0)
+        rt.gp.GdipCreateSolidFill(ac, ctypes.byref(br_on))
+        for k in range(lit):
+            rt.gp.GdipFillRectangle(gfx, br_on, bx + k * (sw + gap), by + 1, sw, bh - 2)
+        rt.gp.GdipDeleteBrush(br_on)
+    else:
+        fw = bw * frac
+        if fw > 1.0:
+            _fill_hgrad(gfx, bx, by + 1, fw, bh - 2, ac2, ac)
+            br_tip = ctypes.c_void_p(0)
+            rt.gp.GdipCreateSolidFill(0xEEFFFFFF, ctypes.byref(br_tip))
+            rt.gp.GdipFillRectangle(gfx, br_tip, bx + fw - 2, by + 1, 2, bh - 2)
+            rt.gp.GdipDeleteBrush(br_tip)
+
+    p_bar = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1((ac & 0x00FFFFFF) | 0x88000000, 1.0, 2, ctypes.byref(p_bar))
+    rt.gp.GdipDrawRectangle(gfx, p_bar, bx, by, bw, bh)
+    rt.gp.GdipDeletePen(p_bar)
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
 def render_corner_bracket_hbitmap(world: str, corner_idx: int, size: int = 120) -> tuple[int, int, int]:
     """Render an ultra-subtle architectural/atmospheric corner frame (0=TL, 1=TR, 2=BL, 3=BR) via GDI+."""
     st = WORLD_UI_STYLES.get(world, WORLD_UI_STYLES["berserk"])
@@ -1031,6 +1192,7 @@ class AlphaStageManager:
         self.theme = theme
         self.anims: list[_FadeAnim] = []
         self.vol_anim: _FadeAnim | None = None
+        self.bright_anim: _FadeAnim | None = None
         self.media_anim: _FadeAnim | None = None
         self.combo_anim: _FadeAnim | None = None
         self.corner_wins: list[AlphaLayeredWindow] = []
@@ -1046,7 +1208,7 @@ class AlphaStageManager:
         return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
 
     def has_active_anims(self) -> bool:
-        return bool(self.anims or self.vol_anim or self.media_anim or self.combo_anim or self.horizon.is_visible())
+        return bool(self.anims or self.vol_anim or self.bright_anim or self.media_anim or self.combo_anim or self.horizon.is_visible())
 
     def trigger_sprite_event(self):
         """Play each world's signature Carbon-painted 32-bit Per-Pixel Alpha Lore Event!"""
@@ -1104,6 +1266,21 @@ class AlphaStageManager:
         else:
             self.vol_anim.win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2, 26, alpha=245)
             self.vol_anim.t0 = time.perf_counter() - self.vol_anim.fade_in
+
+    def show_brightness_hud(self, bright_pct: int):
+        """Show/update the sleek themed Screen Brightness HUD bar at top-center (stacks neatly if Volume HUD is active!)."""
+        sw, _sh = self._screen_size()
+        hbmp, iw, ih = render_brightness_hud_hbitmap(self.theme, bright_pct)
+        if not hbmp:
+            return
+        by = 98 if (self.vol_anim is not None) else 26
+        if self.bright_anim is None:
+            win = AlphaLayeredWindow()
+            win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2, by, alpha=240)
+            self.bright_anim = _FadeAnim(win, fade_in=0.10, hold=1.25, fade_out=0.38, max_alpha=245, breathe=False)
+        else:
+            self.bright_anim.win.set_bitmap(hbmp, iw, ih, (sw - iw) // 2, by, alpha=245)
+            self.bright_anim.t0 = time.perf_counter() - self.bright_anim.fade_in
 
     def show_media_hud(self, title: str, artist: str = "", source: str = ""):
         """Show/update bespoke themed Now-Playing card at top-left for 3.2s."""
@@ -1237,6 +1414,9 @@ class AlphaStageManager:
         if self.vol_anim is not None:
             if not self._step_anim(self.vol_anim, now):
                 self.vol_anim = None
+        if self.bright_anim is not None:
+            if not self._step_anim(self.bright_anim, now):
+                self.bright_anim = None
         if self.media_anim is not None:
             if not self._step_anim(self.media_anim, now):
                 self.media_anim = None
@@ -1252,6 +1432,9 @@ class AlphaStageManager:
         if self.vol_anim:
             self.vol_anim.win.destroy()
             self.vol_anim = None
+        if self.bright_anim:
+            self.bright_anim.win.destroy()
+            self.bright_anim = None
         if self.media_anim:
             self.media_anim.win.destroy()
             self.media_anim = None

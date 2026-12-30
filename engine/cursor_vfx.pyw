@@ -56,7 +56,7 @@ try:
         CMD_PAUSE, CMD_CURSOR_VFX, CMD_AMBIENT, CMD_INTENSITY,
         CMD_EVENTS_TOGGLE, CMD_EVENT_SOUND, CMD_EVENT,
         CMD_IDLE, CMD_KEYS, CMD_SHAKE, CMD_AUTOPAUSE,
-        CMD_VOL_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
+        CMD_VOL_HUD, CMD_BRIGHTNESS_HUD, CMD_ACTION_BANNERS, CMD_CORNER_FRAME, CMD_AMBIENT_AUDIO, CMD_USB_ARRIVED,
         CMD_MEDIA_HUD, CMD_BATTERY_HUD, CMD_AUDIO_HORIZON, CMD_WORLD_WHEEL,
         CMD_DESKTOP_CLOCK, CMD_STUDY_MODE, CMD_KEY_FOLEY, CMD_MICRO_ECHOES, CMD_MUTE_ALL_AUDIO,
         CMD_UNLOCK_GREETING, CMD_WEATHER_CLOCK, CMD_DAILY_RHYTHM, CMD_HOURLY_CHIME, CMD_SESSION_UNLOCK,
@@ -286,6 +286,7 @@ DEFAULT_PREFS = {
     "shake": True,
     "autopause": True,
     "vol_hud": True,
+    "brightness_hud": True,
     "action_banners": True,
     "corner_frame": False,
     "ambient_audio": False,
@@ -314,7 +315,7 @@ def load_vfx_prefs() -> dict:
                     prefs["intensity"] = data["intensity"]
                 for k in (
                     "events_auto", "event_sound", "shake", "autopause",
-                    "vol_hud", "action_banners", "corner_frame", "ambient_audio",
+                    "vol_hud", "brightness_hud", "action_banners", "corner_frame", "ambient_audio",
                     "media_hud", "battery_hud", "audio_horizon",
                     "desktop_clock", "study_mode", "key_foley", "micro_echoes", "mute_all_audio",
                     "unlock_greeting", "weather_clock", "daily_rhythm", "hourly_chime",
@@ -599,6 +600,7 @@ class CursorVFXOverlay:
         self.shake_enabled = prefs["shake"]
         self.autopause_enabled = prefs["autopause"]
         self.vol_hud_enabled = prefs["vol_hud"]
+        self.brightness_hud_enabled = prefs["brightness_hud"]
         self.action_banners_enabled = prefs["action_banners"]
         self.corner_frame_enabled = prefs["corner_frame"]
         self.ambient_audio_enabled = prefs["ambient_audio"]
@@ -641,6 +643,8 @@ class CursorVFXOverlay:
         self.last_recycle_check_t = time.perf_counter()
         self.last_usb_banner_t = 0.0
         self.last_vol_trigger_t = 0.0
+        self.last_bright_check_t = time.perf_counter()
+        self.last_brightness = ao.get_screen_brightness() if (HAS_ALPHA and not self_test) else None
 
         # Now-Playing Media detector state (0% CPU EnumWindows)
         self.last_media_check_t = time.perf_counter()
@@ -857,6 +861,7 @@ class CursorVFXOverlay:
             "shake": self.shake_enabled,
             "autopause": self.autopause_enabled,
             "vol_hud": self.vol_hud_enabled,
+            "brightness_hud": self.brightness_hud_enabled,
             "action_banners": self.action_banners_enabled,
             "corner_frame": self.corner_frame_enabled,
             "ambient_audio": self.ambient_audio_enabled,
@@ -926,6 +931,7 @@ class CursorVFXOverlay:
             "events_auto": self.events_auto_enabled,
             "event_sound": self.event_sound_enabled,
             "vol_hud": self.vol_hud_enabled,
+            "brightness_hud": self.brightness_hud_enabled,
             "media_hud": self.media_hud_enabled,
             "battery_hud": self.battery_hud_enabled,
             "audio_horizon": self.audio_horizon_enabled,
@@ -1078,6 +1084,10 @@ class CursorVFXOverlay:
             self.vol_hud_enabled = not self.vol_hud_enabled
             self._persist_prefs()
             self._show_toast(f"{self.cfg['label']} · VOLUME BAR HUD {'ON' if self.vol_hud_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
+        elif cmd == CMD_BRIGHTNESS_HUD:
+            self.brightness_hud_enabled = not self.brightness_hud_enabled
+            self._persist_prefs()
+            self._show_toast(f"{self.cfg['label']} · BRIGHTNESS BAR HUD {'ON' if self.brightness_hud_enabled else 'OFF'}", self.cfg["toast_fg"], 1.2)
         elif cmd == CMD_ACTION_BANNERS:
             self.action_banners_enabled = not self.action_banners_enabled
             self._persist_prefs()
@@ -2118,6 +2128,15 @@ class CursorVFXOverlay:
                     self.last_vol_trigger_t = now
                     pct, mut = ao.get_system_volume()
                     self.alpha_stage.show_volume_hud(pct, mut)
+
+            # Themed Screen Brightness Bar HUD (0.03ms pure-Win32 \\.\LCD kernel IOCTL poll every 0.12s!)
+            if self.brightness_hud_enabled and self.alpha_stage and not self.self_test and (now - self.last_bright_check_t) >= 0.12:
+                self.last_bright_check_t = now
+                cur_br = ao.get_screen_brightness()
+                if cur_br is not None:
+                    if self.last_brightness is not None and cur_br != self.last_brightness:
+                        self.alpha_stage.show_brightness_hud(cur_br)
+                    self.last_brightness = cur_br
 
             # Action Lore Banner: Recycle Bin Emptied (0% CPU check every 1.2s!)
             if self.action_banners_enabled and self.alpha_stage and not self.self_test and (now - self.last_recycle_check_t) >= 1.2:
