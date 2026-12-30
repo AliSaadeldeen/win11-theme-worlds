@@ -24,7 +24,19 @@
 
 ## Updates Log
 
-### [2026-12-30 17:47 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-30 18:26 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Built the **3-Stage Forbidden Ritual → Ascended Overdrive → Full-Screen World Crisis Takeover** system across all 9 worlds (using real 32-bit per-pixel alpha painted artwork + 18 synthesized Stage-2 Warning & Stage-3 Crisis soundscapes + Inscryption's personalized username carved-wood Deathcard & camera flash — zero cartoon pen strokes!), fixed **Taskbar Rim & Lore Telemetry disappearing after PDF/maximized windows** (re-asserting `HWND_TOPMOST` + moving cleanly above `Shell_TrayWnd`'s OS Z-band + fusing Rim seamlessly with Living Audio Horizon), added native Win11 **World-Tinted Taskbar Color** toggle in Taskbar Studio, separated **Shake** (strict horizontal) from **Forbidden Ritual** (**Infinity `∞`×2**, **Hold `Alt` + Circle**, or **`Ctrl + Alt + R`**), and refreshed all 10 animated GitHub `.webp` showcases.
+- **Files Changed**:
+  - `engine/alpha_overlay.py` — Added `raise_top` on `AlphaLayeredWindow.update()`, fixed `TaskbarAtmosphereManager` z-order (Rim at `rc.top - 6`, softens to `alpha=110` at `rc.top - 3` when `horizon_active=True`; Telemetry Pill at far bottom-left `l + 12, t - ih - 8` with `raise_top=True`), added `WORLD_RITUAL_LORE`, `render_screen_veil_hbitmap()`, `render_deathcard_hbitmap(username)`, and 60 FPS `RitualCrisisDirector` (Stages 1/2/3, always `Esc`-dismissible).
+  - `engine/generate_crisis_assets.py` *(new, dev-only)*, `worlds/*/sprites/crisis.png` *(9 new 1280×720 32-bit alpha paintings)*, `worlds/*/sounds/ritual_warn.wav` & `crisis.wav` *(18 new cinematic soundscapes)* — TVA uses newly painted molten-amber Timedoor art; all other worlds use volumetric Gaussian-bloomed composites of real painted world art & Carbon sprites (zero cartoon polygons).
+  - `engine/cursor_vfx.pyw` & `engine/tray_icon.py` — Locked `_check_mouse_shake` to strict horizontal shakes (`abs(dy) <= abs(dx) * 0.48`), replaced accidental circle trigger with **Infinity `∞`×2** + **Hold `Alt` + Circle** + **`Ctrl + Alt + R`** + Tray `Invoke Forbidden Ritual [Seal X/3]`, wired 45s Overdrive rewards (`+2x`/`+3x` combo gain & luminous trails), and `Esc` instant Crisis dismissal.
+  - `engine/taskbar_studio.py` & `engine/world_switcher_gui.pyw` — Added reversible native Win11 `ColorPrevalence` world-tinted taskbar toggle inside **Taskbar Studio**.
+  - `engine/generate_github_showcases.py`, `docs/previews/*.webp` *(10 refreshed, 4.86 MB)* & `README.md` — Upgraded GitHub animated previews to feature real painted World Crisis takeovers and documented the 3-Stage Forbidden Ritual & `Ctrl + Alt + R` hotkey.
+- **Config / Schema / Asset Notes**: `taskbar_layout_backup.json` now also snapshots `color_prevalence` for clean 1-click revert.
+- **Verified**: `py_compile` on all 7 scripts, `render_deathcard_hbitmap` (340×460), `RitualCrisisDirector` Stages 1/2/3 + `cancel()`, zero-Pillow GUI (`NO_PIL_THUMBS=9`), visual inspection of `crisis.png` contact sheet, and `cursor_vfx.pyw --ambient --self-test` (`inscryption`, `tva`, `winter`) with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Never draw cartoon polygon characters in `crisis.png` or `cursor_vfx.pyw`; always composite painted assets via `alpha_overlay.py` 32-bit per-pixel alpha!
+
+### [2026-12-30 17:47 +02:00] — Ali's Agent (Antigravity) — `e33038f`
 - **Summary**: Suppressed the duplicate stock Windows 11 bottom-center Brightness/Hardware OSD (`XamlExplorerHostIslandWindow`) when our Themed Brightness Bar HUD is active, matching the clean single-HUD experience of the Volume Bar!
 - **Files Changed**:
   - `engine/alpha_overlay.py` — Added `suppress_win11_hardware_osd()` matching strictly the small centered bottom `XamlExplorerHostIslandWindow` (`ttl == ""`, `110..380px × 32..120px`, bottom-center) and hiding it non-blockingly via `ShowWindowAsync(h, SW_HIDE)`.

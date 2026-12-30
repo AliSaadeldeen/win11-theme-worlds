@@ -759,15 +759,16 @@ def build_world_showcase(world: str) -> Path:
     # Centered in open sky (matching live app's centered open-sky placement)
     paste_alpha(bg, clock_img, ((W - clock_img.width) // 2 + 8, 56), 0.96)
 
-    # 3. Load real Portal / Event sprite + real cursors
+    # 3. Load real Portal / Event sprite + real painted World Crisis sprite + real cursors
     event_sprite = load_sprite_rgba(WORLDS_DIR / world / "sprites" / "event.png", (164, 164))
+    crisis_sprite = load_sprite_rgba(WORLDS_DIR / world / "sprites" / "crisis.png", (W, H))
     winter_corner_big = load_sprite_rgba(WORLDS_DIR / "winter" / "sprites" / "corner.png", (135, 135)) if world == "winter" else None
     cur_norm = load_cursor_rgba(WORLDS_DIR / world / "cursors" / "normal.cur", 26)
     cur_click = load_cursor_rgba(WORLDS_DIR / world / "cursors" / "normal_click.cur", 26) or cur_norm
 
     # Pre-render static HUD cards
-    unlock_title, unlock_sub = ao.WORLD_UNLOCK_LORE.get(world, (st["title"], WORLD_META[world]["tag"]))
-    banner_img = draw_lore_banner(world, unlock_title, unlock_sub)
+    rlore = ao.WORLD_RITUAL_LORE.get(world, ("WORLD CRISIS", "FORBIDDEN SEAL BROKEN"))
+    banner_img = draw_lore_banner(world, rlore[4], rlore[5])
     media_img = draw_media_card(world)
 
     # Deterministic ambient particles for clean loop
@@ -808,23 +809,25 @@ def build_world_showcase(world: str) -> Path:
         # Living Audio Horizon above taskbar
         frame.alpha_composite(draw_audio_horizon(world, fi, W, H))
 
-        # ACT 1 (0.02 -> 0.42): Portal / Lore Art Event bloom + Unlock Lore Banner
-        ev_alpha = window_alpha(t, 0.02, 0.13, 0.28, 0.43)
+        # ACT 1 (0.02 -> 0.44): Full-Screen 32-Bit Painted World Crisis Takeover + Crisis Banner!
+        ev_alpha = window_alpha(t, 0.02, 0.13, 0.28, 0.44)
         if ev_alpha > 0.01:
-            if world == "winter" and winter_corner_big is not None:
+            if crisis_sprite is not None:
+                veil = Image.new("RGBA", (W, H), (8, 8, 12, int(155 * ev_alpha)))
+                frame.alpha_composite(veil)
+                paste_alpha(frame, crisis_sprite, (0, 0), ev_alpha * 0.94)
+            elif world == "winter" and winter_corner_big is not None:
                 paste_alpha(frame, winter_corner_big, (0, 0), ev_alpha * 0.85)
                 paste_alpha(frame, winter_corner_big.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (W - 135, 0), ev_alpha * 0.85)
-                paste_alpha(frame, winter_corner_big.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (0, H - 157), ev_alpha * 0.85)
-                paste_alpha(frame, winter_corner_big.transpose(Image.Transpose.ROTATE_180), (W - 135, H - 157), ev_alpha * 0.85)
             elif event_sprite is not None:
                 paste_alpha(frame, event_sprite, (W - 182, H - 200), ev_alpha * 0.92)
-            # Feathered lore banner near lower-center
-            paste_alpha(frame, banner_img, ((W - banner_img.width) // 2, H - 96), ev_alpha * 0.96)
+            # Feathered World Crisis title banner near lower-center
+            paste_alpha(frame, banner_img, ((W - banner_img.width) // 2, H - 96), ev_alpha * 0.97)
 
-        # ACT 2 (0.20 -> 0.80): Custom Cursor Glide + Luminous Trail + Click Burst at fi=31
-        cur_alpha = window_alpha(t, 0.18, 0.26, 0.72, 0.84)
+        # ACT 2 (0.28 -> 0.88): Custom Cursor Glide + Luminous Trail + Click Burst (zero cartoon vector shapes!)
+        cur_alpha = window_alpha(t, 0.28, 0.36, 0.78, 0.90)
         if cur_alpha > 0.01 and cur_norm is not None:
-            cu = max(0.0, min(1.0, (t - 0.18) / 0.66))
+            cu = max(0.0, min(1.0, (t - 0.28) / 0.62))
             cx, cy = cursor_pos(ease_in_out(cu))
             trail_hist.append((cx, cy))
             if len(trail_hist) > 10:
@@ -832,34 +835,26 @@ def build_world_showcase(world: str) -> Path:
 
             ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             od = ImageDraw.Draw(ov)
-            # Luminous contrasting trail dots
             for ti, (txp, typ) in enumerate(trail_hist[:-1]):
                 tu = (ti + 1) / len(trail_hist)
                 rad = 1.5 + 2.6 * tu
                 od.ellipse([txp - rad, typ - rad, txp + rad, typ + rad], fill=(ac[0], ac[1], ac[2], int(190 * tu * cur_alpha)))
 
-            # Click Burst around frame 26..36, then Bespoke Circular Portal Vortex around frame 38..56!
-            if 25 <= fi <= 35:
-                bu = (fi - 25) / 10.0
-                bx, by = cursor_pos(ease_in_out((26 / FRAMES - 0.18) / 0.66))
-                ring_r = 6 + bu * 32
+            if 34 <= fi <= 46:
+                bu = (fi - 34) / 12.0
+                bx, by = cursor_pos(ease_in_out((35 / FRAMES - 0.28) / 0.62))
+                ring_r = 6 + bu * 34
                 ring_a = int(245 * (1.0 - bu) ** 1.3)
                 od.ellipse([bx - ring_r, by - ring_r, bx + ring_r, by + ring_r], outline=(ac[0], ac[1], ac[2], ring_a), width=2)
-                ring_r2 = 3 + bu * 20
-                od.ellipse([bx - ring_r2, by - ring_r2, bx + ring_r2, by + ring_r2], outline=(ac2[0], ac2[1], ac2[2], int(ring_a * 0.8)), width=1)
                 for sp in range(8):
                     ang = sp * (math.tau / 8.0) + 0.3
-                    sd = 8 + bu * 28
+                    sd = 8 + bu * 30
                     sx = bx + math.cos(ang) * sd
                     sy = by + math.sin(ang) * sd
                     od.ellipse([sx - 2, sy - 2, sx + 2, sy + 2], fill=(ac[0], ac[1], ac[2], ring_a))
 
             frame.alpha_composite(ov)
-            if 36 <= fi <= 54:
-                vu = (fi - 36) / 18.0
-                vx_c, vy_c = 175.0, 218.0
-                frame.alpha_composite(draw_circle_vortex(world, vx_c, vy_c, vu, W, H))
-            active_cur = cur_click if (25 <= fi <= 29) else cur_norm
+            active_cur = cur_click if (34 <= fi <= 38) else cur_norm
             paste_alpha(frame, active_cur, (int(cx) - 4, int(cy) - 4), cur_alpha)
         else:
             trail_hist.clear()

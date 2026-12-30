@@ -37,6 +37,7 @@ PINNED_BACKUP = BACKUPS_DIR / "pinned_icons_backup.json"
 
 REG_ADV = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
 REG_SEARCH = r"Software\Microsoft\Windows\CurrentVersion\Search"
+REG_PERS = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 
 ABM_GETSTATE = 0x00000004
 ABM_SETSTATE = 0x0000000A
@@ -112,6 +113,7 @@ def get_current_layout() -> dict:
         "task_view": _reg_read_dword(REG_ADV, "ShowTaskViewButton", 1),
         "widgets": _reg_read_dword(REG_ADV, "TaskbarDa", 1),
         "autohide": get_taskbar_autohide(),
+        "world_tint": bool(_reg_read_dword(REG_PERS, "ColorPrevalence", 0)),
     }
 
 
@@ -125,6 +127,7 @@ def ensure_layout_backup():
         "task_view": _reg_read_dword(REG_ADV, "ShowTaskViewButton", None),
         "widgets": _reg_read_dword(REG_ADV, "TaskbarDa", None),
         "autohide": get_taskbar_autohide(),
+        "color_prevalence": _reg_read_dword(REG_PERS, "ColorPrevalence", None),
     }
     LAYOUT_BACKUP.write_text(json.dumps(snap, indent=2), encoding="utf-8")
 
@@ -145,7 +148,7 @@ def notify_shell_refresh(restart_explorer: bool = False):
         )
 
 
-def apply_layout(align: int | None = None, search: int | None = None, task_view: int | None = None, widgets: int | None = None, autohide: bool | None = None):
+def apply_layout(align: int | None = None, search: int | None = None, task_view: int | None = None, widgets: int | None = None, autohide: bool | None = None, world_tint: bool | None = None):
     ensure_layout_backup()
     if align is not None:
         _reg_write_dword(REG_ADV, "TaskbarAl", int(align))
@@ -155,6 +158,13 @@ def apply_layout(align: int | None = None, search: int | None = None, task_view:
         _reg_write_dword(REG_ADV, "ShowTaskViewButton", int(task_view))
     if widgets is not None:
         _reg_write_dword(REG_ADV, "TaskbarDa", int(widgets))
+    if world_tint is not None:
+        _reg_write_dword(REG_PERS, "ColorPrevalence", 1 if world_tint else 0)
+        try:
+            res = ctypes.c_size_t(0)
+            ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 0x0002, 1500, ctypes.byref(res))
+        except Exception:
+            pass
     if autohide is not None:
         set_taskbar_autohide(bool(autohide))
     notify_shell_refresh(restart_explorer=False)
@@ -169,6 +179,8 @@ def restore_layout() -> bool:
         _reg_write_dword(REG_SEARCH, "SearchboxTaskbarMode", snap.get("search"))
         _reg_write_dword(REG_ADV, "ShowTaskViewButton", snap.get("task_view"))
         _reg_write_dword(REG_ADV, "TaskbarDa", snap.get("widgets"))
+        if "color_prevalence" in snap:
+            _reg_write_dword(REG_PERS, "ColorPrevalence", snap.get("color_prevalence"))
         if isinstance(snap.get("autohide"), bool):
             set_taskbar_autohide(snap["autohide"])
         notify_shell_refresh(restart_explorer=False)

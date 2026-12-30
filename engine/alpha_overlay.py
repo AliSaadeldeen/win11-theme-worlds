@@ -1154,7 +1154,7 @@ class AlphaLayeredWindow:
         self.x, self.y = x, y
         self.update(alpha=alpha, x=x, y=y)
 
-    def update(self, alpha: int = 255, x: int | None = None, y: int | None = None):
+    def update(self, alpha: int = 255, x: int | None = None, y: int | None = None, raise_top: bool = False):
         if not self.hwnd or not self.hbmp or self.w <= 0 or self.h <= 0:
             return
         if x is not None:
@@ -1184,6 +1184,8 @@ class AlphaLayeredWindow:
             rt.u32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
             rt.u32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
             self.visible = True
+        elif raise_top:
+            rt.u32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
     def hide(self):
         if self.hwnd and self.visible:
@@ -1234,13 +1236,14 @@ class AlphaStageManager:
         self.clock_visible_now = False
         self.horizon = LivingAudioHorizon(theme)
         self.taskbar = TaskbarAtmosphereManager(theme)
+        self.crisis = RitualCrisisDirector(theme)
 
     def _screen_size(self) -> tuple[int, int]:
         u = get_rt().u32
         return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
 
     def has_active_anims(self) -> bool:
-        return bool(self.anims or self.vol_anim or self.bright_anim or self.media_anim or self.combo_anim or self.horizon.is_visible())
+        return bool(self.anims or self.vol_anim or self.bright_anim or self.media_anim or self.combo_anim or self.horizon.is_visible() or self.crisis.is_active())
 
     def trigger_sprite_event(self):
         """Play each world's signature Carbon-painted 32-bit Per-Pixel Alpha Lore Event!"""
@@ -1456,7 +1459,8 @@ class AlphaStageManager:
             if not self._step_anim(self.combo_anim, now):
                 self.combo_anim = None
         self.horizon.tick(now, dt)
-        self.taskbar.tick(now)
+        self.taskbar.tick(now, horizon_active=self.horizon.is_visible())
+        self.crisis.tick(now)
 
     def clear_transient(self):
         for a in self.anims:
@@ -1481,6 +1485,7 @@ class AlphaStageManager:
         self.set_desktop_clock(False)
         self.horizon.destroy()
         self.taskbar.destroy()
+        self.crisis.cancel()
 
 
 # =============================================================================
@@ -2382,7 +2387,7 @@ class TaskbarAtmosphereManager:
             self.last_rim_t = 0.0
             self.last_tel_t = 0.0
 
-    def tick(self, now: float):
+    def tick(self, now: float, horizon_active: bool = False):
         if self.paused:
             return
 
@@ -2391,17 +2396,18 @@ class TaskbarAtmosphereManager:
             self.last_glass_t = now
             acr_col, sol_col = WORLD_TASKBAR_TINTS.get(self.theme, (0x98121216, 0xEC101014))
             if self.glass_mode == "clear":
-                self._apply_swca(2, 2, 0x01000000)  # ACCENT_ENABLE_TRANSPARENTGRADIENT (crystal clear!)
+                self._apply_swca(2, 2, 0x01000000)
             elif self.glass_mode == "acrylic":
-                self._apply_swca(4, 2, acr_col)     # ACCENT_ENABLE_ACRYLICBLURBEHIND (world frosted glass!)
-            else:  # dynamic
+                self._apply_swca(4, 2, acr_col)
+            else:
                 if self._is_any_maximized():
-                    self._apply_swca(1, 2, sol_col)  # ACCENT_ENABLE_GRADIENT (crisp dark solid when maximized)
+                    self._apply_swca(1, 2, sol_col)
                 else:
-                    self._apply_swca(4, 2, acr_col)  # World frosted glass on desktop/windowed
+                    self._apply_swca(4, 2, acr_col)
 
-        # 2. Living World Taskbar Rim (checked every 0.8s, 0% CPU when static!)
-        if self.rim_enabled and (now - self.last_rim_t) >= 0.8:
+        # 2. Living World Taskbar Rim — sits cleanly ABOVE Shell_TrayWnd (never buried after PDF/fullscreen!)
+        #    Gracefully softens into a unified base line when Living Audio Horizon is dancing above it!
+        if self.rim_enabled and (now - self.last_rim_t) >= 0.55:
             self.last_rim_t = now
             rc = self._taskbar_rect()
             if not rc:
@@ -2410,33 +2416,36 @@ class TaskbarAtmosphereManager:
             else:
                 l, t, r, _b = rc
                 rw = r - l
+                ry = max(0, t - (3 if horizon_active else 6))
+                ralpha = 110 if horizon_active else 235
                 if self.rim_win is None or self.rim_width != rw:
                     if self.rim_win is None:
                         self.rim_win = AlphaLayeredWindow()
                     hb, iw, ih = render_taskbar_rim_hbitmap(self.theme, rw)
                     if hb:
                         self.rim_width = rw
-                        self.rim_win.set_bitmap(hb, iw, ih, l, max(0, t - 3), alpha=225)
+                        self.rim_win.set_bitmap(hb, iw, ih, l, ry, alpha=ralpha)
                 else:
-                    self.rim_win.update(alpha=225, x=l, y=max(0, t - 3))
+                    self.rim_win.update(alpha=ralpha, x=l, y=ry, raise_top=True)
 
-        # 3. Bespoke Lore Taskbar Telemetry Pill (updated every 2.0s, auto-hides if left-aligned or auto-hidden!)
-        if self.telemetry_enabled and (now - self.last_tel_t) >= 2.0:
+        # 3. Bespoke Lore Taskbar Telemetry Pill — perched cleanly at far bottom-left ABOVE the taskbar
+        #    (zero z-order fighting with Shell_TrayWnd, zero collision with Widgets or centered Audio Horizon!)
+        if self.telemetry_enabled and (now - self.last_tel_t) >= 1.8:
             self.last_tel_t = now
             rc = self._taskbar_rect()
-            if not rc or not self._is_taskbar_centered():
+            if not rc:
                 if self.tel_win:
                     self.tel_win.hide()
             else:
-                l, t, _r, b = rc
+                l, t, _r, _b = rc
                 cpu_p, ram_p = self._sample_cpu_ram()
                 hb, iw, ih = render_taskbar_telemetry_hbitmap(self.theme, cpu_p, ram_p)
                 if hb:
                     if self.tel_win is None:
                         self.tel_win = AlphaLayeredWindow()
-                    ty = t + max(2, ((b - t) - ih) // 2)
-                    # Tucked cleanly on the left empty zone (leaving room for Widgets button if enabled)
-                    self.tel_win.set_bitmap(hb, iw, ih, l + 134, ty, alpha=232)
+                    ty = max(4, t - ih - 8)
+                    self.tel_win.set_bitmap(hb, iw, ih, l + 12, ty, alpha=232)
+                    self.tel_win.update(alpha=232, x=l + 12, y=ty, raise_top=True)
 
     def destroy(self):
         if self.glass_mode != "off":
@@ -2447,3 +2456,341 @@ class TaskbarAtmosphereManager:
         if self.tel_win:
             self.tel_win.destroy()
             self.tel_win = None
+
+
+# =============================================================================
+#  3-STAGE FORBIDDEN RITUAL -> OVERDRIVE -> WORLD CRISIS TAKEOVER DIRECTOR
+# =============================================================================
+# (s1_title, s1_sub, s2_title, s2_sub, s3_title, s3_sub, veil_argb, flash_argb)
+WORLD_RITUAL_LORE = {
+    "berserk": (
+        "SEAL I // BLOOD OATH AWAKENED", "FORBIDDEN OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // THE BEHELIT WEEPS", "ONE MORE OFFERING AND THE ECLIPSE OPENS...",
+        "THE ECLIPSE", "SACRIFICE · THE GOD HAND DESCENDS",
+        0xD8140408, 0xCCFF2838,
+    ),
+    "winter": (
+        "SEAL I // GLACIAL SEAL FRACTURED", "ABSOLUTE OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // THE LONG NIGHT STIRS", "DO NOT WAKE WHAT SLEEPS BENEATH THE ICE...",
+        "WINTER HAS COME", "THE LONG NIGHT CLAIMS THIS REALM",
+        0xD406101C, 0xC8A6EAFF,
+    ),
+    "doom": (
+        "SEAL I // ARCANE REACTOR UNLOCKED", "SOVEREIGN OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // TEMPORAL BARRIER FRACTURING", "LATVERIA'S SOVEREIGN WATCHES YOUR HUBRIS...",
+        "KNEEL BEFORE DOOM", "BATTLEWORLD PROTOCOL ENGAGED",
+        0xD808140E, 0xC838FF88,
+    ),
+    "daredevil": (
+        "SEAL I // RADAR OVERCLOCKED", "FEARLESS OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // THE DEVIL TAKES OVER", "ONE MORE STEP AND HE WON'T LET GO...",
+        "A WORLD ON FIRE", "HELL'S KITCHEN ABSOLUTE OVERLOAD",
+        0xDC120406, 0xC8FF3840,
+    ),
+    "tva": (
+        "SEAL I // TEMPAD LIMITERS OFF", "TEMPORAL OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // REDLINE NEXUS APPROACHING", "CROSS ONCE MORE AND THIS BRANCH IS PRUNED...",
+        "NEXUS EVENT — REDLINE", "SACRED TIMELINE RESET INITIATED",
+        0xD8140E06, 0xD8FFB838,
+    ),
+    "onepiece": (
+        "SEAL I // GEAR 5 PULSE IGNITED", "LIBERATION OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // THE DRUMS GROW DEAFENING", "ONE MORE BEAT AND THE SKY SPLITS IN TWO...",
+        "THE SKY HAS SPLIT", "THE DRUMS OF LIBERATION ECHO",
+        0xD4101022, 0xD0FFE066,
+    ),
+    "inscryption": (
+        "SEAL I // FIRST CANDLE SNUFFED", "BLOOD BOON OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // LESHY LEANS FORWARD", "TWO CANDLES OUT... ONE MORE AND HE TAKES YOUR PHOTO.",
+        "INSCRIBED IN DARKNESS", "YOUR DEATHCARD HAS BEEN CLAIMED",
+        0xE40A0908, 0xF5FFF8E6,
+    ),
+    "sekiro": (
+        "SEAL I // MORTAL BLADE UNSHEATHED", "SHINOBI OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // DRAGONROT SPREADS · SHURA STIRS", "ONE MORE BLOW AND FLAMES CONSUME ASHINA...",
+        "S H U R A", "FLAMES OF HATRED CONSUME ASHINA",
+        0xDA14080A, 0xD4FF4433,
+    ),
+    "eldenring": (
+        "SEAL I // GREAT RUNE UNBOUND", "ELDEN OVERDRIVE · 2X COMBO SURGE",
+        "SEAL II // THE THREE FINGERS WHISPER", "ONE MORE STEP AND FRENZIED FLAME MELTS ALL...",
+        "LORD OF FRENZIED FLAME", "MAY CHAOS TAKE THE WORLD",
+        0xD8120C06, 0xDCFFD044,
+    ),
+}
+
+
+def render_screen_veil_hbitmap(argb: int, w: int, h: int) -> tuple[int, int, int]:
+    """Render a smooth full-screen translucent atmospheric veil / camera flash bitmap."""
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+    br = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(argb, ctypes.byref(br))
+    rt.gp.GdipFillRectangle(gfx, br, 0, 0, float(w), float(h))
+    rt.gp.GdipDeleteBrush(br)
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+def render_deathcard_hbitmap(username: str) -> tuple[int, int, int]:
+    """Inscryption Stage-3 Climax: Personalized carved-wood Deathcard bearing your real Windows username!"""
+    w, h = 340, 460
+    bmp, gfx = _create_gp_canvas(w, h)
+    rt = get_rt()
+
+    # Aged cabin parchment/wood card body
+    br_bg = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xF61B1611, ctypes.byref(br_bg))
+    rt.gp.GdipFillRectangle(gfx, br_bg, 8, 8, w - 16, h - 16)
+    rt.gp.GdipDeleteBrush(br_bg)
+
+    br_in = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xF0D2C2A2, ctypes.byref(br_in))
+    rt.gp.GdipFillRectangle(gfx, br_in, 16, 16, w - 32, h - 32)
+    rt.gp.GdipDeleteBrush(br_in)
+
+    # Dark etched woodcut portrait recess
+    br_port = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xF5191410, ctypes.byref(br_port))
+    rt.gp.GdipFillRectangle(gfx, br_port, 34, 86, w - 68, 210)
+    rt.gp.GdipDeleteBrush(br_port)
+
+    # Etched outer/inner borders
+    p_dk = ctypes.c_void_p(0)
+    p_sg = ctypes.c_void_p(0)
+    rt.gp.GdipCreatePen1(0xFF2B2118, 3.0, 2, ctypes.byref(p_dk))
+    rt.gp.GdipCreatePen1(0xFF6B9E78, 2.2, 2, ctypes.byref(p_sg))
+    rt.gp.GdipDrawRectangle(gfx, p_dk, 20, 20, w - 40, h - 40)
+    rt.gp.GdipDrawRectangle(gfx, p_dk, 34, 86, w - 68, 210)
+
+    # Haunting Leshy spiral eyes glowing inside the captured photograph frame!
+    br_eye = ctypes.c_void_p(0)
+    br_pup = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xFF7BE096, ctypes.byref(br_eye))
+    rt.gp.GdipCreateSolidFill(0xFF141812, ctypes.byref(br_pup))
+    for ex in (w * 0.5 - 44, w * 0.5 + 44):
+        rt.gp.GdipFillEllipse(gfx, br_eye, ex - 22, 166, 44, 28)
+        rt.gp.GdipDrawEllipse(gfx, p_dk, ex - 13, 171, 26, 18)
+        rt.gp.GdipFillEllipse(gfx, br_pup, ex - 6, 175, 12, 10)
+    # Subtle silhouette shoulders in photo
+    rt.gp.GdipDrawLine(gfx, p_sg, 72, 290, 120, 232)
+    rt.gp.GdipDrawLine(gfx, p_sg, w - 72, 290, w - 120, 232)
+
+    # 3 Crimson Blood Cost droplets at top-right
+    br_bl = ctypes.c_void_p(0)
+    rt.gp.GdipCreateSolidFill(0xFF9E1B24, ctypes.byref(br_bl))
+    for k in range(3):
+        rt.gp.GdipFillEllipse(gfx, br_bl, w - 58 - k * 22, 34, 14, 18)
+
+    rt.gp.GdipDeletePen(p_dk)
+    rt.gp.GdipDeletePen(p_sg)
+    rt.gp.GdipDeleteBrush(br_eye)
+    rt.gp.GdipDeleteBrush(br_pup)
+    rt.gp.GdipDeleteBrush(br_bl)
+
+    clean_u = (username or "CHALLENGER").upper()[:16]
+    _draw_gp_text(gfx, clean_u, "Georgia", 18.0, FontStyleBold, 0xFF1B140E, GpRectF(28, 32, w - 120, 44), align=StringAlignmentNear)
+    _draw_gp_text(gfx, "DEATHCARD  ·  INSCRIBED BY LESHY", "Georgia", 8.5, FontStyleBold, 0xFF423426, GpRectF(28, 306, w - 56, 26))
+    _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF1B140E, GpRectF(36, 354, 70, 58), align=StringAlignmentNear)
+    _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF8C1922, GpRectF(w - 106, 354, 70, 58), align=StringAlignmentFar)
+    _draw_gp_text(gfx, "PRESS ESC TO ESCAPE THE CABIN", "Segoe UI", 7.2, FontStyleBold, 0xFF5A4A3A, GpRectF(28, 412, w - 56, 20))
+
+    res = _gp_bitmap_to_hbitmap(bmp)
+    rt.gp.GdipDeleteGraphics(gfx)
+    rt.gp.GdipDisposeImage(bmp)
+    return res
+
+
+class RitualCrisisDirector:
+    """60 FPS pure-stdlib 32-bit Per-Pixel Alpha director for Stage 1 / Stage 2 / Stage 3 World Crisis Takeovers."""
+    def __init__(self, theme: str):
+        self.theme = theme
+        self.active = False
+        self.stage = 0
+        self.t0 = 0.0
+        self.dur = 0.0
+        self.veil_win: AlphaLayeredWindow | None = None
+        self.art_win: AlphaLayeredWindow | None = None
+        self.flash_win: AlphaLayeredWindow | None = None
+        self.card_win: AlphaLayeredWindow | None = None
+        self.banner_win: AlphaLayeredWindow | None = None
+        self._art_base_xy = (0, 0)
+        self._flash_t = 1.65
+        self._card_t = 2.30
+
+    def is_active(self) -> bool:
+        return self.active
+
+    def _screen_size(self) -> tuple[int, int]:
+        u = get_rt().u32
+        return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+
+    def cancel(self):
+        self.active = False
+        self.stage = 0
+        for attr in ("veil_win", "art_win", "flash_win", "card_win", "banner_win"):
+            w = getattr(self, attr, None)
+            if w is not None:
+                w.destroy()
+                setattr(self, attr, None)
+
+    def trigger_stage(self, stage: int, cx: int | None = None, cy: int | None = None, username: str = ""):
+        self.cancel()
+        sw, sh = self._screen_size()
+        lore = WORLD_RITUAL_LORE.get(self.theme, WORLD_RITUAL_LORE["berserk"])
+        self.stage = stage
+        self.t0 = time.perf_counter()
+        self.active = True
+
+        if stage == 1:
+            # Stage 1: Painted 32-bit alpha sigil blooming cleanly at cursor + Overdrive Banner!
+            self.dur = 2.6
+            epath = WORLDS_DIR / self.theme / "sprites" / ("avatar.png" if self.theme == "winter" else "event.png")
+            if not epath.exists():
+                epath = WORLDS_DIR / self.theme / "assets" / "avatar.png"
+            sz = 260
+            hb, iw, ih = load_png_hbitmap(epath, target_size=(sz, sz))
+            if hb:
+                px = max(12, min(sw - iw - 12, (cx if cx is not None else sw // 2) - iw // 2))
+                py = max(12, min(sh - ih - 60, (cy if cy is not None else sh // 2) - ih // 2))
+                self._art_base_xy = (px, py)
+                self.art_win = AlphaLayeredWindow()
+                self.art_win.set_bitmap(hb, iw, ih, px, py, alpha=1)
+            hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[0], lore[1])
+            if hb_b:
+                self.banner_win = AlphaLayeredWindow()
+                self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 104, alpha=1)
+
+        elif stage == 2:
+            # Stage 2: Ominous darkening screen veil + faint looming painted Crisis entity + Final Warning Banner!
+            self.dur = 3.4
+            hb_v, vw, vh = render_screen_veil_hbitmap(lore[6], sw, sh)
+            if hb_v:
+                self.veil_win = AlphaLayeredWindow()
+                self.veil_win.set_bitmap(hb_v, vw, vh, 0, 0, alpha=1)
+            cpath = WORLDS_DIR / self.theme / "sprites" / "crisis.png"
+            aw, ah = int(sw * 0.72), int(sh * 0.72)
+            hb_a, iw, ih = load_png_hbitmap(cpath, target_size=(aw, ah))
+            if hb_a:
+                self._art_base_xy = ((sw - iw) // 2, (sh - ih) // 2)
+                self.art_win = AlphaLayeredWindow()
+                self.art_win.set_bitmap(hb_a, iw, ih, self._art_base_xy[0], self._art_base_xy[1], alpha=1)
+            hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[2], lore[3])
+            if hb_b:
+                self.banner_win = AlphaLayeredWindow()
+                self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 104, alpha=1)
+
+        else:
+            # Stage 3: FULL-SCREEN WORLD CRISIS TAKEOVER (~6.2s, Esc skips anytime!)
+            self.dur = 6.2
+            hb_v, vw, vh = render_screen_veil_hbitmap(lore[6], sw, sh)
+            if hb_v:
+                self.veil_win = AlphaLayeredWindow()
+                self.veil_win.set_bitmap(hb_v, vw, vh, 0, 0, alpha=1)
+            cpath = WORLDS_DIR / self.theme / "sprites" / "crisis.png"
+            aw, ah = int(sw * 0.94), int(sh * 0.94)
+            hb_a, iw, ih = load_png_hbitmap(cpath, target_size=(aw, ah))
+            if hb_a:
+                self._art_base_xy = ((sw - iw) // 2, (sh - ih) // 2)
+                self.art_win = AlphaLayeredWindow()
+                self.art_win.set_bitmap(hb_a, iw, ih, self._art_base_xy[0], self._art_base_xy[1], alpha=1)
+            hb_f, fw, fh = render_screen_veil_hbitmap(lore[7], sw, sh)
+            if hb_f:
+                self.flash_win = AlphaLayeredWindow()
+                self.flash_win.set_bitmap(hb_f, fw, fh, 0, 0, alpha=0)
+            if self.theme == "inscryption":
+                hb_c, cw, ch = render_deathcard_hbitmap(username)
+                if hb_c:
+                    self.card_win = AlphaLayeredWindow()
+                    self.card_win.set_bitmap(hb_c, cw, ch, (sw - cw) // 2, (sh - ch) // 2 - 18, alpha=0)
+            hb_b, bw, bh = render_lore_banner_hbitmap(self.theme, lore[4], f"{lore[5]}  ·  ESC TO DISMISS")
+            if hb_b:
+                self.banner_win = AlphaLayeredWindow()
+                self.banner_win.set_bitmap(hb_b, bw, bh, (sw - bw) // 2, sh - bh - 86, alpha=1)
+
+    def tick(self, now: float):
+        if not self.active:
+            return
+        el = now - self.t0
+        if el >= self.dur:
+            self.cancel()
+            return
+
+        if self.stage == 1:
+            u = el / self.dur
+            a_art = int(235 * (min(1.0, u / 0.18) if u < 0.65 else max(0.0, (1.0 - u) / 0.35)))
+            a_ban = int(242 * (min(1.0, u / 0.15) if u < 0.72 else max(0.0, (1.0 - u) / 0.28)))
+            if self.art_win:
+                self.art_win.update(alpha=max(1, a_art))
+            if self.banner_win:
+                self.banner_win.update(alpha=max(1, a_ban))
+
+        elif self.stage == 2:
+            u = el / self.dur
+            env = min(1.0, u / 0.22) if u < 0.70 else max(0.0, (1.0 - u) / 0.30)
+            pulse = 0.86 + 0.14 * math.sin(el * 6.5)
+            if self.veil_win:
+                self.veil_win.update(alpha=max(1, int(118 * env * pulse)))
+            if self.art_win:
+                self.art_win.update(alpha=max(1, int(125 * env * pulse)))
+            if self.banner_win:
+                self.banner_win.update(alpha=max(1, int(246 * env)), raise_top=True)
+
+        else:
+            # Stage 3 multi-beat choreography!
+            if el < 0.95:
+                v_env = el / 0.95
+            elif el < 4.95:
+                v_env = 1.0
+            else:
+                v_env = max(0.0, (self.dur - el) / (self.dur - 4.95))
+            if self.veil_win:
+                self.veil_win.update(alpha=max(1, int(215 * v_env)))
+
+            if self.art_win:
+                if el < 0.35:
+                    a_env = 0.0
+                elif el < 1.35:
+                    a_env = (el - 0.35) / 1.0
+                elif el < 4.85:
+                    a_env = 0.92 + 0.08 * math.sin(el * 4.2)
+                else:
+                    a_env = max(0.0, (self.dur - el) / (self.dur - 4.85))
+                # Subtle dramatic tremor during climax peak (1.4s..3.2s)
+                trem = 3 if (1.4 <= el <= 3.2) else 0
+                ox = int(math.sin(el * 46.0) * trem)
+                oy = int(math.cos(el * 39.0) * trem)
+                self.art_win.update(alpha=int(248 * a_env), x=self._art_base_xy[0] + ox, y=self._art_base_xy[1] + oy, raise_top=True)
+
+            # World Climax Flash (Inscryption camera flash at 1.65s, TVA/Sekiro/OnePiece/EldenRing surge at 1.45s!)
+            ft = 1.65 if self.theme == "inscryption" else 1.45
+            if self.flash_win:
+                if ft <= el <= ft + 0.42:
+                    fu = (el - ft) / 0.42
+                    fa = int(245 * ((1.0 - fu) ** 1.6))
+                    self.flash_win.update(alpha=fa, raise_top=True)
+                elif self.flash_win.visible:
+                    self.flash_win.hide()
+
+            # Inscryption personalized Deathcard slam at t=2.30s!
+            if self.card_win:
+                if el >= self._card_t and el < 5.35:
+                    cu = min(1.0, (el - self._card_t) / 0.16)
+                    ca = int(250 * cu)
+                    self.card_win.update(alpha=ca, raise_top=True)
+                elif el >= 5.35:
+                    ca = int(250 * max(0.0, (self.dur - el) / (self.dur - 5.35)))
+                    self.card_win.update(alpha=ca)
+
+            if self.banner_win:
+                if el < 1.15:
+                    b_env = 0.0
+                elif el < 1.65:
+                    b_env = (el - 1.15) / 0.50
+                elif el < 5.05:
+                    b_env = 1.0
+                else:
+                    b_env = max(0.0, (self.dur - el) / (self.dur - 5.05))
+                self.banner_win.update(alpha=int(250 * b_env), raise_top=True)

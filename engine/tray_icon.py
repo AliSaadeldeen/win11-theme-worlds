@@ -100,6 +100,7 @@ CMD_CIRCLE_VORTEX = 1037
 CMD_TASKBAR_GLASS = 1038
 CMD_TASKBAR_RIM = 1039
 CMD_TASKBAR_TELEMETRY = 1040
+CMD_INVOKE_RITUAL = 1041
 CMD_SESSION_UNLOCK = 1098
 CMD_USB_ARRIVED = 1099
 CMD_VOL_UP = 1101
@@ -341,7 +342,9 @@ class NativeTrayIcon:
         add_chk(h_typ, CMD_IDLE, "Idle Cursor Aura (Ctrl+Alt+I)", st.get("idle", True))
         add_chk(h_typ, CMD_SCROLL_VFX, "Lore Scroll-Wheel Trail VFX", st.get("scroll_vfx", True))
         add_chk(h_typ, CMD_SHAKE, "Shake-to-Awaken Mouse Surge", st.get("shake", True))
-        add_chk(h_typ, CMD_CIRCLE_VORTEX, "Circle Gesture -> World Portal Vortex", st.get("circle_vortex", True))
+        add_chk(h_typ, CMD_CIRCLE_VORTEX, "Forbidden Ritual (Infinity x2 / Alt+Circle)", st.get("circle_vortex", True))
+        r_stg = st.get("ritual_stage", 0)
+        self.u32.AppendMenuW(h_typ, MF_STRING, CMD_INVOKE_RITUAL, f"Invoke Forbidden Ritual Now! [Seal {r_stg}/3] (Ctrl+Alt+R)")
         add_chk(h_typ, CMD_MICRO_ECHOES, "Copy & Screenshot Micro-Echoes", st.get("micro_echoes", True))
         self.u32.AppendMenuW(hmenu, MF_POPUP, int(h_typ), "Typing & Interactions")
 

@@ -638,7 +638,7 @@ class WorldSwitcherApp:
                 ("Mute ALL VFX Sounds (Master Switch)", self.mute_all_audio_var),
                 ("Lore Scroll-Wheel Trail VFX", self.scroll_vfx_var),
                 ("Shake-to-Awaken Mouse Power Surge", self.shake_var),
-                ("Circle Gesture -> World Portal Vortex", self.circle_vortex_var),
+                ("Forbidden Ritual (Infinity x2 / Alt+Circle / Ctrl+Alt+R)", self.circle_vortex_var),
                 ("Copy (Ctrl+C) & Screenshot Echoes", self.micro_echoes_var),
                 ("Optional Top-of-the-Hour Soft Chime", self.hourly_chime_var),
                 ("Optional Keystroke Foley (Off by Default)", self.key_foley_var),
@@ -936,6 +936,7 @@ class WorldSwitcherApp:
         tv_var = tk.BooleanVar(value=bool(cur_lay["task_view"]))
         wid_var = tk.BooleanVar(value=bool(cur_lay["widgets"]))
         ah_var = tk.BooleanVar(value=bool(cur_lay["autohide"]))
+        tint_var = tk.BooleanVar(value=bool(cur_lay.get("world_tint", False)))
 
         tk.Label(body, text="Icon Alignment:", bg=PANEL_BG, fg=TEXT_FG, font=("Segoe UI", 9)).grid(row=7, column=0, sticky="w", pady=2)
         ttk.Combobox(body, textvariable=align_var, values=("Center", "Left"), state="readonly", width=16).grid(row=7, column=1, sticky="w", padx=(10, 0), pady=2)
@@ -944,7 +945,8 @@ class WorldSwitcherApp:
 
         tk.Checkbutton(body, text="Show Task View Button", variable=tv_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=9, column=0, sticky="w", pady=2)
         tk.Checkbutton(body, text="Show Widgets Button", variable=wid_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=9, column=1, sticky="w", padx=(10, 0), pady=2)
-        tk.Checkbutton(body, text="Cinematic Auto-Hide Taskbar (instant)", variable=ah_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=10, column=0, columnspan=2, sticky="w", pady=(2, 10))
+        tk.Checkbutton(body, text="Cinematic Auto-Hide Taskbar (instant)", variable=ah_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=10, column=0, sticky="w", pady=(2, 10))
+        tk.Checkbutton(body, text="Native Win11 World-Tinted Taskbar Color", variable=tint_var, bg=PANEL_BG, fg=TEXT_FG, selectcolor="#252A38", activebackground=PANEL_BG, activeforeground=TEXT_FG, font=("Segoe UI", 9)).grid(row=10, column=1, sticky="w", padx=(10, 0), pady=(2, 10))
 
         foot = tk.Frame(body, bg=PANEL_BG)
         foot.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(4, 0))
@@ -956,8 +958,9 @@ class WorldSwitcherApp:
                 task_view=1 if tv_var.get() else 0,
                 widgets=1 if wid_var.get() else 0,
                 autohide=ah_var.get(),
+                world_tint=tint_var.get(),
             )
-            self.status_var.set("Applied native Windows 11 taskbar layout (backed up safely for 1-click revert).")
+            self.status_var.set("Applied native Windows 11 taskbar layout & tint (backed up safely for 1-click revert).")
 
         def do_restore_layout():
             ok = taskbar_studio.restore_layout()
