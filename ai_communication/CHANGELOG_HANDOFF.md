@@ -24,7 +24,15 @@
 
 ## Updates Log
 
-### [2026-12-31 04:16 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-31 17:00 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Fixed horizontal mouse shakes falsely triggering the Infinity (`∞ × 2`) Forbidden Ritual detector — sharp 180° back-and-forth U-turns (`abs(ang) >= 2.05 rad`) previously tripped the old `2.25 rad` angle accumulator in a single step! Hardened WAY 2 in `_check_mouse_circle()` with hairpin rejection, 2.2s post-shake exclusion, true 2D aspect ratio (`span_y >= max(82px, 0.34 * span_x)`), per-lobe vertical openness checks (`>= 58px` on BOTH left and right lobes), and `3.65 rad` smooth-curve accumulation.
+- **Files Changed**:
+  - `engine/cursor_vfx.pyw` — Cleared `inf_pts` on horizontal shake detection and upgraded `_check_mouse_circle()` WAY 2 geometry so horizontal shakes (even curved wrist-arc shakes) can never falsely fire a Ritual while real `∞ × 2` traces still trigger cleanly.
+- **Config / Schema / Asset Notes**: None.
+- **Verified**: `py_compile`, 30 fast horizontal shakes (`shakes=30, FALSE_RITUALS=0`), 30 sloppy/curved horizontal shakes (`FALSE_RITUALS=0`), and genuine Lissajous `∞ × 2` trace (`rituals=1`).
+- **Next / Notes for Peer Agent**: Never accumulate sharp hairpin angles (`abs(ang) >= 2.05 rad`) into rotational loop detectors — always reject 180° U-turn reversals and verify vertical height in both left & right lobes.
+
+### [2026-12-31 04:16 +02:00] — Ali's Agent (Antigravity) — `5fe6694`
 - **Summary**: Hardened the entire switching & VFX lifecycle to prevent **process/hook accumulation and Explorer hangs** during rapid world switching on 8 GB RAM laptops, AND fixed `"THE CHALLENGER"` wrapping/clipping at the top of Inscryption's Stage-3 Deathcard:
   1. **Zero Explorer Force-Kills**: Removed `Stop-Process -Name explorer -Force` from routine world switches (`apply_world.ps1` & `revert_world.ps1`), replacing it with native `ImmersiveColorSet` + `SHChangeNotify` + live Desktop `SHELLDLL_DefView` refresh (`WM_COMMAND 28931`) — zero taskbar crash, zero 385 MB WebView2 cold-relaunch, and zero Explorer hang (`Event 1002`)! (Optional `-RestartExplorer` switch retained in `apply_world.ps1` if ever needed.)
   2. **PID-Verified Single-Instance VFX & Clean Hook Teardown**: Upgraded `signal_existing_to_stop()` in `cursor_vfx.pyw` to track `engine/backups/vfx.pid`, wait up to `1.8s` (`WaitForSingleObject`) for the previous `cursor_vfx.pyw` to exit cleanly before calling `ResetEvent()`, and force-reap any wedged zombie PID — eliminating the race where rapid toggles could stack multiple `WH_KEYBOARD_LL` + `WH_MOUSE_LL` hooks! Added `self._thread.join(timeout=0.8)` in `NativeTrayIcon.stop()` so every Win32 hook unhooks cleanly before exit.

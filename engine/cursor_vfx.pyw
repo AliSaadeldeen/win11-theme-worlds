@@ -1469,6 +1469,7 @@ class CursorVFXOverlay:
                 self.shake_flips = [t for t in self.shake_flips if (now - t) <= 0.45]
                 if len(self.shake_flips) >= 4 and (now - self.last_shake_t) >= 2.2:
                     self.shake_flips.clear()
+                    self.inf_pts.clear()
                     self.last_shake_t = now
                     self._trigger_shake_surge(mx, my)
             self.shake_dir = d
@@ -1742,37 +1743,53 @@ class CursorVFXOverlay:
         elif self.alt_circle_pts:
             self.alt_circle_pts.clear()
 
-        # WAY 2: Trace an Infinity (∞) Figure-8 TWICE (alternating CW & CCW loops — impossible by accident!)
+        # WAY 2: Trace an Infinity (∞) Figure-8 TWICE (smooth 2D left+right loops — mathematically immune to horizontal shakes!)
+        if (now - self.last_shake_t) < 2.2:
+            self.inf_pts.clear()
+            return
         self.inf_pts.append((float(mx), float(my), now))
-        self.inf_pts = [p for p in self.inf_pts if p[2] >= now - 2.4]
-        if len(self.inf_pts) < 28:
+        self.inf_pts = [p for p in self.inf_pts if p[2] >= now - 2.6]
+        if len(self.inf_pts) < 34:
             return
         xs = [p[0] for p in self.inf_pts]
         ys = [p[1] for p in self.inf_pts]
         span_x = max(xs) - min(xs)
         span_y = max(ys) - min(ys)
-        if span_x < 95.0 or span_y < 42.0 or span_x > 650.0 or span_y > 420.0:
+        # Must have real 2D vertical loop height (rejects flat horizontal wrist-arc shakes!)
+        if span_x < 120.0 or span_y < 82.0 or span_y < span_x * 0.34 or span_x > 680.0 or span_y > 440.0:
             return
-        # Count sustained alternating signed-turn loops (a double figure-8 ∞×2 produces >= 3 clear CW<->CCW flips!)
+        cx, cy = (min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5
+        # Both left lobe AND right lobe must have genuine vertical openness (all 4 quadrants visited!)
+        l_ys = [y for x, y in zip(xs, ys) if x < cx - span_x * 0.12]
+        r_ys = [y for x, y in zip(xs, ys) if x > cx + span_x * 0.12]
+        if len(l_ys) < 6 or len(r_ys) < 6:
+            return
+        if (max(l_ys) - min(l_ys)) < 58.0 or (max(r_ys) - min(r_ys)) < 58.0:
+            return
+        # Accumulate ONLY smooth curved turns (< 110 deg/step); sharp 180 deg horizontal U-turn hairpins reject the trace!
         loop_signs: list[int] = []
         acc = 0.0
+        hairpins = 0
         for i in range(2, len(self.inf_pts)):
             x0, y0, _ = self.inf_pts[i - 2]
             x1, y1, _ = self.inf_pts[i - 1]
             x2, y2, _ = self.inf_pts[i]
             v1x, v1y = x1 - x0, y1 - y0
             v2x, v2y = x2 - x1, y2 - y1
-            if math.hypot(v1x, v1y) < 4.0 or math.hypot(v2x, v2y) < 4.0:
+            if math.hypot(v1x, v1y) < 4.5 or math.hypot(v2x, v2y) < 4.5:
                 continue
             ang = math.atan2(v1x * v2y - v1y * v2x, v1x * v2x + v1y * v2y)
+            if abs(ang) >= 2.05:  # Sharp hairpin U-turn (horizontal shake!) — NEVER a smooth ∞ loop!
+                hairpins += 1
+                acc = 0.0
+                continue
             acc += ang
-            if abs(acc) >= 2.25:  # ~130 deg sustained curve in one rotational direction
+            if abs(acc) >= 3.65:  # ~210 deg sustained smooth curve in one rotational direction
                 sgn = 1 if acc > 0 else -1
                 if not loop_signs or loop_signs[-1] != sgn:
                     loop_signs.append(sgn)
                 acc = 0.0
-        if len(loop_signs) >= 4:  # CW -> CCW -> CW -> CCW (Infinity sign traced twice!)
-            cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
+        if hairpins <= 1 and len(loop_signs) >= 4:  # CW -> CCW -> CW -> CCW (true smooth Infinity ∞ traced twice!)
             self.inf_pts.clear()
             self.last_circle_t = now
             self.shake_flips.clear()
