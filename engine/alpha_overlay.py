@@ -2931,7 +2931,7 @@ def render_deathcard_hbitmap(username: str = "", active_app: str = "", capture_t
     rt.gp.GdipDeleteBrush(br_bl)
 
     c_time = capture_time or time.strftime("%I:%M %p").lstrip("0")
-    _draw_gp_text(gfx, "THE CHALLENGER", "Georgia", 16.5, FontStyleBold, 0xFF1B140E, GpRectF(28, 34, w - 120, 44), align=StringAlignmentNear)
+    _draw_gp_text(gfx, "THE CHALLENGER", "Georgia", 12.8, FontStyleBold, 0xFF1B140E, GpRectF(26, 30, 226, 42), align=StringAlignmentNear)
     _draw_gp_text(gfx, f"CLAIMED IN THE DARK  ·  {c_time}", "Georgia", 8.5, FontStyleBold, 0xFF423426, GpRectF(24, 304, w - 48, 22))
     _draw_gp_text(gfx, "DEATHCARD  ·  INSCRIBED BY LESHY", "Georgia", 8.5, FontStyleBold, 0xFF5A241E, GpRectF(24, 326, w - 48, 22))
     _draw_gp_text(gfx, "7", "Georgia", 34.0, FontStyleBold, 0xFF1B140E, GpRectF(36, 362, 70, 58), align=StringAlignmentNear)

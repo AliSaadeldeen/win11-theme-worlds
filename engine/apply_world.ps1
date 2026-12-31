@@ -7,7 +7,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('berserk','winter','doom','daredevil','tva','onepiece','inscryption','sekiro','eldenring')]
-    [string]$World
+    [string]$World,
+    [switch]$RestartExplorer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -107,14 +108,23 @@ public static class NativeWorldRefresh {
     public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
     [DllImport("shell32.dll")]
     public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string cls, string win);
+    [DllImport("user32.dll")]
+    public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
     public static void SetWallpaper(string path) { SystemParametersInfo(0x0014, 0, path, 0x03); }
     public static void RefreshAll() {
         UIntPtr res;
         IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
-        SendMessageTimeout(HWND_BROADCAST, 0x001A, UIntPtr.Zero, "ImmersiveColorSet", 0x0002, 2000, out res);
-        SendMessageTimeout(HWND_BROADCAST, 0x001A, UIntPtr.Zero, "WindowsThemeElement", 0x0002, 2000, out res);
-        SendMessageTimeout(HWND_BROADCAST, 0x031A, UIntPtr.Zero, null, 0x0002, 2000, out res);
+        SendMessageTimeout(HWND_BROADCAST, 0x001A, UIntPtr.Zero, "ImmersiveColorSet", 0x0002, 1200, out res);
+        SendMessageTimeout(HWND_BROADCAST, 0x001A, UIntPtr.Zero, "WindowsThemeElement", 0x0002, 1200, out res);
+        SendMessageTimeout(HWND_BROADCAST, 0x031A, UIntPtr.Zero, null, 0x0002, 1200, out res);
         SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+        IntPtr progman = FindWindow("Progman", null);
+        IntPtr defview = progman != IntPtr.Zero ? FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null) : IntPtr.Zero;
+        if (defview != IntPtr.Zero) { PostMessage(defview, 0x0111, new IntPtr(28931), IntPtr.Zero); }
     }
 }
 "@
@@ -195,8 +205,11 @@ if (Test-Path $folderIco) {
     attrib +h +s $desktopIni; attrib +r $WorldDir
 }
 
+# Gentle shell/icon refresh (NEVER force-kills explorer.exe on routine world switches -> zero RAM/SSD thrashing!)
 [NativeWorldRefresh]::RefreshAll()
-Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 700
-if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+if ($RestartExplorer) {
+    Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 700
+    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+}
 Write-Host "$($spec.Label) native Windows 11 theme applied cleanly!" -ForegroundColor Green

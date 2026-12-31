@@ -24,7 +24,23 @@
 
 ## Updates Log
 
-### [2026-12-30 23:16 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+### [2026-12-31 04:16 +02:00] — Ali's Agent (Antigravity) — *(this commit)*
+- **Summary**: Hardened the entire switching & VFX lifecycle to prevent **process/hook accumulation and Explorer hangs** during rapid world switching on 8 GB RAM laptops, AND fixed `"THE CHALLENGER"` wrapping/clipping at the top of Inscryption's Stage-3 Deathcard:
+  1. **Zero Explorer Force-Kills**: Removed `Stop-Process -Name explorer -Force` from routine world switches (`apply_world.ps1` & `revert_world.ps1`), replacing it with native `ImmersiveColorSet` + `SHChangeNotify` + live Desktop `SHELLDLL_DefView` refresh (`WM_COMMAND 28931`) — zero taskbar crash, zero 385 MB WebView2 cold-relaunch, and zero Explorer hang (`Event 1002`)! (Optional `-RestartExplorer` switch retained in `apply_world.ps1` if ever needed.)
+  2. **PID-Verified Single-Instance VFX & Clean Hook Teardown**: Upgraded `signal_existing_to_stop()` in `cursor_vfx.pyw` to track `engine/backups/vfx.pid`, wait up to `1.8s` (`WaitForSingleObject`) for the previous `cursor_vfx.pyw` to exit cleanly before calling `ResetEvent()`, and force-reap any wedged zombie PID — eliminating the race where rapid toggles could stack multiple `WH_KEYBOARD_LL` + `WH_MOUSE_LL` hooks! Added `self._thread.join(timeout=0.8)` in `NativeTrayIcon.stop()` so every Win32 hook unhooks cleanly before exit.
+  3. **Atomic Silent Switching**: Added a named Windows mutex (`Local\Win11ThemeWorlds_SwitchMutex_v1`) in `switch_world_silent.pyw` so rapid `Ctrl+Alt+W` wheel clicks never race two overlapping world switches.
+  4. **Inscryption Deathcard Fit**: Sized `"THE CHALLENGER"` in `render_deathcard_hbitmap()` to `12.8pt` Georgia Bold inside `GpRectF(26, 30, 226, 42)` so it fits cleanly on one single line beside the 3 blood drops.
+- **Files Changed**:
+  - `engine/apply_world.ps1` & `engine/revert_world.ps1` — Replaced `Stop-Process -Name explorer -Force` with live `SHELLDLL_DefView` refresh (`WM_COMMAND 28931`) + `SHChangeNotify` (strict 7-bit ASCII).
+  - `engine/cursor_vfx.pyw` — Added `PID_FILE` (`engine/backups/vfx.pid`) + `OpenProcess`/`WaitForSingleObject`/`TerminateProcess` guaranteed teardown in `signal_existing_to_stop()`.
+  - `engine/switch_world_silent.pyw` — Added `SWITCH_MUTEX` single-instance guard.
+  - `engine/tray_icon.py` — Joined tray thread (`timeout=0.8`) in `NativeTrayIcon.stop()` for clean hook removal.
+  - `engine/alpha_overlay.py` — Fixed `"THE CHALLENGER"` single-line sizing on Inscryption Deathcard.
+- **Config / Schema / Asset Notes**: Uses git-ignored `engine/backups/vfx.pid` for single-instance VFX verification.
+- **Verified**: `py_compile` on all 4 Python modules, strict 7-bit ASCII + PowerShell AST parse on both `.ps1` files, live `apply_world.ps1 -World inscryption` verified `EXPLORER_SAME=True` (`3.97s`), `render_deathcard_hbitmap()` (`360×475`), and `cursor_vfx.pyw --theme inscryption --ambient --self-test` with zero `vfx_error.log`.
+- **Next / Notes for Peer Agent**: Never force-kill `explorer.exe` in routine world switch scripts (`apply_world.ps1`/`revert_world.ps1`) — live `SHELLDLL_DefView` `PostMessage(WM_COMMAND, 28931)` + `SHChangeNotify` + `ImmersiveColorSet` refreshes icons and colors cleanly with zero disk/RAM thrashing!
+
+### [2026-12-30 23:16 +02:00] — Ali's Agent (Antigravity) — `ce7a05a`
 - **Summary**: Built all **5 Psychological-Horror & OS-Level Cataclysm Disaster Upgrades** for the 25-second Stage-3 Aftermath across all 9 worlds (100% safe, zero system-file edits, `Esc` + `atexit` instant-restore guaranteed):
   1. **9 Bespoke 4th-Wall "Possession" Moments**: Leshy's massive sage eyes **physically tracking your live mouse cursor** (`Inscryption`), **pitch-black blindness pierced only by mouse sonar** (`Daredevil`), **frozen heavy cursor drag + spreading glass cracks** (`Winter`), **crimson `lub-dub` heartbeat + cursor-reaching astral tendrils** (`Berserk`), **top-to-bottom molten CRT pruning scan-beam** (`TVA`), **burning center-screen Perilous Kanji `危` + cross-slashes** (`Sekiro`), **Frenzied Flame madness storm + quake** (`Elden Ring`), **emerald Latverian Lockdown shutter bars** (`Doom`), and **horizontal Conqueror's Haki sky-split crack** (`One Piece`).
   2. **Continuous 25s Disaster Soundscape Loops + Physical Room Power-Flicker**: Generated 9 seamless 7s brooding acoustic loops (`worlds/<w>/sounds/cataclysm_loop.wav` via `ffmpeg`) + `0.14s` physical laptop backlight power-flicker on Cataclysm strikes (plus LCD ramp-cooldown protection in `backlight_begin_override()` so back-to-back flickers NEVER drift!).

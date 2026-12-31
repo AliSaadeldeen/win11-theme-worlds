@@ -284,6 +284,11 @@ class NativeTrayIcon:
                 self.u32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
             except Exception:
                 pass
+        if self._thread and self._thread.is_alive():
+            try:
+                self._thread.join(timeout=0.8)
+            except Exception:
+                pass
 
     def _show_menu(self):
         st = self.get_state_fn()

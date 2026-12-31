@@ -142,8 +142,11 @@ SPI_SETCURSORS = 0x0057
 
 STOP_EVENT_NAME = "Local\\CursorVFXEngine_StopEvent_v4"
 MUTEX_NAME = "Local\\CursorVFXEngine_Mutex_v4"
+PID_FILE = ENGINE_DIR / "backups" / "vfx.pid"
 EVENT_ALL_ACCESS = 0x1F0003
 WAIT_OBJECT_0 = 0x00000000
+PROCESS_SYNCHRONIZE = 0x00100000
+PROCESS_TERMINATE = 0x0001
 
 CHROMA_KEY = "#FF00FE"
 
@@ -430,16 +433,63 @@ def setup_win32():
     k.WaitForSingleObject.restype = wintypes.DWORD
     k.CloseHandle.argtypes = [wintypes.HANDLE]
     k.CloseHandle.restype = wintypes.BOOL
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k.TerminateProcess.restype = wintypes.BOOL
 
     return u, k
 
 
+def _read_pid_file() -> int | None:
+    try:
+        if PID_FILE.exists():
+            txt = PID_FILE.read_text(encoding="utf-8").strip()
+            if txt.isdigit():
+                return int(txt)
+    except Exception:
+        pass
+    return None
+
+
+def _write_pid_file():
+    try:
+        PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _clear_pid_file():
+    try:
+        if PID_FILE.exists() and PID_FILE.read_text(encoding="utf-8").strip() == str(os.getpid()):
+            PID_FILE.unlink()
+    except Exception:
+        pass
+
+
 def signal_existing_to_stop(k):
+    """Guarantee any previous cursor_vfx.pyw exits completely before a new one starts (prevents stacked LL hooks!)."""
+    old_pid = _read_pid_file()
+    my_pid = os.getpid()
+    h_old = None
+    if old_pid and old_pid != my_pid:
+        h_old = k.OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, False, old_pid)
+
     ev = k.OpenEventW(EVENT_ALL_ACCESS, False, STOP_EVENT_NAME)
     if ev:
         k.SetEvent(ev)
         k.CloseHandle(ev)
-        time.sleep(0.25)
+
+    if h_old:
+        # Wait up to 1.8s for clean teardown (normally finishes in <80ms), then reap any wedged zombie!
+        res = k.WaitForSingleObject(h_old, 1800)
+        if res != WAIT_OBJECT_0:
+            k.TerminateProcess(h_old, 0)
+            k.WaitForSingleObject(h_old, 400)
+        k.CloseHandle(h_old)
+    elif ev:
+        time.sleep(0.35)
 
 
 def enable_dpi_awareness():
@@ -3677,6 +3727,7 @@ def main():
             mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
             stop_event = kernel32.CreateEventW(None, True, False, STOP_EVENT_NAME)
             kernel32.ResetEvent(stop_event)
+            _write_pid_file()
 
         app = CursorVFXOverlay(
             theme, user32, kernel32, stop_event,
@@ -3689,6 +3740,8 @@ def main():
         (ENGINE_DIR / "vfx_error.log").write_text(traceback.format_exc(), encoding="utf-8")
         raise
     finally:
+        if not ("self_test" in locals() and self_test):
+            _clear_pid_file()
         if "stop_event" in locals() and stop_event:
             kernel32.CloseHandle(stop_event)
         if "mutex" in locals() and mutex:
